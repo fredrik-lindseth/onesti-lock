@@ -24,7 +24,13 @@ from .const import CONF_IEEE, CONF_MODEL, DEFAULT_SLOT, DOMAIN, ZHA_DOMAIN
 from .coordinator import OnestiConfigEntry, OnestiCoordinator
 from .events import ZhaInternalsMissing, register_event_listener
 from .localize import async_get_strings
-from .zha import is_zha_loaded, iter_device_proxies, iter_onesti_locks, model_in_zha
+from .zha import (
+    device_config_entry_ids,
+    is_zha_loaded,
+    iter_device_proxies,
+    iter_onesti_locks,
+    model_in_zha,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -75,7 +81,7 @@ def _watch_for_undiscovered_locks(hass: HomeAssistant) -> None:
             return
         if not any(conn[0] == dr.CONNECTION_ZIGBEE for conn in device.connections):
             return
-        if device.config_entries.isdisjoint(_zha_entry_ids()):
+        if device_config_entry_ids(device).isdisjoint(_zha_entry_ids()):
             return
         _async_discover_locks(hass)
 

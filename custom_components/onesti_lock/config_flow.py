@@ -34,6 +34,7 @@ from .redact import redact_digits
 from .zha import (
     Delivery,
     SendOutcome,
+    device_config_entry_ids,
     is_zha_loaded,
     iter_onesti_locks,
 )
@@ -261,7 +262,7 @@ class OnestiLockConfigFlow(ConfigFlow, domain=DOMAIN):
         # which HA 2026.9 deprecated: identifiers are no longer unique
         # across config entries.
         for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
-            if device.config_entries != {entry.entry_id}:
+            if device_config_entry_ids(device) != {entry.entry_id}:
                 # A row this entry shares is the merged one, and the
                 # connection on it is ZHA's own to keep.
                 continue

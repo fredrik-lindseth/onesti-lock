@@ -279,6 +279,51 @@ async def test_reconfigure_leaves_a_shared_registry_row_alone(
     assert (dr.CONNECTION_ZIGBEE, LOCK_IEEE) in device.connections
 
 
+@pytest.mark.skipif(
+    not hasattr(dr.DeviceEntry, "config_entry_id"),
+    reason="below HA 2026.8 config_entries is the only way to read a device's entries",
+)
+async def test_device_entries_are_read_without_the_deprecated_set(
+    hass: HomeAssistant, mock_zha, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Neither registry reader touches DeviceEntry.config_entries.
+
+    From HA 2026.10 reading it logs a deprecation warning for a custom
+    integration, and from 2027.10 the property is gone. The ZHA watch in
+    __init__.py reads it for every zigbee device the registry announces,
+    and the reconfigure flow for our own row, so this drives both.
+    """
+    caplog.set_level(logging.WARNING)
+    mock_zha.device_proxies[SECOND_LOCK_IEEE] = make_lock_proxy()
+    entry = _add_entry(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    zha_entry = MockConfigEntry(domain="zha")
+    zha_entry.add_to_hass(hass)
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=zha_entry.entry_id,
+        identifiers={("zha", THIRD_LOCK_IEEE)},
+        connections={(dr.CONNECTION_ZIGBEE, THIRD_LOCK_IEEE)},
+    )
+    await hass.async_block_till_done()
+
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"device": SECOND_LOCK_IEEE}
+    )
+    await hass.async_block_till_done()
+    assert result["reason"] == "reconfigure_successful"
+
+    deprecated = [
+        record.getMessage()
+        for record in caplog.records
+        if "DeviceEntry.config_entries" in record.getMessage()
+        and "onesti_lock" in record.getMessage()
+    ]
+    assert deprecated == []
+
+
 # -- The options flow, cut off mid-write --
 
 

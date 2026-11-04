@@ -1,6 +1,9 @@
 {
   "domain": "onesti_lock",
   "name": "Onesti Lock",
+  "categories": [
+    "security_safety.locks_access"
+  ],
   "codeowners": [
     "@fredrik-lindseth"
   ],

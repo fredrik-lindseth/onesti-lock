@@ -52,30 +52,26 @@ def build_device_info(hass: HomeAssistant, coordinator: OnestiCoordinator) -> De
     which is also what every release up to 1.4.0 gave.
     """
     ieee = coordinator.ieee
-    model = str(coordinator.entry.data.get(CONF_MODEL) or "")
+    model = str(coordinator.entry.data.get(CONF_MODEL) or "") or None
     identifiers = {(DOMAIN, coordinator.entry.entry_id)}
-    name = device_name(ieee, model)
+    name = device_name(ieee, model or "")
+    # An empty set is what the registry makes of a missing connections
+    # field on every release, so the older one needs no shape of its own.
+    connections = {(dr.CONNECTION_ZIGBEE, ieee.lower())} if HAS_VIA_DEVICE_ID else set()
+    zha_device = find_zha_device(hass, ieee) if HAS_VIA_DEVICE_ID else None
     # Whole constructions rather than one filled in afterwards: from 2026.11
     # DeviceInfo is a dataclass, and item assignment on it is a
     # compatibility layer HA means to remove. via_device_id is left out
     # rather than set to None while ZHA has no device for the lock yet,
-    # since None tells the registry to drop a link it already holds.
-    if not HAS_VIA_DEVICE_ID:
-        return DeviceInfo(
-            identifiers=identifiers,
-            name=name,
-            manufacturer=MANUFACTURER,
-            model=model or None,
-            serial_number=ieee,
-        )
-    connections = {(dr.CONNECTION_ZIGBEE, ieee.lower())}
-    if (zha_device := find_zha_device(hass, ieee)) is None:
+    # since None tells the registry to drop a link it already holds, and
+    # before 2026.8 the registry rejects the key outright.
+    if zha_device is None:
         return DeviceInfo(
             identifiers=identifiers,
             connections=connections,
             name=name,
             manufacturer=MANUFACTURER,
-            model=model or None,
+            model=model,
             serial_number=ieee,
         )
     return DeviceInfo(
@@ -83,7 +79,7 @@ def build_device_info(hass: HomeAssistant, coordinator: OnestiCoordinator) -> De
         connections=connections,
         name=name,
         manufacturer=MANUFACTURER,
-        model=model or None,
+        model=model,
         serial_number=ieee,
         via_device_id=zha_device.id,
     )

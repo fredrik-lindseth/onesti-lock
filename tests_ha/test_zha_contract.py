@@ -112,8 +112,9 @@ def test_zha_never_set_up_raises_value_error(real, stand_in) -> None:
 # a failure, and a status field other than SUCCESS is a failure. When a
 # target moves to a zha release not listed here, read its
 # issue_cluster_command and zigpy's DoorLock set_pin_code/clear_pin_code
-# field names again, then add it.
-READ_ZHA_RELEASES = {"0.0.59": "0.80.1", "2.2.2": "2.2.0"}
+# field names again, then add it. 2.3.1 (HA 2026.10) has the same
+# issue_cluster_command as 2.2.2, and zigpy 2.3.0 the same field names.
+READ_ZHA_RELEASES = {"0.0.59": "0.80.1", "2.2.2": "2.2.0", "2.3.1": "2.3.0"}
 
 
 def test_zha_release_is_one_whose_command_path_was_read() -> None:

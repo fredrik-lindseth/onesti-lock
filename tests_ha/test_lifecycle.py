@@ -421,8 +421,15 @@ async def test_a_rollback_duplicate_is_folded_back_in(
     # a deprecated registry lookup would show. From HA 2026.9 such a call
     # warns through homeassistant.helpers.frame, names this integration and
     # asks the user to file a bug, and the warning reaches everyone who
-    # upgrades. On the minimum HA nothing reports, and the assert is free.
-    deprecated = [r for r in caplog.records if "is deprecated" in r.message and DOMAIN in r.message]
+    # upgrades. Removing the duplicate is the other registry call here, and
+    # from 2026.10 the old remove_config_entry_id route reports the same
+    # way, worded "will stop working" rather than "is deprecated". On the
+    # minimum HA nothing reports, and the assert is free.
+    deprecated = [
+        r
+        for r in caplog.records
+        if DOMAIN in r.message and (r.name == "homeassistant.helpers.frame" or "is deprecated" in r.message)
+    ]
     assert not deprecated, [r.message for r in deprecated]
 
 

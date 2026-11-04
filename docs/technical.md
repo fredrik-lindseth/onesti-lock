@@ -36,6 +36,7 @@ ZHA and zigpy expose the reports through nothing public, so `register_event_list
 | 2026.1         | 0.90.0 | `add_listener` |
 | 2026.2         | 0.91.5 | `on_event`     |
 | 2026.9         | 2.2.0  | `on_event`     |
+| 2026.10        | 2.3.0  | `on_event`     |
 
 `cluster.on_event("attribute_report", ...)` is tried first; zigpy emits it for every `Report_Attributes` frame, unknown attributes and unchanged values included. `cluster.add_listener(obj)` with `obj.attribute_updated(attrid, value, timestamp)` is the fallback, unsubscribed with `cluster.remove_listener(obj)`. `handle_cluster_general_request` calls `_update_attribute` for every attribute in the frame, unknown attrids included, and that fires `attribute_updated` unconditionally. It also fires for the integration's own attribute reads, which the attrid filter drops.
 
@@ -144,7 +145,7 @@ The client class is read off `bleak_retry_connector` at call time, never importe
 
 Every failure is a `BleError` with a message a person can act on: Bluetooth not set up (checked in `hass.config.components`, since the API itself raises a `RuntimeError` from habluetooth then), no adapter or proxy in reach, no free connection slot, or the connect failing or timing out (`BleTimeoutError`).
 
-The two pinned Home Assistant releases run different Bluetooth stacks: bleak 0.22.3, bleak-retry-connector 3.9.0 and habluetooth 3.49.0 on 2025.6, and 3.0.2, 4.7.0 and 6.26.11 on 2026.9. The calls `bluetooth.py` makes have the same shape in both. What differs is outside them: `async_register_callback` gained keyword-only `scan_interval`, `scan_duration` and `replay` arguments, `BluetoothScanningMode` an `AUTO` member, `establish_connection` a `pair` argument, and bleak 1.0 dropped `rssi` from `BLEDevice`. Both releases replay advertisements already seen to a newly registered callback. `tests_ha/test_bluetooth.py` runs the lookup and the connect against the real Bluetooth manager of each, with advertisements injected the way Home Assistant's own tests do.
+The two pinned Home Assistant releases run different Bluetooth stacks: bleak 0.22.3, bleak-retry-connector 3.9.0 and habluetooth 3.49.0 on 2025.6, and 3.0.2, 4.7.1 and 7.1.2 on 2026.10. The calls `bluetooth.py` makes have the same shape in both. What differs is outside them: `async_register_callback` gained keyword-only `scan_interval`, `scan_duration` and `replay` arguments, `BluetoothScanningMode` an `AUTO` member, `establish_connection` a `pair` argument, and bleak 1.0 dropped `rssi` from `BLEDevice`. Both releases replay advertisements already seen to a newly registered callback. `tests_ha/test_bluetooth.py` runs the lookup and the connect against the real Bluetooth manager of each, with advertisements injected the way Home Assistant's own tests do.
 
 ## Sending commands
 
@@ -166,7 +167,7 @@ None of these statuses has been seen from a real Onesti lock. Which of them a Ni
 
 The service is not used because Home Assistant fires a `call_service` event with the full service data for every service call, and the recorder stores those events. Through the service, every PIN the integration set, from the options flow as well, was written to the recorder in clear text. `tests_ha/test_pin_canary.py` checks that no `call_service` event carries the code. The same bypass keeps the parameters out of the debug line ZHA's service logs for each command.
 
-`tests_ha/test_zha_contract.py` fails when Home Assistant moves to a zha library release whose `issue_cluster_command` has not been read against `send()`. zha 0.0.59 (HA 2025.6) and 2.2.2 (HA 2026.9) have been.
+`tests_ha/test_zha_contract.py` fails when Home Assistant moves to a zha library release whose `issue_cluster_command` has not been read against `send()`. zha 0.0.59 (HA 2025.6), 2.2.2 (HA 2026.9) and 2.3.1 (HA 2026.10) have been.
 
 Not verified on a real lock: that the direct call behaves like the service did against an Onesti lock. The frame on the air should be the same, since both end in the same zigpy call with the same arguments, but no PIN has been set this way on hardware yet. The status check is also new for HA 2025.x: the answer's status was never read there (see below), so a lock that answers a delivered PIN with a failure status now gets `REJECTED` where it used to count as delivered.
 

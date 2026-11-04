@@ -31,6 +31,7 @@ HA_ROOT = Path(homeassistant.__file__).resolve().parent
 ZHA_ZIGPY = {
     "0.0.59": "0.80.1",
     "2.2.2": "2.2.0",
+    "2.3.1": "2.3.0",
 }
 
 # Integrations whose requirements this integration inherits at runtime.

@@ -41,9 +41,9 @@ ble = [
     # only API both releases have.
     "bleak==3.0.2",
     # ECDH and AES in ble/crypto.py. A core requirement of HA. This is the
-    # release HA current pins (2026.9.3); HA 2025.6.0 pins 45.0.1, and
+    # release HA current pins (2026.10.4); HA 2025.6.0 pins 45.0.1, and
     # crypto.py uses only API both have.
-    "cryptography==48.0.1",
+    "cryptography==50.0.1",
 ]
 # Real Home Assistant for tests_ha/. tests/ stubs homeassistant in
 # sys.modules and must never share an environment with these groups, so no
@@ -58,7 +58,7 @@ ble = [
 # is a zigpy object, and which hook it offers changed with the version. Each
 # group pins exactly the zigpy its own Home Assistant gets in production,
 # through zha: HA 2025.6 -> zha 0.0.59 -> zigpy 0.80.1, which has no
-# Cluster.on_event, and HA 2026.9 -> zha 2.2.2 -> zigpy 2.2.0, which has.
+# Cluster.on_event, and HA 2026.10 -> zha 2.3.1 -> zigpy 2.3.0, which has.
 # tests_ha/test_zigpy_listener.py builds a real cluster from it and proves
 # both registration paths. The zha library itself is still not installed, so
 # tests_ha/conftest.py keeps standing in for it.
@@ -66,7 +66,7 @@ ble = [
 # The Bluetooth stack is pinned the same way, to exactly the requirements of
 # that Home Assistant's own components/bluetooth/manifest.json, because
 # custom_components/onesti_lock/bluetooth.py runs on whatever HA ships and
-# the API of bleak (0.22 against 3.0) and habluetooth (3.x against 6.x)
+# the API of bleak (0.22 against 3.0) and habluetooth (3.x against 7.x)
 # moved between the two. Left to the resolver, both groups got the newest
 # release of each, which neither Home Assistant runs. HA's bluetooth package
 # imports the usb integration, so usb's manifest requirements are pinned
@@ -89,24 +89,24 @@ ha-minimum = [
     "pyserial==3.5",
 ]
 # Current is the newest stable release at the time of pinning. Pinned, never
-# floating: 0.13.366 pins homeassistant==2026.9.3, which needs Python 3.14.
+# floating: 0.13.375 pins homeassistant==2026.10.4, which needs Python 3.14.
 ha-current = [
-    "pytest-homeassistant-custom-component==0.13.366",
+    "pytest-homeassistant-custom-component==0.13.375",
     # The type check runs here and nowhere else. It needs the real Home
     # Assistant, the real zigpy and bleak to resolve the integration's
-    # imports, and it has to parse HA 2026.9, whose sources are not valid
+    # imports, and it has to parse HA 2026.10, whose sources are not valid
     # 3.13. One environment covers the whole component, ble/ included.
     "mypy==1.18.2",
-    "zigpy==2.2.0",
+    "zigpy==2.3.0",
     "bleak==3.0.2",
-    "bleak-retry-connector==4.7.0",
+    "bleak-retry-connector==4.7.1",
     "bluetooth-adapters==2.4.0",
     "bluetooth-auto-recovery==1.6.4",
     "bluetooth-data-tools==1.29.24",
     "dbus-fast==5.0.22",
-    "habluetooth==6.26.11",
+    "habluetooth==7.1.2",
     "aiousbwatcher==1.1.2",
-    "serialx==1.10.0",
+    "serialx==1.11.0",
 ]
 
 [tool.uv]
@@ -155,10 +155,11 @@ ignore = ["E501"]
 strict = true
 files = ["custom_components/onesti_lock"]
 # Not the runtime floor, unlike ruff's target-version: mypy parses the
-# Home Assistant it checks against, and HA 2026.9 has syntax 3.13 cannot
-# read (a bare except* expression in helpers/dispatcher.py). The floor is
-# covered by the py_compile step in CI, which compiles the integration on
-# the lowest Python its minimum Home Assistant runs.
+# Home Assistant it checks against, and HA 2026.10 has syntax 3.13 cannot
+# read (an unparenthesised `except KeyError, ValueError:` in
+# helpers/dispatcher.py). The floor is covered by the py_compile step in CI,
+# which compiles the integration on the lowest Python its minimum Home
+# Assistant runs.
 python_version = "3.14"
 warn_unused_configs = true
 

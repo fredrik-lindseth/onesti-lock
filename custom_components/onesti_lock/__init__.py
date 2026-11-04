@@ -191,10 +191,15 @@ def _migrate_to_entry_id_keys(hass: HomeAssistant, entry: OnestiConfigEntry) -> 
         if owner is not None and owner.id != device.id:
             # A rollback re-registered the old key as a second device. The
             # entry-id one is the user's own row, with their name, area and
-            # entity ids, so the duplicate is what goes. Dropping our entry
-            # from it removes the row entirely unless ZHA shares it.
+            # entity ids, so the duplicate is what goes. A row that is ours
+            # alone is removed outright. Before HA 2026.8 ZHA can share it,
+            # and then only our entry is dropped; from 2026.10 that call
+            # warns (breaking in 2027.8), but a shared row no longer exists.
             _LOGGER.debug("Removing the duplicate device %s of %s", device.id, entry.entry_id)
-            device_registry.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
+            if device_config_entry_ids(device) == {entry.entry_id}:
+                device_registry.async_remove_device(device.id)
+            else:
+                device_registry.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
             continue
         updated = device_registry.async_update_device(
             device.id,

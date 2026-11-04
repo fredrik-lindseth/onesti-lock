@@ -34,7 +34,7 @@ releases, and the ZHA package keeps its real path, so any other submodule
 would still load from Home Assistant itself.
 
 zigpy itself is installed, pinned per group to exactly the version that
-group's Home Assistant gets through zha (0.80.1 on minimum, 2.2.0 on
+group's Home Assistant gets through zha (0.80.1 on minimum, 2.3.0 on
 current). The zigpy half of `_stub_zha_imports()` therefore does nothing
 now; it stays because it only stubs what is absent, and because a group
 without zigpy would otherwise fail at import rather than at the one test
@@ -163,7 +163,7 @@ def _enable_custom(enable_custom_integrations):
 
 # Field names of the Door Lock server commands the integration sends, from
 # zigpy.zcl.clusters.closures.DoorLock.ServerCommandDefs (the same in zigpy
-# 0.80.1 and 2.2.0, which the two pinned releases ship). zigpy builds the
+# 0.80.1 and 2.3.0, which the two pinned releases ship). zigpy builds the
 # frame from keyword arguments by these names and raises TypeError on any
 # other, so the fake checks them too.
 _SERVER_COMMAND_FIELDS: dict[int, set[str]] = {

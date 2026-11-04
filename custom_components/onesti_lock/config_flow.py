@@ -6,7 +6,6 @@ import logging
 from collections.abc import Coroutine, Mapping
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-import voluptuous as vol
 from homeassistant.config_entries import (
     SOURCE_IGNORE,
     ConfigEntryState,
@@ -39,8 +38,16 @@ from .zha import (
     iter_onesti_locks,
 )
 
+# From HA 2026.10 the schema engine is probatio, which HA installs as
+# `voluptuous` in sys.modules at startup, and the flow and service
+# signatures are typed with probatio's classes. HA 2025.6 has no probatio,
+# so the runtime import stays voluptuous and only mypy sees the real name.
 if TYPE_CHECKING:
+    import probatio as vol
+
     from .coordinator import OnestiConfigEntry, OnestiCoordinator
+else:
+    import voluptuous as vol
 
 _LOGGER = logging.getLogger(__name__)
 

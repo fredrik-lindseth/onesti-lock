@@ -11,7 +11,7 @@ Home Assistant gets through zha (see pyproject.toml):
 | target  | Home Assistant | zha    | zigpy  | Cluster.on_event |
 | ------- | -------------- | ------ | ------ | ---------------- |
 | minimum | 2025.6.0       | 0.0.59 | 0.80.1 | no               |
-| current | 2026.9.3       | 2.2.2  | 2.2.0  | yes              |
+| current | 2026.10.4      | 2.3.1  | 2.3.0  | yes              |
 
 So `just test-ha minimum` runs this file through the add_listener
 fallback and `just test-ha current` through on_event, and both must end

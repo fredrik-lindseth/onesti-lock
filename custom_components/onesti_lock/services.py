@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable
+from typing import TYPE_CHECKING
 
 import homeassistant.helpers.config_validation as cv
-import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
@@ -15,6 +15,15 @@ from .const import DOMAIN, MAX_SLOTS
 from .coordinator import OnestiCoordinator
 from .redact import redact_digits
 from .zha import Delivery, SendOutcome
+
+# From HA 2026.10 the schema engine is probatio, which HA installs as
+# `voluptuous` in sys.modules at startup, and the flow and service
+# signatures are typed with probatio's classes. HA 2025.6 has no probatio,
+# so the runtime import stays voluptuous and only mypy sees the real name.
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
 _LOGGER = logging.getLogger(__name__)
 

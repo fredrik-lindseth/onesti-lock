@@ -108,7 +108,7 @@ The watch lives for the whole Home Assistant run, like the services, and is regi
 
 ### Replacing the Connect Module
 
-The module (ZMNC010) is an accessory, and a replacement brings a new IEEE address for the same door. `async_step_reconfigure` offers the Onesti locks in ZHA that no other entry owns, this entry's own lock included, and `async_update_reload_and_abort` writes the new address and model into `entry.data`, moves the unique id with it, and reloads. An entry that appeared between the form and the submit is caught by an explicit check that aborts with `already_configured`.
+The module (ZMNC010) is an accessory, and a replacement brings a new IEEE address for the same door. `async_step_reconfigure` offers the Onesti locks in ZHA that no other entry owns, this entry's own lock included, and writes the new address and model into `entry.data` and moves the unique id with it. The flow does not reload a loaded entry itself, since HA logs that from 2026.10 and stops allowing it in 2026.12: the update listener sees an address or model other than the one the setup was built for and reloads, and picking the module already in use reloads nothing. An entry that is not loaded has no listener, which is the usual case, waiting in setup retry for a module that is gone, so there the flow schedules the reload. It uses `async_update_entry` rather than `async_update_and_abort`, which the config flow did not have in 2025.6. An entry that appeared between the form and the submit is caught by an explicit check that aborts with `already_configured`.
 
 Nothing else moves. Slot names and PIN status describe the codes in the lock, not in the module, and the device and entity keys are the config entry, so the entities keep their ids and names.
 
@@ -200,7 +200,7 @@ The slot sensors register callbacks with `add_listener(callback)`. When slot dat
 
 The slot sensor row starts at the first user slot and has `NUM_USER_SLOTS` (10) sensors, each with the unique_id `<entry_id>-slot-<n>`. On setup, registry entries for slot sensors outside the current row are removed, so moving `reserved_slots` leaves no unavailable entities behind, and a slot in both rows keeps its entity id.
 
-Changing `reserved_slots` reloads the entry through an update listener. The coordinator writes slot data and capabilities to the same options, and every write calls that listener, so it compares the first user slot with the one the setup was built for and reloads only when that changed.
+Changing `reserved_slots` reloads the entry through an update listener. The coordinator writes slot data and capabilities to the same options, and every write calls that listener, so it compares the first user slot with the one the setup was built for and reloads only when that changed. The same comparison covers the address and model in `entry.data`, which only the reconfigure flow changes.
 
 ### Activity sensor
 

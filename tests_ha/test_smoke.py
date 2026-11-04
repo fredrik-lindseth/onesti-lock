@@ -11,6 +11,7 @@ Run with `just test-ha minimum` and `just test-ha current`.
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 import voluptuous as vol
@@ -303,6 +304,85 @@ async def test_reconfigure_points_the_entry_at_another_module(
     # The same device, renamed: the entities did not move anywhere.
     assert _our_device(hass, entry).id == device_id
     assert _our_device(hass, entry).name == "NimlyCodePRO (7788)"
+
+
+async def _reconfigure_counting_reloads(
+    hass: HomeAssistant, entry: MockConfigEntry, ieee: str
+) -> int:
+    """Run the reconfigure flow to `ieee` and count the reloads it causes."""
+    reload = hass.config_entries.async_reload
+    with patch.object(hass.config_entries, "async_reload", wraps=reload) as counted:
+        result = await entry.start_reconfigure_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"device": ieee}
+        )
+        await hass.async_block_till_done()
+    assert result["reason"] == "reconfigure_successful"
+    return counted.call_count
+
+
+async def test_reconfigure_to_a_new_module_reloads_once_through_the_listener(
+    hass: HomeAssistant, mock_zha, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The update listener owns the reload, and the flow adds none of its own.
+
+    A flow that reloads an entry with an update listener is what HA logs
+    from 2026.10 and stops allowing in 2026.12.
+    """
+    mock_zha.device_proxies[SECOND_LOCK_IEEE] = make_lock_proxy(model="NimlyCodePRO")
+    entry = await _setup_entry(hass)
+    coordinator = entry.runtime_data
+
+    assert await _reconfigure_counting_reloads(hass, entry, SECOND_LOCK_IEEE) == 1
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data is not coordinator
+    assert entry.runtime_data.ieee == SECOND_LOCK_IEEE
+    assert entry.runtime_data.setup_model == "NimlyCodePRO"
+    assert "should use it for scheduling a reload" not in caplog.text
+    assert "custom integration 'onesti_lock'" not in caplog.text
+
+
+async def test_reconfigure_to_the_module_in_use_does_not_reload(
+    hass: HomeAssistant, mock_zha
+) -> None:
+    entry = await _setup_entry(hass)
+    coordinator = entry.runtime_data
+
+    assert await _reconfigure_counting_reloads(hass, entry, LOCK_IEEE) == 0
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data is coordinator
+
+
+async def test_reconfigure_of_an_entry_waiting_for_its_module_sets_it_up(
+    hass: HomeAssistant, mock_zha
+) -> None:
+    """The old module is gone, so the entry sits in setup retry.
+
+    With no update listener registered, the flow schedules the reload
+    itself instead of leaving the new address to the retry backoff.
+    """
+    mock_zha.device_proxies[SECOND_LOCK_IEEE] = make_lock_proxy(model="NimlyCodePRO")
+    del mock_zha.device_proxies[LOCK_IEEE]
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        minor_version=3,
+        unique_id=LOCK_IEEE,
+        title=f"Onesti Lock ({LOCK_IEEE[-11:]})",
+        data={CONF_IEEE: LOCK_IEEE, CONF_MODEL: LOCK_MODEL},
+        options={"slots": {}},
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+    assert await _reconfigure_counting_reloads(hass, entry, SECOND_LOCK_IEEE) == 1
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.ieee == SECOND_LOCK_IEEE
 
 
 async def test_reconfigure_to_a_lock_another_entry_owns_is_refused(

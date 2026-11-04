@@ -196,12 +196,7 @@ class OnestiLockConfigFlow(ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(ieee, raise_on_progress=False)
                 await self._clear_the_way_for(ieee)
                 self._drop_replaced_address(entry, ieee)
-                return self.async_update_reload_and_abort(
-                    entry,
-                    unique_id=ieee,
-                    title=f"Onesti Lock ({ieee[-8:]})",
-                    data_updates={CONF_IEEE: ieee, CONF_MODEL: model},
-                )
+                return self._update_and_abort(entry, ieee, model)
 
         # Prefilled with the module in use, where ZHA still has it: a
         # module that is gone is exactly the case this step is for.
@@ -217,6 +212,34 @@ class OnestiLockConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"ieee": str(current)},
             errors=errors,
         )
+
+    @callback
+    def _update_and_abort(
+        self, entry: OnestiConfigEntry, ieee: str, model: str
+    ) -> ConfigFlowResult:
+        """Point the entry at the module and let a reload pick it up.
+
+        A loaded entry has the update listener in __init__.py, which owns
+        the reload: it compares the address and model with what the setup
+        was built for, so picking the module already in use reloads
+        nothing. Reloading from here as well is what HA 2026.12 stops
+        allowing. An entry that is not loaded has no listener. That is
+        the usual case here, waiting in setup retry for a module that is
+        gone, so the flow schedules the retry itself rather than leaving
+        it to the backoff.
+
+        async_update_entry rather than async_update_and_abort, which the
+        config flow only gained after 2025.6, the minimum in hacs.json.
+        """
+        changed = self.hass.config_entries.async_update_entry(
+            entry,
+            unique_id=ieee,
+            title=f"Onesti Lock ({ieee[-8:]})",
+            data={**entry.data, CONF_IEEE: ieee, CONF_MODEL: model},
+        )
+        if changed and entry.state is not ConfigEntryState.LOADED:
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return self.async_abort(reason="reconfigure_successful")
 
     @callback
     def _drop_replaced_address(self, entry: OnestiConfigEntry, ieee: str) -> None:

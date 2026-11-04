@@ -11,7 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from . import pin_rules
-from .const import CONF_IEEE, DEFAULT_SLOT
+from .const import CONF_IEEE, CONF_MODEL, DEFAULT_SLOT
 from .zha import SendOutcome, ZhaLockTransport, is_zha_loaded
 
 if TYPE_CHECKING:
@@ -71,6 +71,9 @@ class OnestiCoordinator:
         # follow it, so only a change to it is worth a reload (see the update
         # listener in __init__.py); slot and capability writes are not.
         self.setup_first_user_slot = self.first_user_slot()
+        # The model the device was registered with. A reconfigure that
+        # changes it, or self.ieee, reloads the entry for the same reason.
+        self.setup_model: Any = entry.data.get(CONF_MODEL)
         # The zigpy cluster the event listener is registered on, or None.
         # A ZHA reload replaces it, which __init__.py watches for.
         self._listened_cluster: Any = None

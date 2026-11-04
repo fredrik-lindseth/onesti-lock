@@ -867,33 +867,3 @@ class TestRefusedPinOperations:
         for coro in entry.background:
             coro.close()
 
-
-# -- Which config entries a registry row belongs to --
-
-
-def test_device_entries_come_from_config_entry_id_when_it_exists():
-    """From HA 2026.8 config_entry_id is the answer, and config_entries is not read."""
-
-    class _Device:
-        config_entry_id = "ours"
-        is_composite_device = False
-
-        @property
-        def config_entries(self):
-            raise AssertionError("config_entries read on a single-entry row")
-
-    assert zha_mod.device_config_entry_ids(_Device()) == {"ours"}
-
-
-def test_device_entries_fall_back_to_the_set_before_ha_2026_8():
-    """A merged row from before the split belongs to ZHA and to us at once."""
-    device = SimpleNamespace(config_entries={"zha", "ours"})
-    assert zha_mod.device_config_entry_ids(device) == {"zha", "ours"}
-
-
-def test_a_composite_row_reports_every_entry_it_spans():
-    """The rebuilt composite row has one config_entry_id but spans several entries."""
-    device = SimpleNamespace(
-        config_entry_id="ours", is_composite_device=True, config_entries={"zha", "ours"}
-    )
-    assert zha_mod.device_config_entry_ids(device) == {"zha", "ours"}

@@ -279,13 +279,17 @@ def device_config_entry_ids(device: dr.DeviceEntry) -> set[str]:
     2026.10 reading the old config_entries set logs a deprecation warning
     for a custom integration. The exception is the read-only composite row
     async_get rebuilds from a pre-split device id: it still spans several
-    entries, says so through is_composite_device (2026.10 and up), and
-    config_entries is the one place that union is kept, without a warning.
+    entries, and config_entries is the one place that union is kept.
+
+    Only 2026.10 and up say whether a row is composite, through
+    is_composite_device, and skip the warning for one. Before that the
+    composite exists too (2026.9 keeps it in a private field), but
+    config_entries warns about nothing and already returns the union, so
+    it is read as it is.
     """
-    entry_id: str | None = getattr(device, "config_entry_id", None)
-    if entry_id is None or getattr(device, "is_composite_device", False):
+    if not hasattr(device, "is_composite_device") or device.is_composite_device:
         return set(device.config_entries)
-    return {entry_id}
+    return {device.config_entry_id}
 
 
 def find_zha_device(hass: HomeAssistant, ieee: str) -> dr.DeviceEntry | None:

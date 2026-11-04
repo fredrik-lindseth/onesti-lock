@@ -202,7 +202,7 @@ async def test_reconfigure_to_a_lock_that_left_zha_is_asked_for_again(
 
 
 @pytest.mark.skipif(
-    not HAS_VIA_DEVICE_ID, reason="below HA 2026.9 the device carries no connection"
+    not HAS_VIA_DEVICE_ID, reason="below HA 2026.8 the device carries no connection"
 )
 async def test_reconfigure_drops_the_replaced_modules_address(
     hass: HomeAssistant, mock_zha
@@ -242,12 +242,12 @@ async def test_reconfigure_drops_the_replaced_modules_address(
 
 
 @pytest.mark.skipif(
-    HAS_VIA_DEVICE_ID, reason="from HA 2026.9 a device belongs to one config entry"
+    HAS_VIA_DEVICE_ID, reason="from HA 2026.8 a device belongs to one config entry"
 )
 async def test_reconfigure_leaves_a_shared_registry_row_alone(
     hass: HomeAssistant, mock_zha
 ) -> None:
-    """Below HA 2026.9 a zigbee connection could merge our device with ZHA's.
+    """Below HA 2026.8 a zigbee connection could merge our device with ZHA's.
 
     entity.py no longer sends one there, so a merged row can only be left
     over from an install that did. The connection on it is ZHA's own

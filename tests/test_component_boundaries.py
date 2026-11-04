@@ -126,8 +126,8 @@ def test_bluetooth_adapters_is_a_dependency_exactly_when_bluetooth_py_is_importe
         )
 
 
-# Registry lookups Home Assistant deprecated because an identifier or a
-# connection is only unique within one config entry from HA 2026.9. Calling
+# Registry lookups Home Assistant deprecated in 2026.9 because an identifier
+# or a connection is only unique within one config entry from HA 2026.8. Calling
 # one logs a warning that names this integration and asks the user to file a
 # bug against it, and HA 2027.8 removes them. The replacements take the config
 # entry, but they do not exist on the minimum HA, so the way out is to look in

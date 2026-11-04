@@ -10,10 +10,14 @@ from .const import CONF_MODEL, DOMAIN, MANUFACTURER
 from .coordinator import OnestiCoordinator
 from .zha import find_zha_device
 
-# HA 2026.9 replaced DeviceInfo's via_device, an identifier tuple the
-# registry resolved, with via_device_id, the device id itself. Both name
-# the same link; which one exists decides how the link is built below.
-HAS_VIA_DEVICE_ID = "via_device_id" in DeviceInfo.__optional_keys__
+# HA 2026.8 added via_device_id to DeviceInfo, the device id itself,
+# next to via_device, an identifier tuple the registry resolved, and made
+# a connection unique within one config entry in the same release; 2026.9
+# dropped via_device from the typed fields. The field tells the two
+# registries apart. __annotations__ is the check that holds on both
+# shapes DeviceInfo has had: a TypedDict through 2026.10 and a dataclass
+# from 2026.11, where __optional_keys__ is only a compatibility shim.
+HAS_VIA_DEVICE_ID = "via_device_id" in DeviceInfo.__annotations__
 
 
 def device_name(ieee: str, model: str) -> str:
@@ -37,9 +41,9 @@ def build_device_info(hass: HomeAssistant, coordinator: OnestiCoordinator) -> De
     its entities away.
 
     The zigbee connection ZHA registers the lock with is carried only
-    from HA 2026.9, where a connection is unique within one config entry:
+    from HA 2026.8, where a connection is unique within one config entry:
     the two devices stay apart, and the link is made explicitly with
-    ZHA's device as the one this hangs off. Through 2026.8 the same
+    ZHA's device as the one this hangs off. Through 2026.7 the same
     connection was unique across config entries, so the registry would
     fold this device into ZHA's row. That row is ZHA's to delete: it
     removes the whole thing when the lock leaves the network or the user
@@ -49,20 +53,40 @@ def build_device_info(hass: HomeAssistant, coordinator: OnestiCoordinator) -> De
     """
     ieee = coordinator.ieee
     model = str(coordinator.entry.data.get(CONF_MODEL) or "")
-    device_info = DeviceInfo(
-        identifiers={(DOMAIN, coordinator.entry.entry_id)},
-        name=device_name(ieee, model),
+    identifiers = {(DOMAIN, coordinator.entry.entry_id)}
+    name = device_name(ieee, model)
+    # Whole constructions rather than one filled in afterwards: from 2026.11
+    # DeviceInfo is a dataclass, and item assignment on it is a
+    # compatibility layer HA means to remove. via_device_id is left out
+    # rather than set to None while ZHA has no device for the lock yet,
+    # since None tells the registry to drop a link it already holds.
+    if not HAS_VIA_DEVICE_ID:
+        return DeviceInfo(
+            identifiers=identifiers,
+            name=name,
+            manufacturer=MANUFACTURER,
+            model=model or None,
+            serial_number=ieee,
+        )
+    connections = {(dr.CONNECTION_ZIGBEE, ieee.lower())}
+    if (zha_device := find_zha_device(hass, ieee)) is None:
+        return DeviceInfo(
+            identifiers=identifiers,
+            connections=connections,
+            name=name,
+            manufacturer=MANUFACTURER,
+            model=model or None,
+            serial_number=ieee,
+        )
+    return DeviceInfo(
+        identifiers=identifiers,
+        connections=connections,
+        name=name,
         manufacturer=MANUFACTURER,
         model=model or None,
         serial_number=ieee,
+        via_device_id=zha_device.id,
     )
-    # Set after the fact rather than as keywords, because via_device_id is
-    # not in the older release's TypedDict at all.
-    if HAS_VIA_DEVICE_ID:
-        device_info["connections"] = {(dr.CONNECTION_ZIGBEE, ieee.lower())}
-        if (zha_device := find_zha_device(hass, ieee)) is not None:
-            device_info["via_device_id"] = zha_device.id
-    return device_info
 
 
 class OnestiEntity(Entity):

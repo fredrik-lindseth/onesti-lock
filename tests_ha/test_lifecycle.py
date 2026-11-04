@@ -177,7 +177,7 @@ async def test_migration_to_entry_id_keys_keeps_the_entities(
     people put in dashboards and automations, and the names they typed,
     are the same afterwards.
 
-    The device is the one a 2.2 install really has: through HA 2026.8 a
+    The device is the one a 2.2 install really has: through HA 2026.7 a
     zigbee connection is unique across config entries, so ours and ZHA's
     are a single registry entry carrying ("zha", ieee) as well. ZHA finds
     its device by that identifier, so the migration must leave it alone.
@@ -198,7 +198,7 @@ async def test_migration_to_entry_id_keys_keeps_the_entities(
         connections={(dr.CONNECTION_ZIGBEE, LOCK_IEEE)},
         name="Onesti Lock",
     )
-    # From 2026.9 the connection is unique per config entry and the two
+    # From 2026.8 the connection is unique per config entry and the two
     # stay apart, so how many identifiers our device carries is up to the
     # Home Assistant under test. Whatever it has, the migration may only
     # swap ours.
@@ -475,10 +475,10 @@ async def test_a_leftover_entity_row_does_not_kill_the_entry(
 async def test_the_device_is_never_folded_into_zhas_row(hass: HomeAssistant, mock_zha) -> None:
     """ZHA deletes its registry row whole, so ours must not be part of it.
 
-    Through HA 2026.8 a zigbee connection is unique across config entries
+    Through HA 2026.7 a zigbee connection is unique across config entries
     and the registry merges any device that carries one into ZHA's, which
     ZHA removes when the lock leaves the network. The minimum target is
-    what proves that half: there the device must stand alone. From 2026.9
+    what proves that half: there the device must stand alone. From 2026.8
     a connection is unique per entry, so the current target proves the
     other half, the device carrying the connection and hanging off ZHA's.
     """

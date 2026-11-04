@@ -100,7 +100,7 @@ async def test_uppercase_ieee_in_the_entry_still_finds_the_lock(
 async def test_a_device_of_another_integration_with_the_same_connection_is_skipped(
     hass: HomeAssistant, lock_entities, lock_service_calls
 ) -> None:
-    # From HA 2026.9 a zigbee connection is unique only within one config
+    # From HA 2026.8 a zigbee connection is unique only within one config
     # entry, so another integration may hold a device with the same one.
     other_entry = MockConfigEntry(domain="other_zigbee")
     other_entry.add_to_hass(hass)

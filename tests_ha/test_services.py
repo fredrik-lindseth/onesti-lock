@@ -143,7 +143,7 @@ async def test_a_device_from_another_integration_is_refused(hass: HomeAssistant,
 
     The address is one no entry here owns: ZHA's own device for a lock
     that is set up here carries our identifier too on Home Assistant
-    through 2026.8, where the shared zigbee connection makes the two one
+    through 2026.7, where the shared zigbee connection makes the two one
     registry entry.
     """
     (front, _), (back, _) = two_locks

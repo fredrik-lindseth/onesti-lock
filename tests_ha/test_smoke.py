@@ -227,7 +227,7 @@ async def test_the_lock_device_says_which_lock_it_is(hass: HomeAssistant, mock_z
     """Model, serial number and the link to ZHA, on both HA targets.
 
     The device is always ours alone; test_lifecycle.py holds the test for
-    why. From HA 2026.9 it also carries the lock's zigbee connection and
+    why. From HA 2026.8 it also carries the lock's zigbee connection and
     hangs off ZHA's device, which is what makes the lock's own page show
     the two together.
     """

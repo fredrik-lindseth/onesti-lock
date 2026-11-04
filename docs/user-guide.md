@@ -4,7 +4,7 @@ What the integration gives you once a lock is set up, and how to use it. Install
 
 ## Entities
 
-ZHA owns the lock itself: the lock entity, the battery, and whatever sensors ZHA's quirk adds. This integration adds names, activity and PIN management. On Home Assistant 2026.9 and newer that is a device of its own, named after the model and the last four characters of the address and shown under ZHA's device for the same lock; on older releases the two are one device. Entities named `sensor.onesti_products_as_*` come from ZHA's quirk, not from here.
+ZHA owns the lock itself: the lock entity, the battery, and whatever sensors ZHA's quirk adds. This integration adds names, activity and PIN management. On Home Assistant 2026.8 and newer that is a device of its own, named after the model and the last four characters of the address and shown under ZHA's device for the same lock; on older releases the two are one device. Entities named `sensor.onesti_products_as_*` come from ZHA's quirk, not from here.
 
 Each lock gets ten slot sensors, one activity sensor and three diagnostic sensors that are off by default. The slot sensors start at the first user slot (see [Managing access](#managing-access)), so slots 3-12 by default and 1-10 on a Code Pro set to one master slot. Changing that setting moves the row and removes the sensors that fell out of it. A slot sensor shows the name on the slot, or "Vacant", with `slot_id` and `has_pin` as attributes.
 
@@ -87,7 +87,7 @@ One entry per lock. With the first set up, the next lock is offered under **Disc
 
 A replaced Connect Module is not a new lock. Pair it with ZHA, then use **Reconfigure** on the existing entry and pick it, rather than confirming the Discovered card the pairing put on screen: the card would be a second entry for the same door, leaving the names and PIN status on the old one. Remove the old module from ZHA afterwards, or it is offered as a discovered lock every time ZHA changes.
 
-The services take a `device_id`, and the UI shows a lock picker for it. On Home Assistant 2026.9 and newer, pick this integration's device, not the ZHA device below it. Scripts can pass `ieee` instead, upper or lower case. With more than one lock and neither given, the call fails with a `multiple_locks` error listing the addresses rather than guessing which door to program.
+The services take a `device_id`, and the UI shows a lock picker for it. On Home Assistant 2026.8 and newer, pick this integration's device, not the ZHA device below it. Scripts can pass `ieee` instead, upper or lower case. With more than one lock and neither given, the call fails with a `multiple_locks` error listing the addresses rather than guessing which door to program.
 
 Events carry `ieee`, which is how an automation tells the locks apart. Event data is matched exactly, so copy the address as ZHA shows it, in lower case:
 

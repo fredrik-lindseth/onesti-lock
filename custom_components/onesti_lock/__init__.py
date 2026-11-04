@@ -161,7 +161,7 @@ def _migrate_to_entry_id_keys(hass: HomeAssistant, entry: OnestiConfigEntry) -> 
     next load of this release folds them back in.
 
     Only our own identifier is swapped, never the whole set. Through HA
-    2026.8 a zigbee connection is unique across config entries, so this
+    2026.7 a zigbee connection is unique across config entries, so this
     device and ZHA's can be one registry entry holding both identifiers.
     Replacing the set would drop ("zha", ieee), and ZHA looks its device
     up by exactly that in device triggers, device actions, logbook and

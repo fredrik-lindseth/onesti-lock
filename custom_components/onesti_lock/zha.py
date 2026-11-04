@@ -293,10 +293,10 @@ def find_zha_device(hass: HomeAssistant, ieee: str) -> dr.DeviceEntry | None:
 
     ZHA registers its devices with a zigbee connection holding str(EUI64),
     which zigpy renders in lowercase. The lookup is scoped to the devices
-    of ZHA's own config entries: from HA 2026.9 a connection is only
-    unique within one config entry, async_get_device_by_connection takes
-    the entry it belongs to, and async_get_device, which searched them
-    all, is deprecated. Older releases have no such method, so there the
+    of ZHA's own config entries: from HA 2026.8 a connection is only
+    unique within one config entry and async_get_device_by_connection
+    takes the entry it belongs to, and from 2026.9 async_get_device,
+    which searched them all, is deprecated. Older releases have no such method, so there the
     devices of each ZHA entry are walked instead.
     """
     connection = (dr.CONNECTION_ZIGBEE, ieee.lower())

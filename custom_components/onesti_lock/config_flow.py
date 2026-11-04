@@ -249,11 +249,11 @@ class OnestiLockConfigFlow(ConfigFlow, domain=DOMAIN):
         async_get_or_create only ever merges connections, so without this
         the device would carry both addresses for good: the reload right
         after adds the new one, and nothing removes the old. Below HA
-        2026.9 a zigbee connection is unique across the whole registry,
+        2026.8 a zigbee connection is unique across the whole registry,
         so the stale one also means our device owns an address that the
         old module takes with it wherever it is paired next.
 
-        Only our own row is touched. Below 2026.9 the registry may have
+        Only our own row is touched. Below 2026.8 the registry may have
         merged our device with ZHA's, and on that row the connection is
         ZHA's own to keep.
         """

@@ -228,24 +228,29 @@ class OnestiLockConfigFlow(ConfigFlow, domain=DOMAIN):
         """Point the entry at the module and let a reload pick it up.
 
         A loaded entry has the update listener in __init__.py, which owns
-        the reload: it compares the address and model with what the setup
-        was built for, so picking the module already in use reloads
-        nothing. Reloading from here as well is what HA 2026.12 stops
-        allowing. An entry that is not loaded has no listener. That is
-        the usual case here, waiting in setup retry for a module that is
-        gone, so the flow schedules the retry itself rather than leaving
-        it to the backoff.
+        the reload: it compares the data with what the setup was built
+        from, so picking the module already in use reloads nothing.
+        Reloading from here as well is what HA 2026.12 stops allowing.
+
+        An entry that is not loaded has no listener. That is the usual
+        case here, waiting in setup retry for a module that is gone, so
+        the flow reloads it itself, changed or not: a user who re-paired
+        the same module and picked it again expects the lock back now,
+        not after the backoff. Only the recoverable states are reloaded,
+        since unloading an entry in any other state (a failed migration
+        or unload, a setup or unload under way) raises OperationNotAllowed
+        in the reload task.
 
         async_update_entry rather than async_update_and_abort, which the
         config flow only gained after 2025.6, the minimum in hacs.json.
         """
-        changed = self.hass.config_entries.async_update_entry(
+        self.hass.config_entries.async_update_entry(
             entry,
             unique_id=ieee,
             title=f"Onesti Lock ({ieee[-8:]})",
             data={**entry.data, CONF_IEEE: ieee, CONF_MODEL: model},
         )
-        if changed and entry.state is not ConfigEntryState.LOADED:
+        if entry.state is not ConfigEntryState.LOADED and entry.state.recoverable:
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
         return self.async_abort(reason="reconfigure_successful")
 

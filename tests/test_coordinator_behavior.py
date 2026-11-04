@@ -318,12 +318,13 @@ class TestSetupState:
         _hass, _entry, coord = _make_coordinator({"slots": {}})
         assert coord.setup_first_user_slot == 3
 
-    def test_model_at_setup_does_not_follow_later_data_changes(self):
+    def test_data_at_setup_does_not_follow_later_data_changes(self):
         entry = FakeConfigEntry({"slots": {}})
         entry.data = {**entry.data, "model": "NimlyPRO"}
         coord = coordinator_mod.OnestiCoordinator(FakeHass(), entry)
         entry.data = {**entry.data, "model": "NimlyCodePRO"}
-        assert coord.setup_model == "NimlyPRO"
+        assert coord.setup_data["model"] == "NimlyPRO"
+        assert coord.setup_data != entry.data
 
     def test_setup_value_does_not_follow_later_option_changes(self):
         _hass, entry, coord = _make_coordinator({"slots": {}})

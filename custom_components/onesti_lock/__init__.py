@@ -470,16 +470,15 @@ def _watch_zha_entries(
 async def _async_options_updated(hass: HomeAssistant, entry: OnestiConfigEntry) -> None:
     """Reload only when something the setup was built from changed.
 
-    That is the first user slot in the options, and the module's address
-    and model in the data, which the reconfigure flow rewrites. The
-    coordinator writes slot data and capabilities to the same options,
+    That is the first user slot in the options, and the entry data, which
+    the reconfigure flow rewrites with the module's address and model.
+    The coordinator writes slot data and capabilities to the same options,
     and each write calls this listener. Reloading on every change would
     reload after every PIN operation.
     """
     coordinator = entry.runtime_data
     if (
         pin_rules.first_user_slot(entry.options) != coordinator.setup_first_user_slot
-        or entry.data.get(CONF_IEEE) != coordinator.ieee
-        or entry.data.get(CONF_MODEL) != coordinator.setup_model
+        or entry.data != coordinator.setup_data
     ):
         hass.config_entries.async_schedule_reload(entry.entry_id)

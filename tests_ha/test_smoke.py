@@ -338,7 +338,7 @@ async def test_reconfigure_to_a_new_module_reloads_once_through_the_listener(
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data is not coordinator
     assert entry.runtime_data.ieee == SECOND_LOCK_IEEE
-    assert entry.runtime_data.setup_model == "NimlyCodePRO"
+    assert entry.runtime_data.setup_data == entry.data
     assert "should use it for scheduling a reload" not in caplog.text
     assert "custom integration 'onesti_lock'" not in caplog.text
 
@@ -383,6 +383,65 @@ async def test_reconfigure_of_an_entry_waiting_for_its_module_sets_it_up(
 
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data.ieee == SECOND_LOCK_IEEE
+
+
+async def test_reconfigure_to_the_same_module_paired_again_sets_it_up(
+    hass: HomeAssistant, mock_zha
+) -> None:
+    """The module dropped out and was paired again under the same address.
+
+    Nothing in the entry changes, but it is still waiting in setup retry,
+    and picking the module is the user asking for the lock back now.
+    """
+    proxy = mock_zha.device_proxies.pop(LOCK_IEEE)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        minor_version=3,
+        unique_id=LOCK_IEEE,
+        title=f"Onesti Lock ({LOCK_IEEE[-8:]})",
+        data={CONF_IEEE: LOCK_IEEE, CONF_MODEL: LOCK_MODEL},
+        options={"slots": {}},
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    mock_zha.device_proxies[LOCK_IEEE] = proxy
+
+    assert await _reconfigure_counting_reloads(hass, entry, LOCK_IEEE) == 1
+
+    assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_reconfigure_leaves_an_entry_that_cannot_be_unloaded_alone(
+    hass: HomeAssistant, mock_zha, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A failed migration is not a state HA unloads from.
+
+    A reload scheduled for it would raise OperationNotAllowed in the
+    background task, so the flow only writes the new address.
+    """
+    mock_zha.device_proxies[SECOND_LOCK_IEEE] = make_lock_proxy(model="NimlyCodePRO")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        minor_version=1,
+        unique_id=LOCK_IEEE,
+        title=f"Onesti Lock ({LOCK_IEEE[-8:]})",
+        data={CONF_IEEE: LOCK_IEEE, CONF_MODEL: LOCK_MODEL},
+        options={"slots": {}},
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.MIGRATION_ERROR
+
+    assert await _reconfigure_counting_reloads(hass, entry, SECOND_LOCK_IEEE) == 0
+
+    assert entry.state is ConfigEntryState.MIGRATION_ERROR
+    assert entry.data[CONF_IEEE] == SECOND_LOCK_IEEE
+    assert "OperationNotAllowed" not in caplog.text
 
 
 async def test_reconfigure_to_a_lock_another_entry_owns_is_refused(

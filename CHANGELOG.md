@@ -2,19 +2,12 @@
 
 All notable changes to Onesti Lock. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.5.1] - Unreleased
 
 ### Bug fixes
 
-- **Ready for Home Assistant 2026.12.** Reconfigure, which points the entry at a replaced Connect Module, reloaded the entry in a way Home Assistant warns about from 2026.10 and refuses from 2026.12, so picking a new module would have failed there. The reload now goes through the integration's own listener, and picking the module already in use reloads nothing. <!--short-->
-
-### Maintenance
-
-- **Device registry rows are read through `config_entry_id`** where Home Assistant has it (2026.8 and up), with `config_entries` as the fallback below that. From 2026.10 reading `config_entries` logs a deprecation warning naming the integration. Removing a duplicate device left by a rollback now uses `async_remove_device` for a row that is ours alone, since `remove_config_entry_id` warns from 2026.10 too.
-- **Device info is built with keyword arguments.** `DeviceInfo` is a dataclass from Home Assistant 2026.11, and setting its fields by item assignment goes through a compatibility layer meant to be removed.
-- **The manifest declares the `security_safety.locks_access` category**, which hassfest 2026.11 validates.
-- **Tests run against Home Assistant 2026.10.4**, up from 2026.9.3, with zigpy, bleak-retry-connector, habluetooth and cryptography moved to what that release ships. The type check now reads the probatio schema classes 2026.10 types its flows and services with. The test plugin for 2026.11 is not on PyPI yet, and moving to it is one pin. The minimum in `hacs.json` stays 2025.6.0.
-- **Comments and docs dated three registry changes to 2026.9**: per-config-entry connection uniqueness, `via_device_id` and `async_get_device_by_connection`. All three landed in 2026.8. The code already checked for the features themselves, so only the text was wrong.
+- **Ready for Home Assistant 2026.12.** Reconfigure, which points the entry at a replaced Connect Module, reloaded the entry in a way Home Assistant warns about from 2026.10 and says stops working in 2026.12, so picking a new module could fail there. The reload now goes through the integration's own listener, and picking the module already in use on a working lock reloads nothing. <!--short-->
+- **No more deprecation warnings about the device registry in the log on Home Assistant 2026.10 and later.** The integration read which config entries a device belongs to the old way, and removed a duplicate device left by a rollback through a call that now warns as well. <!--short-->
 
 ## [1.5.0] - 2026-09-20
 

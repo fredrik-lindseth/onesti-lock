@@ -1,0 +1,67 @@
+blueprint:
+  name: "Onesti Lock: notify a phone on unlock"
+  description: >
+    Sends a push notification to a phone running the Home Assistant app when
+    someone unlocks the door. The title says what happened and the message
+    says who did it, how and when, for example "Kari unlocked via keypad
+    @ 14:32". Needs the Onesti Lock integration to identify the user.
+  domain: automation
+  input:
+    activity_sensor:
+      name: Activity sensor
+      description: Pick the "Last activity" sensor from the Onesti Lock integration
+      selector:
+        entity:
+          filter:
+            - integration: onesti_lock
+    phone:
+      name: Phone
+      description: The phone to notify, as listed under the Mobile App integration
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    only_unlock:
+      name: Unlock only
+      description: Notify on unlocking only, not on locking
+      default: true
+      selector:
+        boolean:
+
+mode: queued
+max: 5
+
+# Blueprint inputs are not visible to templates until bound as variables.
+variables:
+  only_unlock: !input only_unlock
+
+triggers:
+  - trigger: state
+    entity_id: !input activity_sensor
+    not_from:
+      - "unknown"
+      - "unavailable"
+    not_to:
+      - "unknown"
+      - "unavailable"
+
+conditions:
+  - condition: template
+    value_template: >
+      {% if only_unlock %}
+        {{ state_attr(trigger.entity_id, 'action') == 'unlock' }}
+      {% else %}
+        true
+      {% endif %}
+
+actions:
+  - variables:
+      user_name: "{{ state_attr(trigger.entity_id, 'user_name') or 'Unknown' }}"
+      source: "{{ state_attr(trigger.entity_id, 'source') or 'unknown' }}"
+      action: "{{ state_attr(trigger.entity_id, 'action') or 'unknown' }}"
+      time: "{{ trigger.to_state.last_changed | as_local | as_timestamp | timestamp_custom('%H:%M') }}"
+  - device_id: !input phone
+    domain: mobile_app
+    type: notify
+    title: "Door {{ 'unlocked' if action == 'unlock' else 'locked' }}"
+    message: "{{ user_name }} {{ 'unlocked' if action == 'unlock' else 'locked' }} via {{ source }} @ {{ time }}"

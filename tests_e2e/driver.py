@@ -31,7 +31,7 @@ DOMAIN = "onesti_lock"
 SERVICES = ("set_pin", "clear_pin", "set_name", "clear_slot")
 # 10 user slots, the activity sensor, and the three capability sensors.
 EXPECTED_ENTITIES = 14
-BLUEPRINTS = ("goodnight_lock.yaml", "lock_connectivity_alert.yaml", "unlock_activity_notify.yaml")
+BLUEPRINTS = ("goodnight_lock.yaml", "lock_connectivity_alert.yaml", "unlock_activity_notify.yaml", "unlock_phone_notify.yaml")
 # The template lock in configuration.yaml, which stands in for the lock ZHA
 # would have given the blueprints.
 STANDIN_LOCK = "lock.e2e_stand_in"

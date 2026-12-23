@@ -4,6 +4,10 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 
 ## [1.5.1] - Unreleased
 
+### Features
+
+- **A blueprint for phone notifications.** "Onesti Lock: notify a phone on unlock" pushes "Kari unlocked via keypad @ 14:32" to a phone running the Home Assistant app. You pick the phone from a list, with no notify service to type. Import it from [the Blueprints section](README.md#blueprints) of the README. <!--short-->
+
 ### Bug fixes
 
 - **Ready for Home Assistant 2026.12.** Reconfigure, which points the entry at a replaced Connect Module, reloaded the entry in a way Home Assistant warns about from 2026.10 and says stops working in 2026.12, so picking a new module could fail there. The reload now goes through the integration's own listener, and picking the module already in use on a working lock reloads nothing. <!--short-->

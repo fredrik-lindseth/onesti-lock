@@ -26,7 +26,7 @@ body:
     id: integration_version
     attributes:
       label: Onesti Lock version
-      description: HACS, or Settings, Devices & services, Onesti Lock.
+      description: Settings, Marketplace (HACS before Home Assistant 2026.11), or Settings, Devices & services, Onesti Lock.
     validations:
       required: true
   - type: input

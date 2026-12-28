@@ -5,7 +5,7 @@
 [![Hassfest](https://github.com/fredrik-lindseth/onesti-lock/actions/workflows/hassfest.yml/badge.svg)](https://github.com/fredrik-lindseth/onesti-lock/actions/workflows/hassfest.yml)
 [![Coverage](https://codecov.io/gh/fredrik-lindseth/onesti-lock/branch/main/graph/badge.svg)](https://codecov.io/gh/fredrik-lindseth/onesti-lock)
 [![Release](https://github.com/fredrik-lindseth/onesti-lock/actions/workflows/release.yml/badge.svg)](https://github.com/fredrik-lindseth/onesti-lock/actions/workflows/release.yml)
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=fredrik-lindseth&repository=onesti-lock&category=integration)
 [![GitHub release](https://img.shields.io/github/release/fredrik-lindseth/onesti-lock.svg)](https://github.com/fredrik-lindseth/onesti-lock/releases)
 [![SLSA Build L2](https://slsa.dev/images/gh-badge-level2.svg)](SECURITY.md)
 
@@ -58,18 +58,25 @@ The table does not limit setup. A module sometimes reports a sibling model name 
 
 Without the Connect Module, or on Zigbee2MQTT, the lock cannot be used: the integration only reaches it through ZHA.
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### Via HACS (recommended)
+### From the Marketplace (recommended)
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fredrik-lindseth&repository=onesti-lock&category=integration)
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=fredrik-lindseth&repository=onesti-lock&category=integration)
 
-The button adds the repository to HACS. Install "Onesti Lock" and restart Home Assistant. By hand: HACS → ⋮ (top right) → Custom repositories, and add `https://github.com/fredrik-lindseth/onesti-lock` as Integration.
+The button opens Onesti Lock in your Home Assistant. Without it:
+
+- **Home Assistant 2026.11 or newer**: go to **Settings → Marketplace**, search for "Onesti Lock" and select **Install**. The first install needs no restart, unless Home Assistant asks for one.
+- **Home Assistant 2025.6 to 2026.10**: the Marketplace is called HACS there and has to be [installed first](https://hacs.xyz/docs/use/). Open HACS, search for "Onesti Lock", download it and restart Home Assistant.
+
+Onesti Lock is in the catalog of both, so there is no custom repository to add. Restart Home Assistant after every update.
 
 ### Manual
 
 1. Copy `custom_components/onesti_lock` to your `config/custom_components/`
 2. Restart Home Assistant
+<!-- ha-marketplace:exclude-end -->
 
 ## Setup
 
@@ -115,7 +122,7 @@ Slot 0 is the master code on every model, and on all but the Code Pro slots 1 an
 
 ## Blueprints
 
-HACS installs the integration but not the blueprints. Import each one from its button, or copy the link on its name and paste it under **Settings → Automations & Scenes → Blueprints → Import Blueprint**.
+The Marketplace (HACS before Home Assistant 2026.11) installs the integration but not the blueprints. Import each one from its button, or copy the link on its name and paste it under **Settings → Automations & Scenes → Blueprints → Import Blueprint**.
 
 - [**Unlock notification**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_activity_notify.yaml) tells you who unlocked and how. It reads the activity sensor, so it needs this integration.<br>
   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Funlock_activity_notify.yaml)
@@ -130,7 +137,7 @@ Imported blueprints are copies that nothing updates. The unlock notification and
 
 A PIN code opens your door, and several parts of Home Assistant can write one to disk. This integration keeps codes out of its own states and log lines: it never reads the attribute where the lock reports the last used PIN, and it masks digit runs in the error text it logs. It cannot cover ZHA's own last PIN code sensor (off by default), ZHA's diagnostics download, zigpy debug logging, or the recorder and the automation trace when `set_pin` is called as an action rather than from the Configure menu. What each of those stores, and what to do about it, is in [docs/debugging.md](docs/debugging.md#pin-codes-appear-in-raw-logs-and-diagnostics). Scrub codes from anything you paste into an issue.
 
-Every release from 1.4.0 carries an attestation binding the ZIP HACS installs to the commit and the workflow that built it. [SECURITY.md](SECURITY.md) says how to verify one.
+Every release from 1.4.0 carries an attestation binding the ZIP the Marketplace or HACS installs to the commit and the workflow that built it. [SECURITY.md](SECURITY.md) says how to verify one.
 
 ## Limitations
 
@@ -176,7 +183,7 @@ Bugs and questions go to the [issue tracker](https://github.com/fredrik-lindseth
 
 Pull requests are welcome. [AGENTS.md](AGENTS.md) describes the architecture, the rules and the pitfalls, for people as much as for agents. Before you open one, run `python3 scripts/ci_sim.py`, which runs ruff and then `tests/` in the same uv environment as CI, and catches a test that imports Home Assistant. To add a language, copy `custom_components/onesti_lock/translations/en.json` and translate it, `common` section included. Taking part here means following the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-The integration follows Home Assistant's [Integration Quality Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/), 54 rules about setup, error handling, documentation, entities and typing. [`quality_scale.yaml`](custom_components/onesti_lock/quality_scale.yaml) goes through them one by one, with a reason for every exemption, and [`tests/test_quality_scale.py`](tests/test_quality_scale.py) mirrors hassfest's check of the list and the schema. No level is claimed: the core team assigns those on review, when an integration is included in Home Assistant, so the file is a checklist and not a badge.
+The integration follows Home Assistant's [Integration Quality Scale](https://contributors.home-assistant.io/core/quality-scale/), 54 rules about setup, error handling, documentation, entities and typing. [`quality_scale.yaml`](custom_components/onesti_lock/quality_scale.yaml) goes through them one by one, with a reason for every exemption, and [`tests/test_quality_scale.py`](tests/test_quality_scale.py) mirrors hassfest's check of the list and the schema. No level is claimed: the core team assigns those on review, when an integration is included in Home Assistant, so the file is a checklist and not a badge.
 
 ## License
 

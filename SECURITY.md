@@ -4,7 +4,7 @@
 
 From 1.4.0 on, every release carries an [artifact attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds) that cryptographically binds the ZIP file to the source code and to the GitHub Actions workflow that built it. Releases up to 1.3.0 have no attestation.
 
-`onesti_lock.zip` is also the file HACS downloads and installs (`zip_release` is set in `hacs.json`), not just an attachment on the release page. The attestation therefore covers exactly what ends up in `custom_components/onesti_lock/` on your system.
+`onesti_lock.zip` is also the file the Marketplace, called HACS before Home Assistant 2026.11, downloads and installs (`zip_release` is set in `hacs.json`), not just an attachment on the release page. The attestation therefore covers exactly what ends up in `custom_components/onesti_lock/` on your system.
 
 ### What the ZIP leaves out
 

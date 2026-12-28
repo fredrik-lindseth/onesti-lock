@@ -7,6 +7,9 @@
         "description": "Velg hvilken Onesti-lås du vil administrere PIN-koder for.",
         "data": {
           "device": "Lås"
+        },
+        "data_description": {
+          "device": "Alle Onesti-låser som er paret med ZHA og ikke satt opp ennå, med modell og IEEE-adresse."
         }
       },
       "reconfigure": {
@@ -14,6 +17,9 @@
         "description": "Pek denne låsen mot en annen Zigbee Connect-modul, etter at den gamle ({ieee}) er byttet ut. Slotnavn og PIN-status blir stående: de beskriver kodene i låsen, og den nye modulen når dem like godt som den gamle gjorde.",
         "data": {
           "device": "Lås"
+        },
+        "data_description": {
+          "device": "Connect-modulen låsen har nå, med modell og IEEE-adresse. Par en ny modul med ZHA før du velger den her."
         }
       },
       "discovery_confirm": {
@@ -51,6 +57,11 @@
           "slot": "Brukerslot",
           "name": "Navn",
           "code": "PIN-kode"
+        },
+        "data_description": {
+          "slot": "Hvor på låsen koden lagres. Listen har ti slots og viser navnet på hver.",
+          "name": "Vises når noen bruker sloten. Navnet lagres i Home Assistant, ikke på låsen.",
+          "code": "{min}-{max} siffer. Koden lagres på låsen, og integrasjonen tar ikke vare på den."
         }
       },
       "clear_pin": {
@@ -58,6 +69,9 @@
         "description": "Velg brukeren som skal miste PIN-koden. Bare slots med PIN-kode vises. Navnet blir stående, så fjern det under Navngi bruker hvis sloten ikke er i bruk lenger. Sover låsen, vekker integrasjonen den med en låsekommando, og da blir en ulåst dør låst fysisk.",
         "data": {
           "slot": "Bruker"
+        },
+        "data_description": {
+          "slot": "Slots der koden er satt fra Home Assistant. En kode som er satt på tastaturet, vises ikke."
         }
       },
       "name_slot": {
@@ -66,6 +80,10 @@
         "data": {
           "slot": "Slot-nummer",
           "name": "Navn"
+        },
+        "data_description": {
+          "slot": "Nummeret sloten har på låsen. Ingenting sendes til låsen, så masterslots kan også få navn.",
+          "name": "Vises når noen bruker sloten. Navnet lagres i Home Assistant, ikke på låsen."
         }
       },
       "view_slots": {
@@ -77,6 +95,9 @@
         "description": "Nimly PRO, Touch Pro og Code bruker slot 0-2 til masterkoder, så velg 3. Nimly Code Pro bruker bare slot 0, så velg 1. Slot 0 skrives aldri fra Home Assistant.",
         "data": {
           "reserved_slots": "Reserverte masterslots"
+        },
+        "data_description": {
+          "reserved_slots": "Hvor mange slots, talt fra 0, som har masterkoder (1-3). Brukerslotene starter etter dem, og PIN-koder settes eller fjernes aldri i dem herfra."
         }
       }
     },

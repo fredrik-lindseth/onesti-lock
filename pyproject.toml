@@ -153,6 +153,9 @@ addopts = "-v --tb=short"
 relative_files = true
 
 [tool.ruff]
+# The one ruff release CI and scripts/ci_sim.py run. Any other refuses to
+# start here, so a new release cannot bring new findings by itself.
+required-version = "==0.17.8"
 # Lowest runtime Python, so ruff never suggests syntax newer than HA 2025.6 runs.
 target-version = "py313"
 line-length = 120

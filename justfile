@@ -35,6 +35,10 @@ test-ha target="current" *args:
 test-unit *args:
     UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.14 --group unit pytest tests/ {{args}}
 
+# ruff in the release pyproject.toml pins, the same step CI runs.
+lint:
+    python3 scripts/ci_sim.py --lint
+
 # mypy --strict over the whole integration, ble/ included. It runs in the
 # ha-current environment because that is the only one with everything the
 # imports need at once: the real Home Assistant for bluetooth.py, zigpy for

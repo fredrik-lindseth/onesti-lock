@@ -39,6 +39,14 @@ It runs in the `ha-current` environment because that is the only one where every
 
 Two rules the check enforces that are easy to undo by accident: every config and options flow step annotates `user_input: dict[str, Any] | None = None`, and `OnestiConfigEntry` rather than a bare `ConfigEntry` is the type in `async_get_options_flow` and `OnestiCoordinator.__init__`, which is what hassfest's `runtime-data` validator looks for. From HA 2026.10 the flow and service signatures name probatio's schema classes, and HA installs probatio as `voluptuous` at startup, so `config_flow.py` and `services.py` import `probatio as vol` under `TYPE_CHECKING` and voluptuous at runtime; HA 2025.6 has no probatio. Objects from the `zha` library, which is not installed for the check, are typed `Any` with a comment; zigpy's own types (`zigpy.zcl.Cluster`) are used where they exist.
 
+## Tool versions in CI
+
+Ruff is pinned by `required-version` in `[tool.ruff]`, and `just lint`, `scripts/ci_sim.py` and CI all run that release through `uvx`. To move it, change that line and fix what the new release finds in the same commit.
+
+hassfest and the HACS validation follow their latest version everywhere, the release gate included. Both actions run a container image that their own `action.yml` names without a fixed version, so pinning the action to a commit would not pin the check. The cost is that a new requirement can stop a release. That is accepted: the nightly runs (`hassfest.yml`, `validate.yml`) normally show the change before a release does.
+
+`release.yml` pins its actions to a commit SHA, with the version in a comment, because its jobs write releases and sign the attestation. The other workflows only read the repository and use version tags. Nothing proposes updates, so the SHAs are bumped by hand.
+
 ## Quality scale and the coverage gate
 
 `custom_components/onesti_lock/quality_scale.yaml` is the self-declaration against Home Assistant's Integration Quality Scale: every rule is `done`, `todo` or `exempt` with a comment saying why. No tier is declared: `manifest.json` has no `quality_scale` key, and the test only checks a tier's rules once one is written there. hassfest does not validate the file for custom integrations (`validate_iqs_file` returns early when the integration is not core), so `tests/test_quality_scale.py` does it instead, with the same rule list and schema hassfest uses for core. Solving a rule means moving its status in the same change; nothing else tracks it. When the rule list upstream grows, copy the new list into the test, bump the core commit written in its docstring and give the rule a status.

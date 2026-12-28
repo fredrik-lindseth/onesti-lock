@@ -118,6 +118,7 @@ Short and dry, as a person would write it. Fewer words beat more; a sentence tha
 ```bash
 just test-unit              # tests/ in the unit group, as CI runs it
 pytest tests/ -q            # any Python with pytest and cryptography; skips the bleak tests without bleak
+just lint                   # ruff, in the release pyproject.toml pins
 python3 scripts/ci_sim.py   # ruff, then tests/ with homeassistant/voluptuous/zigpy blocked, as CI sees it
 just test-ha minimum        # HA 2025.6.0, the version hacs.json promises (Python 3.13)
 just test-ha current        # newest pinned HA (Python 3.14)

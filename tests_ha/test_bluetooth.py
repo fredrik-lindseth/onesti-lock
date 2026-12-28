@@ -22,13 +22,13 @@ from bleak.backends.device import BLEDevice
 from bleak.exc import BleakError
 from habluetooth.usage import HaBleakClientWithServiceCache
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.onesti_lock import bluetooth as lock_bluetooth
 from custom_components.onesti_lock.ble import ADVERTISING_UUID, BleError, BleTimeoutError
 from custom_components.onesti_lock.ble.client.bleak_transport import BleakTransport
 from custom_components.onesti_lock.const import CONF_IEEE, DOMAIN
 from tests_ha.conftest import LOCK_IEEE, inject_bluetooth_service_info
+from tests_ha.plugin import MockConfigEntry
 
 ADDRESS = "AA:BB:CC:DD:EE:01"
 OTHER_ADDRESS = "AA:BB:CC:DD:EE:02"

@@ -36,6 +36,7 @@ permissions:
 # guard against tag-rewriting attacks like the one on tj-actions, so `@v8` and
 # up do not exist and `@v7` has been frozen since March 2026. It carries an
 # exact version that is bumped by hand; do not rewrite it to a major tag.
+# release.yml, which attests and publishes, pins its own actions to a commit.
 
 jobs:
   release-gate:
@@ -85,11 +86,6 @@ jobs:
             3.13
             3.14
 
-      # tests/ runs through uv in the unit group, so pytest here is ruff's only.
-      - name: Install ruff
-        run: |
-          pip install ruff
-
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.1.0
         with:
@@ -129,9 +125,7 @@ jobs:
           echo "Python syntax is valid on 3.13"
 
       - name: Lint with Ruff
-        run: |
-          ruff check custom_components/onesti_lock/ tests/ tests_ha/ tests_e2e/ scripts/
-          echo "Ruff linting passed"
+        run: just lint
 
       - name: Run tests with coverage
         run: just coverage-unit -v
@@ -270,7 +264,8 @@ jobs:
       - name: Combine and enforce 95 %
         run: just coverage-gate
 
-  # Both validators run against someone else's `@main` and `@master` and talk
+  # Both validators run against someone else's `@main` and `@master` on
+  # purpose, here as in the nightly runs: docs/testing.md says why. They talk
   # to GitHub's API. If they are slow or flaky they block the release rather
   # than let something through, which is the right way to fail. The timeout
   # keeps a hanging validator from holding the run for hours; re-run the job.

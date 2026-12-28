@@ -109,7 +109,7 @@ Short and dry, as a person would write it. Fewer words beat more; a sentence tha
 | Suite                        | Runs against                                                                          | Command                                         | Covers                                                                                              |
 | ---------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `tests/`                     | Stubbed `homeassistant`/`voluptuous`/`zigpy` from `tests/conftest.py`                 | `just test-unit`, `python3 scripts/ci_sim.py`   | Decoding, pin_rules, redact, coordinator, services, release flow, guards against PIN leaks and hardcoded language |
-| `tests_ha/`                  | Real HA from `pytest-homeassistant-custom-component`, ZHA mocked at the gateway proxy, real zigpy | `just test-ha minimum`, `just test-ha current`  | Setup, migration, repair issue, ZHA reload, options flow, sensors, restore, services, transport, both zigpy listener hooks, Bluetooth lookup and connect on both stacks |
+| `tests_ha/`                  | Real HA from `pytest-homeassistant` (current) or `pytest-homeassistant-custom-component` (minimum), ZHA mocked at the gateway proxy, real zigpy | `just test-ha minimum`, `just test-ha current`  | Setup, migration, repair issue, ZHA reload, options flow, sensors, restore, services, transport, both zigpy listener hooks, Bluetooth lookup and connect on both stacks |
 | `tests/test_version_sync.py` | `hacs.json`, `uv.lock`, prose in README/AGENTS/justfile/pyproject                     | part of `pytest tests/`                         | The minimum HA version agrees everywhere it is written                                              |
 | `tests/ble/`                 | The `ble/` package alone, with `tests/ble/fake_lock.py` as the lock; no HA stubs needed | part of `pytest tests/`, or `pytest tests/ble`  | Every builder and parser, framing, crypto against NIST and app-executed vectors, session, owner login, full enrollment, package boundary |
 | `tests/ble/java/`            | The app's decompiled crypto classes on a JDK (sources local only)                     | by hand, see `docs/nimly-ble-app/ble-library.md` | Prints the `executed` vectors in `tests/ble/crypto_vectors.py`; rerun when crypto code or vectors change |
@@ -118,6 +118,7 @@ Short and dry, as a person would write it. Fewer words beat more; a sentence tha
 ```bash
 just test-unit              # tests/ in the unit group, as CI runs it
 pytest tests/ -q            # any Python with pytest and cryptography; skips the bleak tests without bleak
+just lint                   # ruff, in the release pyproject.toml pins
 python3 scripts/ci_sim.py   # ruff, then tests/ with homeassistant/voluptuous/zigpy blocked, as CI sees it
 just test-ha minimum        # HA 2025.6.0, the version hacs.json promises (Python 3.13)
 just test-ha current        # newest pinned HA (Python 3.14)

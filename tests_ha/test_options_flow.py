@@ -25,11 +25,11 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.translation import async_get_translations
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.onesti_lock.const import CONF_IEEE, CONF_RESERVED_SLOTS, DOMAIN
 from custom_components.onesti_lock.zha import SEND_DELIVERED, SEND_UNREACHED, SendOutcome, rejected
 from tests_ha.conftest import LOCK_IEEE
+from tests_ha.plugin import MockConfigEntry
 
 SET_PIN_COMMAND = 0x0005
 CLEAR_PIN_COMMAND = 0x0007

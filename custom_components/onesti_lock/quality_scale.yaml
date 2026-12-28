@@ -12,7 +12,11 @@ rules:
       The home-assistant/brands repository no longer takes custom
       integrations, so the icon ships in custom_components/onesti_lock/brand/.
   common-modules: done
-  config-flow: done
+  config-flow:
+    status: done
+    comment: |
+      Every form field has a data_description in all four languages, held by
+      TestFormFields in tests/test_translations_files.py.
   config-flow-test-coverage: done
   dependency-transparency: done
   docs-actions: done

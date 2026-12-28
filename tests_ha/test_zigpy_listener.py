@@ -11,7 +11,7 @@ Home Assistant gets through zha (see pyproject.toml):
 | target  | Home Assistant | zha    | zigpy  | Cluster.on_event |
 | ------- | -------------- | ------ | ------ | ---------------- |
 | minimum | 2025.6.0       | 0.0.59 | 0.80.1 | no               |
-| current | 2026.10.4      | 2.3.1  | 2.3.0  | yes              |
+| current | 2026.12.4      | 2.5.2  | 2.5.2  | yes              |
 
 So `just test-ha minimum` runs this file through the add_listener
 fallback and `just test-ha current` through on_event, and both must end
@@ -37,12 +37,12 @@ import zigpy.types as t
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 from zigpy.zcl import Cluster, foundation
 from zigpy.zcl.clusters.closures import DoorLock
 
 from custom_components.onesti_lock.const import CONF_IEEE, DOMAIN
 from tests_ha.conftest import DEVICE_SLUG, LOCK_IEEE, lock_cluster
+from tests_ha.plugin import MockConfigEntry
 
 ACTIVITY_ENTITY_ID = f"sensor.{DEVICE_SLUG}_last_activity"
 

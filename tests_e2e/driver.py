@@ -645,13 +645,19 @@ class Driver:
         (device,) = [row for row in devices if entry_id in row.get("config_entries", [])]
         if device.get("name_by_user") != migrated["device_name"]:
             raise CheckFailed(f"the device is no longer called {migrated['device_name']!r}")
-        # What the frontend puts on the renamed entity. A user-set name takes
-        # the whole friendly name, so losing it in the migration would show up
-        # here as the device name and the translated one instead.
+        # What the frontend puts on the renamed entity, so losing the name in
+        # the migration would show up here as the translated one instead.
+        # Through 2026.10 a user-set name is the whole friendly name. From
+        # 2026.11 Home Assistant puts the device name in front of it, and
+        # drops the old form once the integration names the device.
         renamed = next(row for row in migrated["entities"] if row["name"])
         state = await self.api(f"/api/states/{renamed['entity_id']}")
         friendly = state["attributes"].get("friendly_name")
-        if friendly != renamed["name"]:
+        version = (await self.api("/api/config"))["version"]
+        expected = renamed["name"]
+        if tuple(int(part) for part in version.split(".")[:2]) >= (2026, 11):
+            expected = f"{migrated['device_name']} {expected}"
+        if friendly != expected:
             raise CheckFailed(f"the renamed entity is shown as {friendly!r}")
         # The slot data itself is in the entry, not in the state: without a
         # radio the sensors are unavailable and carry no attributes.

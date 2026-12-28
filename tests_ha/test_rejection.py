@@ -3,8 +3,9 @@
 The whole path runs in a real Home Assistant: the service or the options
 flow, the real coordinator and the real ZhaLockTransport, down to the fake
 zigpy Door Lock cluster from conftest. The cluster answers Set PIN Code with
-status 3 (duplicate code), status 1 (general failure), success, or not at
-all. A refusal must reach the user as its own text, leave the slot as it
+status 3 (duplicate code), status 2 (memory full), status 1 (general failure),
+success, or not at all. The answers are the installed zigpy's own response
+objects. A refusal must reach the user as its own text, leave the slot as it
 was, and not wake the lock, since an answer means it is already awake.
 
 Status 2 and 3 are read by the ZCL spec. Whether a Nimly lock sends them
@@ -14,7 +15,6 @@ integration does with them, not what the lock does.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -24,10 +24,12 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.translation import async_get_translations
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from zigpy.zcl.clusters import closures
+from zigpy.zcl.clusters.closures import DoorLock
 
 from custom_components.onesti_lock.const import CONF_IEEE, DOMAIN
 from tests_ha.conftest import LOCK_IEEE, ZclStatus, lock_cluster
+from tests_ha.plugin import MockConfigEntry
 
 SLOT = 5
 CODE = "56789"
@@ -35,15 +37,20 @@ SET_PIN_COMMAND = 0x0005
 CLEAR_PIN_COMMAND = 0x0007
 
 
-def _answer(status: int) -> Any:
-    """Set PIN Code Response with this status, as zigpy hands it back."""
-    return SimpleNamespace(status=status)
+def _answer(status: int, response: str = "set_pin_code_response") -> Any:
+    """The lock's response with this status, built from zigpy's own definition.
+
+    The type of the status follows the zigpy installed: the one HA 2025.6
+    ships gives Set PIN Code's as foundation.Status, 2.5.2 as SetPinOrIdStatus.
+    """
+    return getattr(DoorLock.ClientCommandDefs, response).schema(status=status)
 
 
 # effects on the cluster, error key (None when delivered), status placeholder,
 # and whether the lock gets woken.
 SCENARIOS: dict[str, tuple[list[Any], str | None, str | None, bool]] = {
     "duplicate": ([_answer(3)], "lock_rejected_duplicate", "3", False),
+    "memory_full": ([_answer(2)], "lock_rejected_memory_full", "2", False),
     "failure": ([_answer(ZclStatus.FAILURE)], "lock_rejected", "1", False),
     "timeout": ([TimeoutError(), TimeoutError()], "lock_unreachable", None, True),
     "success": ([_answer(ZclStatus.SUCCESS)], None, None, False),
@@ -126,6 +133,15 @@ async def test_service_set_pin(hass: HomeAssistant, entry, mock_zha, wake_calls,
         assert "Could not reach the lock" in str(raised)
 
 
+def test_the_pin_status_has_the_type_the_installed_zigpy_gives_it() -> None:
+    """So the scenarios above cover SetPinOrIdStatus on current."""
+    status = _answer(3).status
+    expected = getattr(closures, "SetPinOrIdStatus", ZclStatus)
+
+    assert type(status) is expected
+    assert int(status) == 3
+
+
 async def test_service_messages_are_translated(hass: HomeAssistant, entry, mock_zha) -> None:
     """The user reads why, not a translation key.
 
@@ -154,7 +170,7 @@ async def test_service_clear_pin_refused_keeps_the_pin(hass: HomeAssistant, entr
         entry, options={**entry.options, "slots": {str(SLOT): {"name": "Kari", "has_pin": True}}}
     )
     # Status 3 means nothing special for Clear PIN Code.
-    commands = _script(mock_zha, [_answer(3)])
+    commands = _script(mock_zha, [_answer(3, "clear_pin_code_response")])
 
     with pytest.raises(HomeAssistantError) as excinfo:
         await hass.services.async_call(DOMAIN, "clear_pin", {"slot": SLOT}, blocking=True)

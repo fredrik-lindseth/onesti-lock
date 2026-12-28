@@ -110,6 +110,31 @@ class TestEntityNames:
         assert name.strip()
 
 
+class TestFormFields:
+    """The quality scale's config-flow rule: every form field is explained."""
+
+    @pytest.mark.parametrize("filename", FILES)
+    @pytest.mark.parametrize("section", ["config", "options"])
+    def test_every_field_has_a_description(self, filename, section):
+        steps = _load(filename)[section]["step"]
+        assert any("data" in step for step in steps.values())
+        for name, step in steps.items():
+            described = step.get("data_description", {})
+            assert set(described) == set(step.get("data", {})), (
+                f"{filename} {section}.step.{name}: data and data_description name different fields"
+            )
+            assert all(text.strip() for text in described.values()), f"{filename} {section}.step.{name}"
+
+    @pytest.mark.parametrize("filename", LANGUAGE_FILES)
+    @pytest.mark.parametrize("section", ["config", "options"])
+    def test_placeholders_match_across_files(self, filename, section):
+        steps = _load(filename)[section]["step"]
+        for name, step in _load("strings.json")[section]["step"].items():
+            for field, text in step.get("data_description", {}).items():
+                actual = _placeholders(steps[name]["data_description"][field])
+                assert actual == _placeholders(text), f"{filename} {section}.step.{name}.{field}"
+
+
 class TestExceptions:
     """Service errors are translated by HA from the exceptions section."""
 

@@ -4,7 +4,7 @@ What the integration gives you once a lock is set up, and how to use it. Install
 
 ## Entities
 
-ZHA owns the lock itself: the lock entity, the battery, and whatever sensors ZHA's quirk adds. This integration adds names, activity and PIN management. On Home Assistant 2026.8 and newer that is a device of its own, named after the model and the last four characters of the address and shown under ZHA's device for the same lock; on older releases the two are one device. Entities named `sensor.onesti_products_as_*` come from ZHA's quirk, not from here.
+ZHA owns the lock itself: the lock entity, the battery, and whatever sensors ZHA's quirk adds. This integration adds names, activity and PIN management. On Home Assistant 2026.8 and newer that is a device of its own, named after the model and the last four characters of the address and shown under ZHA's device for the same lock. On older releases it is also a device of its own, but not linked to ZHA's. Entities named `sensor.onesti_products_as_*` come from ZHA's quirk, not from here.
 
 Each lock gets ten slot sensors, one activity sensor and three diagnostic sensors that are off by default. The slot sensors start at the first user slot (see [Managing access](#managing-access)), so slots 3-12 by default and 1-10 on a Code Pro set to one master slot. Changing that setting moves the row and removes the sensors that fell out of it. A slot sensor shows the name on the slot, or "Vacant", with `slot_id` and `has_pin` as attributes.
 
@@ -184,7 +184,7 @@ English, Norwegian (bokmål), Swedish and Danish. Sensor states, entity names, o
 
 4. **RFID and fingerprint enrollment** only works from the keypad or the BLE app, not over Zigbee.
 
-5. **Slot state drift.** If PINs are changed on the keypad or in another app, the slot data here falls out of sync. Use "View user slots" to check.
+5. **Slot state drift.** If PINs are changed on the keypad or in another app, the slot data here falls out of sync, and nothing here can show it: "View user slots" lists what Home Assistant has stored, not what is on the lock. Try the code on the keypad to find out. Setting the code again from here brings the two back in line.
 
 6. **No OTA firmware updates over Zigbee.** The module lists the OTA Upgrade cluster, but no firmware image for it exists in the community zigbee-OTA index, so ZHA has nothing to offer.
 
@@ -194,7 +194,7 @@ English, Norwegian (bokmål), Swedish and Danish. Sensor states, entity names, o
 
 9. **Going back to 1.4.0 or older duplicates the entities.** 1.5.0 moved the device and the entities off the lock's Zigbee address and onto the config entry, and an older version registers them all again under the old key: two devices, two of every sensor, and your entity ids on the half that is no longer updated. Upgrading to 1.5.0 again removes the duplicates and puts the entity ids back on the sensors that are updated, so that is the cleanup; deleting the entry is not needed and would cost the slot names and the PIN status.
 
-10. **Going back to an older version is untested in general.** From 1.4.0 on, HACS installs the ZIP attached to the release instead of the tag's source tree. The ZIPs on the 1.0.0 to 1.3.0 releases hold the same flat layout, so picking one in HACS should land the right files, but nobody has tried. If a downgrade leaves Home Assistant without the integration, delete `config/custom_components/onesti_lock`, install the version you want again and restart. Releases before 1.0.0 are the old `nimly_pro` integration and are no rollback target. Upgrading is not affected.
+10. **Going back to an older version is untested in general.** From 1.4.0 on, the Marketplace (HACS before Home Assistant 2026.11) installs the ZIP attached to the release instead of the tag's source tree. The ZIPs on the 1.0.0 to 1.3.0 releases hold the same flat layout, so picking one there should land the right files, but nobody has tried. If a downgrade leaves Home Assistant without the integration, delete `config/custom_components/onesti_lock`, install the version you want again and restart. Releases before 1.0.0 are the old `nimly_pro` integration and are no rollback target. Upgrading is not affected.
 
 ## Removing the integration
 
@@ -202,6 +202,6 @@ Remove each lock's entry, then the integration itself:
 
 1. Clear any PIN codes that should stop working, with **Clear PIN code** under Configure or the `onesti_lock.clear_slot` action. The codes live on the lock, and removing the integration leaves them there, still opening the door.
 2. Go to **Settings → Devices & Services → Onesti Lock**, open the ⋮ menu on each lock's entry and pick **Delete**. This removes the Onesti Lock device and its sensors, and deletes the slot names and PIN status stored in Home Assistant.
-3. In HACS, open Onesti Lock, pick **Remove** from the ⋮ menu, and restart Home Assistant. With a manual install, delete `config/custom_components/onesti_lock` and restart.
+3. On Home Assistant 2026.11 or newer, go to **Settings → Marketplace**, open Onesti Lock, pick **Uninstall** from the ⋮ menu, and restart Home Assistant when it asks. On older releases, open Onesti Lock in HACS, pick **Remove** from the ⋮ menu and restart. With a manual install, delete `config/custom_components/onesti_lock` and restart.
 
 ZHA's device and its lock entity are not touched, so you can still lock and unlock from Home Assistant. Imported blueprints and automations that use them stay until you delete them yourself.

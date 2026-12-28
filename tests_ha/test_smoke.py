@@ -16,13 +16,13 @@ from unittest.mock import patch
 import pytest
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.translation import async_get_translations
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.onesti_lock.const import (
     CONF_IEEE,
@@ -39,6 +39,7 @@ from tests_ha.conftest import (
     LOCK_MODEL,
     make_lock_proxy,
 )
+from tests_ha.plugin import MockConfigEntry
 
 SERVICES = {"set_pin", "clear_pin", "set_name", "clear_slot"}
 
@@ -420,7 +421,8 @@ async def test_reconfigure_leaves_an_entry_that_cannot_be_unloaded_alone(
     """A failed migration is not a state HA unloads from.
 
     A reload scheduled for it would raise OperationNotAllowed in the
-    background task, so the flow only writes the new address.
+    background task, so the flow only writes the new address. From 2027.1
+    HA refuses to start the flow for such an entry, and nothing is written.
     """
     mock_zha.device_proxies[SECOND_LOCK_IEEE] = make_lock_proxy(model="NimlyCodePRO")
     entry = MockConfigEntry(
@@ -437,10 +439,17 @@ async def test_reconfigure_leaves_an_entry_that_cannot_be_unloaded_alone(
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.MIGRATION_ERROR
 
-    assert await _reconfigure_counting_reloads(hass, entry, SECOND_LOCK_IEEE) == 0
+    if (MAJOR_VERSION, MINOR_VERSION) >= (2027, 1):
+        result = await entry.start_reconfigure_flow(hass)
+        assert result["type"] is FlowResultType.ABORT
+        assert result["reason"] == "entry_not_migrated"
+        expected_ieee = LOCK_IEEE
+    else:
+        assert await _reconfigure_counting_reloads(hass, entry, SECOND_LOCK_IEEE) == 0
+        expected_ieee = SECOND_LOCK_IEEE
 
     assert entry.state is ConfigEntryState.MIGRATION_ERROR
-    assert entry.data[CONF_IEEE] == SECOND_LOCK_IEEE
+    assert entry.data[CONF_IEEE] == expected_ieee
     assert "OperationNotAllowed" not in caplog.text
 
 

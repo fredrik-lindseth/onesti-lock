@@ -4,6 +4,10 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 
 ## [1.5.1] - Unreleased
 
+### Features
+
+- **Every field in the forms has a help text.** It says what goes in the field and whether it is stored on the lock or in Home Assistant, in all four languages. <!--short-->
+
 ### Bug fixes
 
 - **Ready for Home Assistant 2026.12.** Reconfigure, which points the entry at a replaced Connect Module, reloaded the entry in a way Home Assistant warns about from 2026.10 and says stops working in 2026.12, so picking a new module could fail there. The reload now goes through the integration's own listener, and picking the module already in use on a working lock reloads nothing. <!--short-->

@@ -32,6 +32,7 @@ ZHA_ZIGPY = {
     "0.0.59": "0.80.1",
     "2.2.2": "2.2.0",
     "2.3.1": "2.3.0",
+    "2.5.2": "2.5.2",
 }
 
 # Integrations whose requirements this integration inherits at runtime.

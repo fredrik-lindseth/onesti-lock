@@ -10,13 +10,10 @@ from __future__ import annotations
 import json
 
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.components.diagnostics import (
-    get_diagnostics_for_config_entry,
-)
 
 from custom_components.onesti_lock.const import CONF_IEEE, CONF_MODEL, DOMAIN
 from tests_ha.conftest import DOORLOCK_CLUSTER_ID, LOCK_IEEE, LOCK_MODEL, lock_cluster
+from tests_ha.plugin import MockConfigEntry, get_diagnostics_for_config_entry
 
 TITLE = "Onesti Lock (11:22:33:44)"
 ATTR_OPERATION_EVENT = 0x0100

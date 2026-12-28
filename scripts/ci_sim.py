@@ -15,13 +15,16 @@ be red. The blocker stays on top: the unit group has none of the blocked
 modules today, and it catches the day one of them arrives as a transitive
 dependency.
 
-    python3 scripts/ci_sim.py
+    python3 scripts/ci_sim.py          # ruff, then the suite
+    python3 scripts/ci_sim.py --lint   # ruff alone, the step CI's test job runs
 
-Needs ruff on PATH, as in CI, and uv.
+Needs uv. Ruff runs through uvx in the release required-version in
+pyproject.toml names, so a new ruff cannot turn CI or a release red.
 """
 import os
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -32,6 +35,7 @@ UNIT_ENV = ".venv-unit"
 UNIT_PYTHON = "3.14"
 # Marks the second run of this script, inside the unit environment.
 INNER_FLAG = "--in-unit-env"
+LINT_FLAG = "--lint"
 
 
 class Blocker:
@@ -53,12 +57,19 @@ def run_suite() -> int:
     return int(pytest.main(["tests/", "-q", "-p", "no:asyncio", "-p", "no:hypothesis", "-p", "no:cacheprovider"]))
 
 
-def main() -> int | str:
+def ruff_command() -> list[str]:
+    """ruff check in the one release pyproject.toml allows."""
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    version = pyproject["tool"]["ruff"]["required-version"].removeprefix("==")
+    return ["uvx", f"ruff@{version}", "check", *RUFF_PATHS]
+
+
+def main(*, lint_only: bool = False) -> int | str:
     try:
-        lint = subprocess.run(["ruff", "check", *RUFF_PATHS], cwd=REPO_ROOT)
+        lint = subprocess.run(ruff_command(), cwd=REPO_ROOT)
     except FileNotFoundError:
-        return "ruff is not installed; CI runs it, so install it with `pip install ruff`."
-    if lint.returncode != 0:
+        return "uv is not installed; ruff runs through it, see https://docs.astral.sh/uv/."
+    if lint.returncode != 0 or lint_only:
         return lint.returncode
 
     env = {**os.environ, "UV_PROJECT_ENVIRONMENT": UNIT_ENV}
@@ -73,4 +84,4 @@ if __name__ == "__main__":
     if INNER_FLAG in sys.argv[1:]:
         os.chdir(REPO_ROOT)
         sys.exit(run_suite())
-    sys.exit(main())
+    sys.exit(main(lint_only=LINT_FLAG in sys.argv[1:]))

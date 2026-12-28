@@ -7,6 +7,9 @@
         "description": "Select the Onesti lock to manage PIN codes for.",
         "data": {
           "device": "Lock"
+        },
+        "data_description": {
+          "device": "Every Onesti lock paired with ZHA that is not set up yet, by model and IEEE address."
         }
       },
       "reconfigure": {
@@ -14,6 +17,9 @@
         "description": "Point this lock at another Zigbee Connect Module, after the old one ({ieee}) was replaced. Slot names and PIN status stay as they are: they describe the codes in the lock, which the new module reaches just as the old one did.",
         "data": {
           "device": "Lock"
+        },
+        "data_description": {
+          "device": "The Connect Module the lock has now, by model and IEEE address. Pair a new module with ZHA before you pick it here."
         }
       },
       "discovery_confirm": {
@@ -51,6 +57,11 @@
           "slot": "User slot",
           "name": "Name",
           "code": "PIN code"
+        },
+        "data_description": {
+          "slot": "Where on the lock the code is stored. The list has ten slots and shows the name on each.",
+          "name": "Shown when someone uses the slot. The name is stored in Home Assistant, not on the lock.",
+          "code": "{min}-{max} digits. The code is stored on the lock, and this integration does not save it."
         }
       },
       "clear_pin": {
@@ -58,6 +69,9 @@
         "description": "Pick the user whose PIN code to remove. Only slots with a PIN code are listed. The name stays, so remove it under Name a user slot if the slot is no longer in use. If the lock is asleep, the integration wakes it with a lock command, which physically locks an unlocked door.",
         "data": {
           "slot": "User"
+        },
+        "data_description": {
+          "slot": "Slots where a code was set from Home Assistant. A code set on the keypad is not listed."
         }
       },
       "name_slot": {
@@ -66,6 +80,10 @@
         "data": {
           "slot": "Slot number",
           "name": "Name"
+        },
+        "data_description": {
+          "slot": "The slot's number on the lock. Nothing is sent to the lock, so master slots can be named too.",
+          "name": "Shown when someone uses the slot. The name is stored in Home Assistant, not on the lock."
         }
       },
       "view_slots": {
@@ -77,6 +95,9 @@
         "description": "Nimly PRO, Touch Pro and Code keep slots 0-2 for master codes, so choose 3. Nimly Code Pro keeps only slot 0, so choose 1. Home Assistant never writes to slot 0.",
         "data": {
           "reserved_slots": "Reserved master slots"
+        },
+        "data_description": {
+          "reserved_slots": "How many slots, counted from 0, hold master codes (1-3). The user slots start after them, and no PIN code is set or cleared in them from here."
         }
       }
     },

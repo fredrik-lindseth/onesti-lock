@@ -15,11 +15,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.translation import async_get_translations
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.onesti_lock.const import CONF_IEEE, DOMAIN
 from custom_components.onesti_lock.zha import SEND_DELIVERED, SendOutcome
 from tests_ha.conftest import LOCK_IEEE, make_lock_proxy
+from tests_ha.plugin import MockConfigEntry
 
 SECOND_LOCK_IEEE = "00:0d:6f:00:55:66:77:88"
 SET_PIN_COMMAND = 0x0005

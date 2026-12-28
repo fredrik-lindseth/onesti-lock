@@ -7,6 +7,9 @@
         "description": "Välj vilket Onesti-lås du vill hantera PIN-koder för.",
         "data": {
           "device": "Lås"
+        },
+        "data_description": {
+          "device": "Alla Onesti-lås som är parkopplade med ZHA och inte har konfigurerats än, med modell och IEEE-adress."
         }
       },
       "reconfigure": {
@@ -14,6 +17,9 @@
         "description": "Peka det här låset mot en annan Zigbee Connect-modul, efter att den gamla ({ieee}) har bytts ut. Slotnamn och PIN-status står kvar: de beskriver koderna i låset, och dem når den nya modulen lika bra som den gamla.",
         "data": {
           "device": "Lås"
+        },
+        "data_description": {
+          "device": "Connect-modulen som låset har nu, med modell och IEEE-adress. Parkoppla en ny modul med ZHA innan du väljer den här."
         }
       },
       "discovery_confirm": {
@@ -51,6 +57,11 @@
           "slot": "Användarplats",
           "name": "Namn",
           "code": "PIN-kod"
+        },
+        "data_description": {
+          "slot": "Var i låset koden sparas. Listan har tio platser och visar namnet på varje.",
+          "name": "Visas när någon använder platsen. Namnet sparas i Home Assistant, inte i låset.",
+          "code": "{min}-{max} siffror. Koden sparas i låset, och integrationen sparar den inte."
         }
       },
       "clear_pin": {
@@ -58,6 +69,9 @@
         "description": "Välj användaren vars PIN-kod ska tas bort. Bara platser med PIN-kod visas. Namnet finns kvar, så ta bort det under Namnge användare om platsen inte används längre. Om låset sover väcker integrationen det med ett låskommando, och då låses en olåst dörr fysiskt.",
         "data": {
           "slot": "Användare"
+        },
+        "data_description": {
+          "slot": "Platser där koden har ställts in från Home Assistant. En kod som ställts in på knappsatsen visas inte."
         }
       },
       "name_slot": {
@@ -66,6 +80,10 @@
         "data": {
           "slot": "Platsnummer",
           "name": "Namn"
+        },
+        "data_description": {
+          "slot": "Platsens nummer i låset. Inget skickas till låset, så även masterplatser kan få namn.",
+          "name": "Visas när någon använder platsen. Namnet sparas i Home Assistant, inte i låset."
         }
       },
       "view_slots": {
@@ -77,6 +95,9 @@
         "description": "Nimly PRO, Touch Pro och Code reserverar plats 0-2 för masterkoder, så välj 3. Nimly Code Pro reserverar bara plats 0, så välj 1. Plats 0 skrivs aldrig från Home Assistant.",
         "data": {
           "reserved_slots": "Reserverade masterplatser"
+        },
+        "data_description": {
+          "reserved_slots": "Hur många platser, räknat från 0, som har masterkoder (1-3). Användarplatserna börjar efter dem, och PIN-koder ställs aldrig in eller tas bort där härifrån."
         }
       }
     },

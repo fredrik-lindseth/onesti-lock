@@ -12,11 +12,13 @@ How the test suites are set up and why they are kept apart. The suites, what eac
 
 ## Two Home Assistant targets, one venv each
 
-`tests_ha/` loads the integration into a real Home Assistant from `pytest-homeassistant-custom-component`, with ZHA mocked at the gateway proxy (`tests_ha/conftest.py` explains how). It needs `just` and `uv`.
+`tests_ha/` loads the integration into a real Home Assistant from a test plugin, with ZHA mocked at the gateway proxy (`tests_ha/conftest.py` explains how). It needs `just` and `uv`.
+
+The two targets have different plugins. `ha-current` uses `pytest-homeassistant`, which Home Assistant publishes itself and numbers like its own releases. `ha-minimum` stays on `pytest-homeassistant-custom-component`: that one has nothing for 2026.11 or later, and the new one nothing for 2025.6. Their fixtures overlap, so they cannot share an environment. Tests import the helpers from `tests_ha/plugin.py`, which takes them from whichever is installed. The `current` recipe also passes `-p no:respx`, as the new plugin's README says to: without it, whether Home Assistant imports at all depends on the order pytest finds its plugins in.
 
 Each target has its own venv (`.venv-ha-minimum`, `.venv-ha-current`) and its own dependency group in `pyproject.toml`, locked in `uv.lock`. The two trees never share an environment, since the stubs in `tests/conftest.py` would collide with the real package. `[tool.uv] conflicts` in `pyproject.toml` makes uv refuse the combination, and `default-groups = []` keeps a bare `uv run` from pulling Home Assistant into the unit environment.
 
-Each group also pins `zigpy` to exactly the version that target's Home Assistant gets through `zha` (0.80.1 on minimum, 2.3.0 on current), because which listener hook a Door Lock cluster offers changed with the version; `tests_ha/test_zigpy_listener.py` builds a real cluster from it. The Bluetooth stack (bleak, bleak-retry-connector, habluetooth and what they pull in) is pinned the same way, to the requirements of that Home Assistant's own `components/bluetooth/manifest.json`, because `bluetooth.py` runs on whatever HA ships and the API moved between the two releases. The comments above the groups in `pyproject.toml` say where each pin was read from.
+Each group also pins `zigpy` to exactly the version that target's Home Assistant gets through `zha` (0.80.1 on minimum, 2.5.2 on current), because which listener hook a Door Lock cluster offers changed with the version; `tests_ha/test_zigpy_listener.py` builds a real cluster from it. The Bluetooth stack (bleak, bleak-retry-connector, habluetooth and what they pull in) is pinned the same way, to the requirements of that Home Assistant's own `components/bluetooth/manifest.json`, because `bluetooth.py` runs on whatever HA ships and the API moved between the two releases. The comments above the groups in `pyproject.toml` say where each pin was read from.
 
 To move a target, change the plugin pin in `pyproject.toml` (each plugin release pins one exact HA version), run `uv lock`, move the zigpy and Bluetooth pins to what that Home Assistant's `zha` and `bluetooth` manifests require, and update `hacs.json` when the minimum moves. The `ble` group pins the `cryptography` HA current requires, so `uv lock` refuses a new current until that pin moves too. CI runs both targets. `tests/test_version_sync.py` fails when `hacs.json`, the HA version the `ha-minimum` group resolves to in `uv.lock`, and every HA version written out in `README.md`, `AGENTS.md`, `justfile` or `pyproject.toml` disagree.
 
@@ -36,6 +38,14 @@ just mypy --no-incremental
 It runs in the `ha-current` environment because that is the only one where every import resolves at once: the real Home Assistant for `bluetooth.py`, `zigpy` for `zha.py`, `bleak` and `cryptography` for `ble/`. That also settles `python_version`, which is the dev Python and not the runtime floor, unlike ruff's: mypy parses the Home Assistant it checks against, and the current release has syntax the floor Python cannot read. The floor is proved by the `compileall` step in CI instead. `mypy` itself is pinned in the `ha-current` group.
 
 Two rules the check enforces that are easy to undo by accident: every config and options flow step annotates `user_input: dict[str, Any] | None = None`, and `OnestiConfigEntry` rather than a bare `ConfigEntry` is the type in `async_get_options_flow` and `OnestiCoordinator.__init__`, which is what hassfest's `runtime-data` validator looks for. From HA 2026.10 the flow and service signatures name probatio's schema classes, and HA installs probatio as `voluptuous` at startup, so `config_flow.py` and `services.py` import `probatio as vol` under `TYPE_CHECKING` and voluptuous at runtime; HA 2025.6 has no probatio. Objects from the `zha` library, which is not installed for the check, are typed `Any` with a comment; zigpy's own types (`zigpy.zcl.Cluster`) are used where they exist.
+
+## Tool versions in CI
+
+Ruff is pinned by `required-version` in `[tool.ruff]`, and `just lint`, `scripts/ci_sim.py` and CI all run that release through `uvx`. To move it, change that line and fix what the new release finds in the same commit.
+
+hassfest and the HACS validation follow their latest version everywhere, the release gate included. Both actions run a container image that their own `action.yml` names without a fixed version, so pinning the action to a commit would not pin the check. The cost is that a new requirement can stop a release. That is accepted: the nightly runs (`hassfest.yml`, `validate.yml`) normally show the change before a release does.
+
+`release.yml` pins its actions to a commit SHA, with the version in a comment, because its jobs write releases and sign the attestation. The other workflows only read the repository and use version tags. Nothing proposes updates, so the SHAs are bumped by hand.
 
 ## Quality scale and the coverage gate
 

@@ -53,14 +53,11 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.components.diagnostics import (
-    get_diagnostics_for_config_entry,
-)
 from zigpy.exceptions import DeliveryError
 
 from custom_components.onesti_lock.const import CONF_IEEE, DOMAIN
 from tests_ha.conftest import DOORLOCK_CLUSTER_ID, LOCK_IEEE, ZclStatus, lock_cluster
+from tests_ha.plugin import MockConfigEntry, get_diagnostics_for_config_entry
 
 CANARY = "83729164"
 # One digit too many for every lock, so it is refused with invalid_pin.

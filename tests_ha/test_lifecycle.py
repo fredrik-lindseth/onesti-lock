@@ -23,7 +23,6 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.onesti_lock.const import (
     CONF_IEEE,
@@ -43,6 +42,7 @@ from tests_ha.conftest import (
     FakeDoorLockCluster,
     make_lock_proxy,
 )
+from tests_ha.plugin import MockConfigEntry, async_fire_time_changed
 
 ACTIVITY_ENTITY_ID = f"sensor.{DEVICE_SLUG}_last_activity"
 

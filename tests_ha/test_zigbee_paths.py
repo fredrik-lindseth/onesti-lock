@@ -18,11 +18,11 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.onesti_lock.const import CONF_IEEE, CONF_RESERVED_SLOTS, DOMAIN
 from custom_components.onesti_lock.events import ATTR_OPERATION_EVENT
 from tests_ha.conftest import LOCK_IEEE, lock_cluster
+from tests_ha.plugin import MockConfigEntry
 
 # attrid 0x0100 payloads: source byte, action byte, user slot (uint16).
 KARI_UNLOCKS_WITH_CODE = 0x02020005  # keypad, unlock, slot 5

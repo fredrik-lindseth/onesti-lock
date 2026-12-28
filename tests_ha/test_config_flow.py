@@ -21,12 +21,12 @@ from homeassistant.config_entries import SOURCE_IGNORE
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.onesti_lock.const import CONF_IEEE, CONF_MODEL, DOMAIN
 from custom_components.onesti_lock.entity import HAS_VIA_DEVICE_ID
 from custom_components.onesti_lock.zha import SEND_DELIVERED, SendOutcome
 from tests_ha.conftest import LOCK_IEEE, LOCK_MODEL, make_lock_proxy
+from tests_ha.plugin import MockConfigEntry
 
 SECOND_LOCK_IEEE = "00:0d:6f:00:55:66:77:88"
 THIRD_LOCK_IEEE = "00:0d:6f:00:99:aa:bb:cc"

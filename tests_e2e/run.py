@@ -31,7 +31,8 @@ REPO = HERE.parent
 ARTIFACTS = HERE / "artifacts"
 PROJECT_PREFIX = "onesti-e2e-"
 MARKER = "onesti-lock-e2e-v1"
-PLUGIN = "pytest-homeassistant-custom-component"
+# ha-current pins the first, ha-minimum the second.
+PLUGINS = ("pytest-homeassistant", "pytest-homeassistant-custom-component")
 IMAGE_REPOSITORY = "ghcr.io/home-assistant/home-assistant"
 # The seeded locks. No ZHA device has any of them, which is the point: an
 # entry has to load without one, the way a user's entry does while the stick
@@ -110,9 +111,12 @@ def ha_version(target: str) -> str:
     deps = project["dev-dependencies"].get(group)
     if deps is None:
         raise Failure(f"uv.lock has no dependency group {group}")
-    (plugin_version,) = [d["version"] for d in deps if d["name"] == PLUGIN]
+    (pin,) = [d for d in deps if d["name"] in PLUGINS]
+    # uv leaves the version out when the lock has only one of that package.
     (plugin,) = [
-        p for p in lock["package"] if p["name"] == PLUGIN and p["version"] == plugin_version
+        p
+        for p in lock["package"]
+        if p["name"] == pin["name"] and p["version"] == pin.get("version", p["version"])
     ]
     (version,) = [d["version"] for d in plugin["dependencies"] if d["name"] == "homeassistant"]
     return str(version)

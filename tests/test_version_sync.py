@@ -13,7 +13,9 @@ import tomllib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-PLUGIN = "pytest-homeassistant-custom-component"
+# ha-current runs on the first, ha-minimum on the second. Both pin homeassistant
+# exactly, and a group has one of them.
+PLUGINS = ("pytest-homeassistant", "pytest-homeassistant-custom-component")
 
 # Files allowed to name a full HA version. Every one they name must be a
 # version uv.lock actually tests. docs/ holds history and is left out.
@@ -37,8 +39,9 @@ def _ha_version_per_group() -> dict[str, str]:
     for group, deps in project["dev-dependencies"].items():
         if not group.startswith("ha-"):
             continue  # unit runs tests/ against stubs and has no Home Assistant
-        (plugin_version,) = [d["version"] for d in deps if d["name"] == PLUGIN]
-        (plugin,) = [p for p in packages if p["name"] == PLUGIN and p["version"] == plugin_version]
+        (pin,) = [d for d in deps if d["name"] in PLUGINS]
+        # uv leaves the version out when the lock has only one of that package.
+        (plugin,) = [p for p in packages if p["name"] == pin["name"] and p["version"] == pin.get("version", p["version"])]
         (ha,) = [d["version"] for d in plugin["dependencies"] if d["name"] == "homeassistant"]
         result[group] = ha
     return result

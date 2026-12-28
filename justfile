@@ -19,12 +19,16 @@ test-ha target="current" *args:
     # so strip the prefix rather than reject the documented spelling.
     target="{{target}}"; target="${target#target=}"
     case "$target" in
-        minimum) python=3.13 ;;
-        current) python=3.14 ;;
+        minimum) python=3.13; plugins=() ;;
+        # From 2026.12 Home Assistant puts httpx2 in place of httpx on import,
+        # and stops if httpx is already loaded. respx's own pytest plugin
+        # loads it, before or after depending on the order pytest finds the
+        # plugins in, so it is switched off. The fixtures use respx directly.
+        current) python=3.14; plugins=(-p no:respx) ;;
         *) echo "Unknown target '$target'. Use minimum or current." >&2; exit 2 ;;
     esac
     UV_PROJECT_ENVIRONMENT=".venv-ha-$target" uv run --frozen --python "$python" \
-        --group "ha-$target" pytest tests_ha -o asyncio_mode=auto -o asyncio_default_fixture_loop_scope=function {{args}}
+        --group "ha-$target" pytest tests_ha ${plugins[@]+"${plugins[@]}"} -o asyncio_mode=auto -o asyncio_default_fixture_loop_scope=function {{args}}
 
 # tests/ against the homeassistant stubs, in an environment without Home
 # Assistant (group unit). This is the suite CI's test job runs.

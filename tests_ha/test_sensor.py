@@ -20,11 +20,6 @@ from homeassistant.const import EVENT_STATE_CHANGED, EntityCategory
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, State, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_mock_restore_state_shutdown_restart,
-    mock_restore_cache_with_extra_data,
-)
 
 from custom_components.onesti_lock.const import (
     CONF_IEEE,
@@ -40,6 +35,11 @@ from tests_ha.conftest import (
     LISTENER_PATHS,
     LOCK_IEEE,
     LOCK_MODEL,
+)
+from tests_ha.plugin import (
+    MockConfigEntry,
+    async_mock_restore_state_shutdown_restart,
+    mock_restore_cache_with_extra_data,
 )
 
 USER_SLOTS = range(SLOT_FIRST_USER, SLOT_FIRST_USER + NUM_USER_SLOTS)

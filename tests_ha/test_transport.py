@@ -15,11 +15,11 @@ from homeassistant.const import EVENT_CALL_SERVICE
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.onesti_lock.const import CONF_IEEE, DOMAIN
 from custom_components.onesti_lock.zha import SEND_DELIVERED, ZhaLockTransport
 from tests_ha.conftest import LOCK_IEEE, FakeDoorLockCluster, lock_cluster, make_lock_proxy
+from tests_ha.plugin import MockConfigEntry
 
 OTHER_IEEE = "00:0d:6f:00:55:66:77:88"
 

@@ -1,7 +1,9 @@
 """Onesti Lock: PIN management and activity tracking for Onesti/Nimly locks."""
 from __future__ import annotations
 
+import inspect
 import logging
+from typing import Any
 
 import homeassistant.helpers.config_validation as cv
 from homeassistant.config_entries import (
@@ -30,6 +32,7 @@ from .zha import (
     iter_device_proxies,
     iter_onesti_locks,
     model_in_zha,
+    watch_device_rebuilds,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -281,7 +284,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> bo
     if is_zha_loaded(hass) and not _lock_in_zha(hass, ieee):
         # Removed from ZHA, or replaced by a Connect Module with a new
         # IEEE. Nothing in ZHA is broken, so this is not a repair issue.
+        # An issue raised before the lock went away would say otherwise.
         # Raised before the platforms are forwarded, as HA requires.
+        ir.async_delete_issue(hass, DOMAIN, _zha_issue_id(entry))
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN,
             translation_key="lock_not_in_zha",
@@ -306,6 +311,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> bo
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     _watch_zha_entries(hass, entry, coordinator)
+    _watch_zha_device(hass, entry, coordinator)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
 
     if not is_zha_loaded(hass) and not _zha_entry_loaded(hass):
@@ -328,8 +334,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> bo
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> bool:
-    """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    """Unload a config entry.
+
+    The repair issue stays through a reload: deleting it would take the
+    user's Ignore with it, and the setup that follows either raises it again
+    or deletes it. A disabled entry gets no such setup.
+    """
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded and entry.disabled_by is not None:
+        ir.async_delete_issue(hass, DOMAIN, _zha_issue_id(entry))
+    return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> None:
+    """Take the repair issue away with the entry it is about."""
+    ir.async_delete_issue(hass, DOMAIN, _zha_issue_id(entry))
 
 
 def _lock_in_zha(hass: HomeAssistant, ieee: str) -> bool:
@@ -375,6 +394,10 @@ def _start_event_listener(
             coordinator.ieee,
             detail,
         )
+        # From HA 2026.11 an issue can name the entry it belongs to.
+        link: dict[str, Any] = {}
+        if "config_entry_id" in inspect.signature(ir.async_create_issue).parameters:
+            link["config_entry_id"] = entry.entry_id
         ir.async_create_issue(
             hass,
             DOMAIN,
@@ -383,6 +406,7 @@ def _start_event_listener(
             severity=ir.IssueSeverity.ERROR,
             translation_key=ISSUE_ZHA_INTERNALS,
             translation_placeholders={"detail": detail},
+            **link,
         )
         # The coordinator starts available when ZHA is up, so that the
         # entities do not blink through unavailable on the way. ZHA is up
@@ -393,8 +417,6 @@ def _start_event_listener(
     else:
         entry.async_on_unload(unsub)
         ir.async_delete_issue(hass, DOMAIN, issue_id)
-    # An unloaded entry listens to nothing, so it has nothing to report.
-    entry.async_on_unload(lambda: ir.async_delete_issue(hass, DOMAIN, issue_id))
 
 
 @callback
@@ -465,6 +487,33 @@ def _watch_zha_entries(
     entry.async_on_unload(
         async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _on_config_entry_changed)
     )
+
+
+@callback
+def _watch_zha_device(
+    hass: HomeAssistant, entry: OnestiConfigEntry, coordinator: OnestiCoordinator
+) -> None:
+    """Reload when a running ZHA replaces the lock's Door Lock cluster.
+
+    "Reconfigure device" in ZHA does that without its config entry changing
+    state, so _watch_zha_entries never hears of it. Compared with the
+    cluster this setup found rather than the one listened to, so a cluster
+    without a listener hook is not reloaded again for every other device.
+    """
+    known = coordinator.transport.cluster(quiet=True)
+
+    @callback
+    def _on_rebuild() -> None:
+        # A ZHA still starting is left to _watch_zha_entries, which waits
+        # for LOADED: until then the device list may be incomplete.
+        if entry.state is not ConfigEntryState.LOADED or not _zha_entry_loaded(hass):
+            return
+        if coordinator.transport.cluster(quiet=True) is known:
+            return
+        _LOGGER.debug("ZHA rebuilt the device of %s, reloading", coordinator.ieee)
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(watch_device_rebuilds(hass, _on_rebuild))
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: OnestiConfigEntry) -> None:

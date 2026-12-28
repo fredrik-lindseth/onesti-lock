@@ -12,16 +12,18 @@ Run with `just test-ha minimum` and `just test-ha current`.
 from __future__ import annotations
 
 import asyncio
+import inspect
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from custom_components.onesti_lock.const import (
@@ -31,7 +33,7 @@ from custom_components.onesti_lock.const import (
     DOMAIN,
 )
 from custom_components.onesti_lock.entity import HAS_VIA_DEVICE_ID
-from custom_components.onesti_lock.events import ATTR_OPERATION_EVENT
+from custom_components.onesti_lock.events import ATTR_OPERATION_EVENT, register_event_listener
 from custom_components.onesti_lock.zha import device_config_entry_ids
 from tests_ha.conftest import (
     DEVICE_SLUG,
@@ -42,7 +44,7 @@ from tests_ha.conftest import (
     FakeDoorLockCluster,
     make_lock_proxy,
 )
-from tests_ha.plugin import MockConfigEntry, async_fire_time_changed
+from tests_ha.plugin import MockConfigEntry, async_capture_events, async_fire_time_changed
 
 ACTIVITY_ENTITY_ID = f"sensor.{DEVICE_SLUG}_last_activity"
 
@@ -651,15 +653,66 @@ async def test_loaded_zha_without_gateway_names_the_gateway(hass: HomeAssistant,
     assert issue.translation_placeholders["detail"].startswith("ZHA gateway")
 
 
-async def test_unload_removes_the_issue(hass: HomeAssistant, mock_zha) -> None:
+async def test_an_ignored_issue_stays_ignored_through_a_reload(hass: HomeAssistant, mock_zha) -> None:
+    _without_any_hook(mock_zha)
+    entry = await _setup(hass)
+    ir.async_ignore_issue(hass, DOMAIN, f"zha_internals_{entry.entry_id}", True)
+    dismissed = _zha_issue(hass, entry).dismissed_version
+    assert dismissed is not None
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    issue = _zha_issue(hass, entry)
+    assert issue.active is True
+    assert issue.dismissed_version == dismissed
+
+
+async def test_removing_the_entry_removes_the_issue(hass: HomeAssistant, mock_zha) -> None:
     _without_any_hook(mock_zha)
     entry = await _setup(hass)
     assert _zha_issue(hass, entry) is not None
 
-    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
 
     assert _zha_issue(hass, entry) is None
+
+
+async def test_disabling_the_entry_removes_the_issue(hass: HomeAssistant, mock_zha) -> None:
+    _without_any_hook(mock_zha)
+    entry = await _setup(hass)
+    assert _zha_issue(hass, entry) is not None
+
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+
+    assert _zha_issue(hass, entry) is None
+
+
+async def test_the_issue_goes_when_the_lock_leaves_zha(
+    hass: HomeAssistant, mock_zha
+) -> None:
+    """Setup retry says what is wrong then, and the issue would say otherwise."""
+    _without_any_hook(mock_zha)
+    entry = await _setup(hass)
+    assert _zha_issue(hass, entry) is not None
+
+    mock_zha.device_proxies = {}
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert _zha_issue(hass, entry) is None
+
+
+async def test_the_issue_is_linked_to_the_entry(hass: HomeAssistant, mock_zha) -> None:
+    if "config_entry_id" not in inspect.signature(ir.async_create_issue).parameters:
+        pytest.skip("issues cannot be linked to a config entry before HA 2026.11")
+    _without_any_hook(mock_zha)
+    entry = await _setup(hass)
+
+    assert _zha_issue(hass, entry).config_entry_id == entry.entry_id
 
 
 async def test_issue_translation_renders_in_every_language(hass: HomeAssistant, mock_zha) -> None:
@@ -845,6 +898,137 @@ async def test_zha_state_listener_is_removed_on_unload(
     await _reload_zha(hass, zha_entry)
 
     assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+# -- Reload when ZHA rebuilds the device under a running entry --
+#
+# "Reconfigure device" in ZHA interviews the lock again from HA 2026.7 and
+# replaces its zigpy device. ZHA's config entry stays LOADED throughout. The
+# messages are the ones ZHA sends; test_zha_contract.py holds them to the
+# installed release.
+
+
+FULLY_INITIALIZED = {
+    "type": "device_fully_initialized",
+    "device_info": {"ieee": LOCK_IEEE, "pairing_status": "CONFIGURED"},
+}
+
+
+def _send_fully_initialized(hass: HomeAssistant) -> None:
+    async_dispatcher_send(hass, "zha_gateway_message", FULLY_INITIALIZED)
+
+
+def _send_configured(hass: HomeAssistant) -> None:
+    async_dispatcher_send(hass, "zha_device_reconfigure_event", {"type": "zha_channel_cfg_done"})
+
+
+@pytest.mark.parametrize("cluster_class", LISTENER_PATHS, indirect=True)
+@pytest.mark.parametrize("send", [_send_fully_initialized, _send_configured])
+async def test_reconfigure_device_in_zha_moves_the_listener(
+    hass: HomeAssistant, mock_zha, zha_entry: MockConfigEntry, cluster_class: type, send
+) -> None:
+    """An unlock on the replacement cluster reaches the sensor, once.
+
+    A lock that falls asleep after the interview fails the initialization
+    that follows. ZHA then keeps the new device but never says it is fully
+    initialized, so the end of the configuration has to do on its own.
+    """
+    old_cluster = _cluster(mock_zha)
+    entry = await _setup(hass)
+    events = async_capture_events(hass, "onesti_lock_activity")
+
+    new_cluster = cluster_class()
+    # The same proxy, pointed at a new device, as ZHA does it.
+    mock_zha.device_proxies[LOCK_IEEE].device = make_lock_proxy(cluster=new_cluster).device
+    send(hass)
+    await hass.async_block_till_done()
+    await _report(hass, new_cluster, KARI_UNLOCKS_WITH_CODE)
+
+    assert zha_entry.state is ConfigEntryState.LOADED
+    assert entry.state is ConfigEntryState.LOADED
+    assert len(events) == 1
+    assert hass.states.get(ACTIVITY_ENTITY_ID).attributes["user_slot"] == 5
+    assert old_cluster.listener_count == 0
+    assert new_cluster.listener_count == 1
+
+
+async def test_a_burst_of_zha_messages_reloads_once(
+    hass: HomeAssistant, mock_zha, zha_entry: MockConfigEntry
+) -> None:
+    await _setup(hass)
+    for _ in range(3):
+        cluster = FakeDoorLockCluster()
+        mock_zha.device_proxies = {LOCK_IEEE: make_lock_proxy(cluster=cluster)}
+        with patch(
+            "custom_components.onesti_lock.register_event_listener", wraps=register_event_listener
+        ) as register:
+            for _ in range(5):
+                _send_configured(hass)
+                _send_fully_initialized(hass)
+            await hass.async_block_till_done()
+            _send_fully_initialized(hass)
+            await hass.async_block_till_done()
+
+        assert register.call_count == 1
+        assert cluster.listener_count == 1
+
+
+async def test_zha_messages_with_the_same_cluster_do_not_reload(
+    hass: HomeAssistant, mock_zha, zha_entry: MockConfigEntry
+) -> None:
+    entry = await _setup(hass)
+    coordinator = entry.runtime_data
+
+    _send_fully_initialized(hass)
+    _send_configured(hass)
+    await hass.async_block_till_done()
+
+    assert entry.runtime_data is coordinator
+    assert _cluster(mock_zha).listener_count == 1
+
+
+async def test_a_lock_without_a_listener_hook_is_not_reloaded_by_other_devices(
+    hass: HomeAssistant, mock_zha, zha_entry: MockConfigEntry
+) -> None:
+    """Nothing is listened to, but nothing changed either."""
+    _without_any_hook(mock_zha)
+    entry = await _setup(hass)
+    coordinator = entry.runtime_data
+
+    _send_configured(hass)
+    await hass.async_block_till_done()
+
+    assert entry.runtime_data is coordinator
+
+
+async def test_a_door_lock_cluster_found_by_the_interview_clears_the_issue(
+    hass: HomeAssistant, mock_zha, zha_entry: MockConfigEntry
+) -> None:
+    mock_zha.device_proxies[LOCK_IEEE].device.device.endpoints[11].in_clusters.clear()
+    entry = await _setup(hass)
+    assert _zha_issue(hass, entry) is not None
+
+    mock_zha.device_proxies = {LOCK_IEEE: make_lock_proxy()}
+    _send_fully_initialized(hass)
+    await hass.async_block_till_done()
+
+    assert _zha_issue(hass, entry) is None
+    assert _cluster(mock_zha).listener_count == 1
+
+
+async def test_the_zha_message_watch_is_removed_on_unload(
+    hass: HomeAssistant, mock_zha, zha_entry: MockConfigEntry
+) -> None:
+    entry = await _setup(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    mock_zha.device_proxies = {LOCK_IEEE: make_lock_proxy()}
+    _send_fully_initialized(hass)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.NOT_LOADED
+    assert _cluster(mock_zha).listener_count == 0
 
 
 # -- Availability --

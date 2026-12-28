@@ -26,34 +26,43 @@ blueprint:
       selector:
         boolean:
 
-mode: single
+# Two people through the door in quick succession are two notifications.
+mode: queued
 
 # Blueprint inputs are not visible to templates until bound as variables.
 variables:
   only_unlock: !input only_unlock
   notify_service: !input notify_service
 
+# No from, to or not_from here: with any of them Home Assistant ignores a
+# change in attributes alone, and the same person unlocking twice changes
+# nothing but the timestamp attribute.
 triggers:
   - trigger: state
     entity_id: !input activity_sensor
-    not_from:
-      - "unknown"
-      - "unavailable"
 
 conditions:
+  # A new activity, not the sensor going away, coming back or being renamed.
   - condition: template
     value_template: >
-      {% if only_unlock %}
-        {{ state_attr(trigger.entity_id, 'action') == 'unlock' }}
-      {% else %}
-        true
-      {% endif %}
+      {% set gone = ['unknown', 'unavailable'] %}
+      {{ trigger.from_state is not none and trigger.to_state is not none
+         and trigger.from_state.state not in gone
+         and trigger.to_state.state not in gone
+         and (trigger.from_state.state != trigger.to_state.state
+              or trigger.from_state.attributes.get('timestamp')
+                 != trigger.to_state.attributes.get('timestamp')) }}
+  - condition: template
+    value_template: >
+      {{ not only_unlock or trigger.to_state.attributes.get('action') == 'unlock' }}
 
 actions:
+  # Read from the trigger: by the time a queued run starts, the sensor can
+  # already show the next activity.
   - variables:
-      user_name: "{{ state_attr(trigger.entity_id, 'user_name') or 'Unknown' }}"
-      source: "{{ state_attr(trigger.entity_id, 'source') or 'unknown' }}"
-      action: "{{ state_attr(trigger.entity_id, 'action') or 'unknown' }}"
+      user_name: "{{ trigger.to_state.attributes.get('user_name') or 'Unknown' }}"
+      source: "{{ trigger.to_state.attributes.get('source') or 'unknown' }}"
+      action: "{{ trigger.to_state.attributes.get('action') or 'unknown' }}"
   - action: "{{ notify_service }}"
     data:
       title: "Door lock: {{ action }}"

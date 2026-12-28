@@ -131,7 +131,7 @@ The Marketplace (HACS before Home Assistant 2026.11) installs the integration bu
 - [**Goodnight lock**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/goodnight_lock.yaml) locks the door at a set time. Also ZHA's lock entity only.<br>
   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Fgoodnight_lock.yaml)
 
-Imported blueprints are copies that nothing updates. The unlock notification and connectivity alert from v1.3.0 and earlier did not pass their inputs on to their templates; if you imported them then, import again and overwrite.
+Imported blueprints are copies that nothing updates. The unlock notification and connectivity alert from v1.3.0 and earlier did not pass their inputs on to their templates; if you imported them then, import again and overwrite. The unlock notification from v1.5.0 and earlier also misses the second of two identical unlocks in a row.
 
 ## Security
 

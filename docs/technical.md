@@ -90,6 +90,13 @@ The zigbee connection ZHA uses is carried only from HA 2026.8, and which half ru
 
 A ZHA reload or a re-pair builds new zigpy objects, and a listener left on the old cluster would stop receiving lock events without a word. `__init__.py` therefore subscribes to `ConfigEntry.async_on_state_change` on every ZHA config entry that exists at setup, and on every ZHA entry added later (`ConfigEntryChange.ADDED` on `SIGNAL_CONFIG_ENTRY_CHANGED`), so a ZHA removed and added again is still followed. When a ZHA entry reaches `LOADED` while this entry is loaded, the entry schedules its own reload if nothing is listened to yet (`coordinator.listened_cluster` is `None`) or if the cluster ZHA now holds is another one. That is also how the integration recovers when it was set up before ZHA had the lock.
 
+"Reconfigure device" replaces the objects without the ZHA entry changing state. From HA 2026.7 it interviews the lock again, and a successful interview swaps the zigpy device. `watch_device_rebuilds()` in `zha.py` therefore listens to two dispatcher signals ZHA feeds its own frontend from, and the entry reloads when the lock's cluster is another one than at setup:
+
+- `zha_gateway_message` with type `device_fully_initialized`, sent once ZHA's device proxy points at the new objects. A device removed and paired again sends it too. ZHA skips it when the initialization after the interview fails, as it can when the lock has gone back to sleep.
+- `zha_device_reconfigure_event`, sent while the new device is configured and once at the end, after a failure as well. It names no device, so any device's messages cause a look, and only a changed cluster a reload.
+
+Neither is public API. A Home Assistant that stops sending them leaves the integration as it was without them, and `tests_ha/test_zha_contract.py` holds both to the installed release. One case is not covered: when the interview matches the lock to another quirk class and the initialization then fails, ZHA's own proxy stays on the old device until ZHA is reloaded. None of this has been tried on a real lock.
+
 The same watch decides availability. `OnestiCoordinator.available` is true once the event listener sits on a cluster, and `OnestiEntity.available` reads it, so every sensor goes unavailable while no ZHA entry is loaded and comes back when a listener is registered again. A lock that is merely asleep stays available: the slot sensors show Home Assistant's own stored data, the activity sensor the last event it saw, and a command that times out says nothing about whether events arrive. When ZHA comes back with the objects it already had, the listener still fits, so availability is restored without a reload.
 
 The change is logged as one INFO line when events stop (`Lock events for <ieee> stopped, ZHA is not running`) and one when they are back, never the same twice in a row. The flag behind that is per IEEE on the coordinator module rather than per coordinator, because ZHA coming back reloads the entry: the loss is logged by the coordinator that is going away and the return by the one that takes over.
@@ -128,7 +135,7 @@ The event listener depends on three things that are not public API: the gateway,
 
 No zigpy release looks like the last row; every version has at least one of the two hooks. It stands for a future one that drops both.
 
-Without the listener nothing reports who unlocked, though PIN writes may still work when ZHA runs. The issue is deleted when the listener registers and when the entry unloads. What the user does about it is in [debugging.md](debugging.md#repair-issue-lock-events-are-not-being-received).
+Without the listener nothing reports who unlocked, though PIN writes may still work when ZHA runs. The issue is deleted when the listener registers, when the lock is no longer in ZHA, and when the entry is disabled or removed. A plain unload leaves it, because deleting it would also forget that the user ignored it. From HA 2026.11 it is linked to the config entry through `config_entry_id`. What the user does about it is in [debugging.md](debugging.md#repair-issue-lock-events-are-not-being-received).
 
 ## Reaching the lock over Bluetooth
 

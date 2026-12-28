@@ -4,12 +4,19 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 
 ## [1.5.1] - Unreleased
 
+### Action required
+
+- **Import the unlock notification blueprint again if you use it.** Updating the integration does not update imported blueprints. Import and overwrite it from [the Blueprints section](README.md#blueprints) of the README; your automations keep their settings.
+
 ### Features
 
 - **Every field in the forms has a help text.** It says what goes in the field and whether it is stored on the lock or in Home Assistant, in all four languages. <!--short-->
 
 ### Bug fixes
 
+- **Lock events survive "Reconfigure device" in ZHA.** From Home Assistant 2026.7 that button replaces the lock inside ZHA, and the activity sensor and the `onesti_lock_activity` event went quiet afterwards, without a word, until a restart. The integration now follows the lock over. <!--short-->
+- **An ignored repair issue stays ignored.** "Lock events are not being received" came back every time the integration was reloaded, even after you had chosen Ignore. <!--short-->
+- **The unlock notification blueprint notifies every time.** The same person unlocking twice in a row gave one notification, and with "Unlock only" off you got "Unknown locked via unknown" when the sensor became unavailable. Import the blueprint again to get the fix. <!--short-->
 - **Ready for Home Assistant 2026.12.** Reconfigure, which points the entry at a replaced Connect Module, reloaded the entry in a way Home Assistant warns about from 2026.10 and says stops working in 2026.12, so picking a new module could fail there. The reload now goes through the integration's own listener, and picking the module already in use on a working lock reloads nothing. <!--short-->
 - **No more deprecation warnings about the device registry in the log on Home Assistant 2026.10 and later.** The integration read which config entries a device belongs to the old way, and removed a duplicate device left by a rollback through a call that now warns as well. <!--short-->
 

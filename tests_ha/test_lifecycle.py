@@ -12,12 +12,13 @@ Run with `just test-ha minimum` and `just test-ha current`.
 from __future__ import annotations
 
 import asyncio
+import inspect
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -656,15 +657,66 @@ async def test_loaded_zha_without_gateway_names_the_gateway(hass: HomeAssistant,
     assert issue.translation_placeholders["detail"].startswith("ZHA gateway")
 
 
-async def test_unload_removes_the_issue(hass: HomeAssistant, mock_zha) -> None:
+async def test_an_ignored_issue_stays_ignored_through_a_reload(hass: HomeAssistant, mock_zha) -> None:
+    _without_any_hook(mock_zha)
+    entry = await _setup(hass)
+    ir.async_ignore_issue(hass, DOMAIN, f"zha_internals_{entry.entry_id}", True)
+    dismissed = _zha_issue(hass, entry).dismissed_version
+    assert dismissed is not None
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    issue = _zha_issue(hass, entry)
+    assert issue.active is True
+    assert issue.dismissed_version == dismissed
+
+
+async def test_removing_the_entry_removes_the_issue(hass: HomeAssistant, mock_zha) -> None:
     _without_any_hook(mock_zha)
     entry = await _setup(hass)
     assert _zha_issue(hass, entry) is not None
 
-    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
 
     assert _zha_issue(hass, entry) is None
+
+
+async def test_disabling_the_entry_removes_the_issue(hass: HomeAssistant, mock_zha) -> None:
+    _without_any_hook(mock_zha)
+    entry = await _setup(hass)
+    assert _zha_issue(hass, entry) is not None
+
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+
+    assert _zha_issue(hass, entry) is None
+
+
+async def test_the_issue_goes_when_the_lock_leaves_zha(
+    hass: HomeAssistant, mock_zha
+) -> None:
+    """Setup retry says what is wrong then, and the issue would say otherwise."""
+    _without_any_hook(mock_zha)
+    entry = await _setup(hass)
+    assert _zha_issue(hass, entry) is not None
+
+    mock_zha.device_proxies = {}
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert _zha_issue(hass, entry) is None
+
+
+async def test_the_issue_is_linked_to_the_entry(hass: HomeAssistant, mock_zha) -> None:
+    if "config_entry_id" not in inspect.signature(ir.async_create_issue).parameters:
+        pytest.skip("issues cannot be linked to a config entry before HA 2026.11")
+    _without_any_hook(mock_zha)
+    entry = await _setup(hass)
+
+    assert _zha_issue(hass, entry).config_entry_id == entry.entry_id
 
 
 async def test_issue_translation_renders_in_every_language(hass: HomeAssistant, mock_zha) -> None:

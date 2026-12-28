@@ -7,6 +7,7 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 ### Bug fixes
 
 - **Lock events survive "Reconfigure device" in ZHA.** From Home Assistant 2026.7 that button replaces the lock inside ZHA, and the activity sensor and the `onesti_lock_activity` event went quiet afterwards, without a word, until a restart. The integration now follows the lock over. <!--short-->
+- **An ignored repair issue stays ignored.** "Lock events are not being received" came back every time the integration was reloaded, even after you had chosen Ignore. <!--short-->
 - **Ready for Home Assistant 2026.12.** Reconfigure, which points the entry at a replaced Connect Module, reloaded the entry in a way Home Assistant warns about from 2026.10 and says stops working in 2026.12, so picking a new module could fail there. The reload now goes through the integration's own listener, and picking the module already in use on a working lock reloads nothing. <!--short-->
 - **No more deprecation warnings about the device registry in the log on Home Assistant 2026.10 and later.** The integration read which config entries a device belongs to the old way, and removed a duplicate device left by a rollback through a call that now warns as well. <!--short-->
 

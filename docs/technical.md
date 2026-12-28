@@ -134,7 +134,7 @@ The event listener depends on three things that are not public API: the gateway,
 
 No zigpy release looks like the last row; every version has at least one of the two hooks. It stands for a future one that drops both.
 
-Without the listener nothing reports who unlocked, though PIN writes may still work when ZHA runs. The issue is deleted when the listener registers and when the entry unloads. What the user does about it is in [debugging.md](debugging.md#repair-issue-lock-events-are-not-being-received).
+Without the listener nothing reports who unlocked, though PIN writes may still work when ZHA runs. The issue is deleted when the listener registers, when the lock is no longer in ZHA, and when the entry is disabled or removed. A plain unload leaves it, because deleting it would also forget that the user ignored it. From HA 2026.11 it is linked to the config entry through `config_entry_id`. What the user does about it is in [debugging.md](debugging.md#repair-issue-lock-events-are-not-being-received).
 
 ## Reaching the lock over Bluetooth
 

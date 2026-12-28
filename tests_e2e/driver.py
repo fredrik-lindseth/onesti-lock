@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import sys
 import time
@@ -154,6 +155,11 @@ class Driver:
         self.token = tokens["access_token"]
         AUTH.write_text(json.dumps({**credentials, "token": self.token}))
         AUTH.chmod(0o600)
+        # The driver runs as root in the container. On a Linux host run.py is
+        # another user and could not read the file for redaction, so hand it to
+        # whoever owns the mounted directory instead of opening it to everyone.
+        owner = AUTH.parent.stat()
+        os.chown(AUTH, owner.st_uid, owner.st_gid)
         status = await self.api("/api/onboarding")
         done = {row["step"] for row in status if row["done"]}
         for step, body in (

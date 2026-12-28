@@ -13,16 +13,17 @@ import asyncio
 import enum
 import logging
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 # ZHA is a manifest dependency, so its helpers and the zigpy it ships are
 # importable whenever this integration is.
 from homeassistant.components.zha.helpers import get_zha_gateway_proxy
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from zigpy.exceptions import DeliveryError, ZigbeeException
 from zigpy.zcl.foundation import Status
 
@@ -62,6 +63,15 @@ _CAPABILITY_NAMES = {
     0x0018: "min_pin_length",
     "min_pin_len": "min_pin_length",
 }
+
+
+# The dispatcher signals ZHA feeds its own frontend from, and the one message
+# type read from the first. Not public API, and spelled out rather than
+# imported: a signal nobody sends is harmless, a failed import is not.
+# tests_ha/test_zha_contract.py holds them to the installed Home Assistant.
+_SIGNAL_GATEWAY_MESSAGE = "zha_gateway_message"
+_MESSAGE_FULLY_INITIALIZED = "device_fully_initialized"
+_SIGNAL_DEVICE_RECONFIGURE = "zha_device_reconfigure_event"
 
 
 # Set PIN Code (0x0005) and its response. The ZCL Door Lock spec gives the
@@ -268,6 +278,49 @@ def find_door_lock_cluster(
 
     _LOGGER.log(level, "Door Lock cluster not found for %s", ieee)
     return None
+
+
+def watch_device_rebuilds(
+    hass: HomeAssistant, rebuilt: Callable[[], None]
+) -> Callable[[], None]:
+    """Call rebuilt whenever ZHA may have replaced a device's zigpy objects.
+
+    "Reconfigure device" interviews a device again from HA 2026.7 and swaps
+    its zigpy device while ZHA's config entry stays LOADED. Two signals are
+    needed to see it:
+
+    - device_fully_initialized comes once ZHA's proxy points at the new
+      objects, but not when the initialization after the interview fails,
+      which a lock that has gone back to sleep makes likely.
+    - The reconfigure messages come while the new device is configured, and
+      the last one is sent after a failure too. They name no device.
+
+    So rebuilt is told nothing about which device it was, runs for every
+    device in ZHA, and has to compare the cluster itself. Returns the
+    unsubscribe callable.
+    """
+
+    @callback
+    def _on_gateway_message(message: Mapping[str, Any]) -> None:
+        # Debug mode sends every ZHA log line on this signal.
+        if message.get("type") == _MESSAGE_FULLY_INITIALIZED:
+            rebuilt()
+
+    @callback
+    def _on_reconfigure_message(_message: Mapping[str, Any]) -> None:
+        rebuilt()
+
+    unsubs = [
+        async_dispatcher_connect(hass, _SIGNAL_GATEWAY_MESSAGE, _on_gateway_message),
+        async_dispatcher_connect(hass, _SIGNAL_DEVICE_RECONFIGURE, _on_reconfigure_message),
+    ]
+
+    @callback
+    def _unsubscribe() -> None:
+        for unsub in unsubs:
+            unsub()
+
+    return _unsubscribe
 
 
 def device_config_entry_ids(device: dr.DeviceEntry) -> set[str]:

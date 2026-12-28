@@ -184,6 +184,10 @@ def _async_entries_for_device(registry, device_id, include_disabled_entities=Fal
 entity_registry.async_get = _entity_registry_async_get
 entity_registry.async_entries_for_device = _async_entries_for_device
 
+dispatcher = _module("homeassistant.helpers.dispatcher")
+# Import target only: the ZHA watch that uses it runs in tests_ha.
+dispatcher.async_dispatcher_connect = lambda hass, signal, target: lambda: None
+
 # services.py resolves a device_id through it.
 device_registry = _module("homeassistant.helpers.device_registry")
 

@@ -30,6 +30,7 @@ from .zha import (
     iter_device_proxies,
     iter_onesti_locks,
     model_in_zha,
+    watch_device_rebuilds,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -306,6 +307,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> bo
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     _watch_zha_entries(hass, entry, coordinator)
+    _watch_zha_device(hass, entry, coordinator)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
 
     if not is_zha_loaded(hass) and not _zha_entry_loaded(hass):
@@ -465,6 +467,33 @@ def _watch_zha_entries(
     entry.async_on_unload(
         async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _on_config_entry_changed)
     )
+
+
+@callback
+def _watch_zha_device(
+    hass: HomeAssistant, entry: OnestiConfigEntry, coordinator: OnestiCoordinator
+) -> None:
+    """Reload when a running ZHA replaces the lock's Door Lock cluster.
+
+    "Reconfigure device" in ZHA does that without its config entry changing
+    state, so _watch_zha_entries never hears of it. Compared with the
+    cluster this setup found rather than the one listened to, so a cluster
+    without a listener hook is not reloaded again for every other device.
+    """
+    known = coordinator.transport.cluster(quiet=True)
+
+    @callback
+    def _on_rebuild() -> None:
+        # A ZHA still starting is left to _watch_zha_entries, which waits
+        # for LOADED: until then the device list may be incomplete.
+        if entry.state is not ConfigEntryState.LOADED or not _zha_entry_loaded(hass):
+            return
+        if coordinator.transport.cluster(quiet=True) is known:
+            return
+        _LOGGER.debug("ZHA rebuilt the device of %s, reloading", coordinator.ieee)
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(watch_device_rebuilds(hass, _on_rebuild))
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: OnestiConfigEntry) -> None:

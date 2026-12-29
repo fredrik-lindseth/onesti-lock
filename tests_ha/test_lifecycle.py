@@ -738,7 +738,7 @@ async def test_lock_missing_from_zha_retries_setup(
     # The translated message is what Settings shows as the reason.
     assert entry.reason is not None
     assert LOCK_IEEE in entry.reason
-    assert "not among ZHA's devices" in entry.reason
+    assert "not among the devices in Zigbee Home Automation (ZHA)" in entry.reason
     assert not [
         r for r in caplog.records if r.levelname == "ERROR" and r.name.startswith("custom_components.onesti_lock")
     ]

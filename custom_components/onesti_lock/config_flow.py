@@ -15,14 +15,18 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.selector import SelectOptionDict, SelectSelector, SelectSelectorConfig
 
-from . import pin_rules
+from . import notifier, pin_rules
 from .const import (
     CONF_IEEE,
     CONF_MODEL,
+    CONF_NOTIFY,
+    CONF_NOTIFY_LEVEL,
     CONF_RESERVED_SLOTS,
     DOMAIN,
     MAX_SLOTS,
+    NOTIFY_LEVELS,
     NUM_USER_SLOTS,
     RESERVED_SLOTS_MAX,
     RESERVED_SLOTS_MIN,
@@ -34,6 +38,7 @@ from .localize import (
     format_slot_label,
     format_unnamed_pin_row,
 )
+from .notify_rules import Channel, parse_settings, stored_settings
 from .redact import redact_digits
 from .zha import (
     Delivery,
@@ -55,6 +60,9 @@ else:
     import voluptuous as vol
 
 _LOGGER = logging.getLogger(__name__)
+
+# The one list in the notifications form, for entities and actions alike.
+FIELD_CHANNELS = "channels"
 
 
 class _FormError(NamedTuple):
@@ -513,7 +521,7 @@ class OnestiLockOptionsFlow(OptionsFlow):
 
         return self.async_show_menu(
             step_id="init",
-            menu_options=["set_pin", "clear_pin", "name_slot", "view_slots", "settings"],
+            menu_options=["set_pin", "clear_pin", "name_slot", "view_slots", "notifications", "settings"],
         )
 
     # -- Set PIN: form → progress → result --
@@ -771,6 +779,58 @@ class OnestiLockOptionsFlow(OptionsFlow):
             step_id="view_slots",
             description_placeholders={"slot_status": "\n".join(lines)},
             data_schema=vol.Schema({}),
+        )
+
+    # -- Notifications --
+
+    async def async_step_notifications(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Where to send the unlock notification, and about what."""
+        if user_input is not None:
+            # The next event is sent to the new channels, and what the repair
+            # issue said about the old ones no longer applies.
+            notifier.delete_channel_issue(self.hass, self.config_entry)
+            return self.async_create_entry(
+                data={
+                    **self.config_entry.options,
+                    CONF_NOTIFY: stored_settings(
+                        map(Channel.from_key, user_input.get(FIELD_CHANNELS, [])),
+                        user_input[CONF_NOTIFY_LEVEL],
+                    ),
+                }
+            )
+
+        settings = parse_settings(self.config_entry.options)
+        available = notifier.available_channels(self.hass, settings.channels)
+        strings = await async_get_strings(self.hass, self.hass.config.language)
+        # A suggestion and not a default: a default would come back when the
+        # user empties the list. A channel that is gone is left out of it, as
+        # the form refuses a value the list does not have.
+        chosen = [channel.key for channel in settings.channels if channel in available]
+        return self.async_show_form(
+            step_id="notifications",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        FIELD_CHANNELS, description={"suggested_value": chosen}
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[
+                                SelectOptionDict(value=channel.key, label=label)
+                                for channel, label in available.items()
+                            ],
+                            multiple=True,
+                        )
+                    ),
+                    vol.Required(CONF_NOTIFY_LEVEL, default=settings.level): SelectSelector(
+                        SelectSelectorConfig(
+                            options=list(NOTIFY_LEVELS), translation_key="notify_level"
+                        )
+                    ),
+                }
+            ),
+            description_placeholders={
+                "no_channels": "" if available else strings.get("notify_no_channels", "")
+            },
         )
 
     # -- Settings --

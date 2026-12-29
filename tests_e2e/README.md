@@ -43,8 +43,9 @@ arm64 laptop.
 | `blueprints_instantiate` | An automation built from each blueprint validates and runs |
 | `blueprint_goodnight_locks` | Triggering the goodnight automation locks the stand-in lock |
 | `blueprint_connectivity_notifies` | A lock coming back from unavailable produces the blueprint's notification |
-| `blueprint_unlock_notifies` | An unlock on the activity sensor notifies who did it and how, a lock does not |
-| `blueprint_phone_notifies` | Two unlocks by the same person are two pushes to the registered phone, with the title, the text and the time, a lock is none |
+| `blueprint_unlock_notifies` | An unlock on the activity sensor sends the sensor's own sentence under the lock's name, a lock sends nothing |
+| `blueprint_phone_notifies` | Two unlocks by the same person are two pushes to the registered phone, with the lock's name and the sensor's sentence, a lock is none |
+| `notifications_offer_the_phone` | Configure → Notifications lists the registered phone once, as an entity or, on `minimum`, as its `notify.mobile_app_*` action, and stores the choice |
 | `migration_reaches_current_version` | The 2.1 and 2.2 entries are stored at the installed version and set up |
 | `migration_2_1_strips_has_rfid` | An entry that skipped a step keeps its slot and loses `has_rfid` |
 | `migration_rewrites_registry_keys` | Entity unique ids and the device identifier are keyed on the entry id, nothing duplicated |
@@ -65,7 +66,8 @@ never finds.
 ZHA has no gateway and no lock in the container, so there is no PIN write, no
 attribute report, no auto-wake and no event decoding. The activity sensor is
 unavailable, and what a slot holds is read out of the entry rather than off the
-sensor.
+sensor. The built-in unlock notification starts from such a report, so here it
+can be set up but never sent; `tests_ha/test_notify.py` covers the sending.
 
 ## The four seeded entries
 

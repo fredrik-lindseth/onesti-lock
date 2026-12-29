@@ -12,15 +12,14 @@ as HACS installed it: the unpacked ZIP under /config/custom_components.
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import os
 import re
 import sys
 import time
-from datetime import datetime
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import aiohttp
 from aiohttp import web
@@ -85,6 +84,20 @@ def entry_version() -> tuple[int, int]:
     if len(found) != 2:
         raise CheckFailed("config_flow.py in the ZIP has no VERSION/MINOR_VERSION")
     return found["VERSION"], found["MINOR_VERSION"]
+
+
+def phones_have_entities() -> bool:
+    """Whether this Home Assistant gives a phone a notify entity.
+
+    The oldest one the integration supports has only the
+    notify.mobile_app_<name> action. Read out of mobile_app itself, so moving
+    either target needs no version number here.
+    """
+    spec = importlib.util.find_spec("homeassistant")
+    if spec is None or spec.origin is None:
+        raise CheckFailed("Home Assistant's own source is not where the driver runs")
+    source = Path(spec.origin).parent / "components/mobile_app/notify.py"
+    return "NotifyEntity" in source.read_text(encoding="utf-8")
 
 
 class PushReceiver:
@@ -384,7 +397,7 @@ class Driver:
         as an empty dialog in front of a user.
         """
         seen = {}
-        for category in ("config", "options", "entity", "exceptions"):
+        for category in ("config", "options", "entity", "exceptions", "selector", "issues"):
             resources = await self.ws(
                 "frontend/get_translations",
                 language="en",
@@ -526,6 +539,16 @@ class Driver:
             "triggering the goodnight automation locked the stand-in lock",
         )
 
+    async def _lock_name(self, entity_id: str) -> str:
+        """What the user calls the lock an entity belongs to."""
+        entity = await self.ws("config/entity_registry/get", entity_id=entity_id)
+        device = next(
+            row
+            for row in await self.ws("config/device_registry/list")
+            if row["id"] == entity["device_id"]
+        )
+        return str(device["name_by_user"] or device["name"])
+
     async def _state_is(self, entity_id: str, state: str) -> bool:
         return (await self.api(f"/api/states/{entity_id}"))["state"] == state
 
@@ -560,8 +583,7 @@ class Driver:
         Two writes: the first is the activity the sensor already held, since
         the blueprint ignores a change out of unknown, and it is a lock, which
         its condition filters away. The second is the unlock, and the text
-        that comes out is the blueprint's templates run over the activity
-        sensor's attributes.
+        that comes out is the activity sensor's own, under the lock's name.
         """
         for action, user in (("lock", "Ola"), ("unlock", "Kari")):
             await self._write_state(
@@ -580,15 +602,19 @@ class Driver:
             await asyncio.sleep(0.5)
         notification = await self._wait(
             "the unlock blueprint sent no notification for the unlock",
-            lambda: self._notification("Kari unlocked via keypad"),
+            lambda: self._notification("Kari unlocked with code"),
         )
-        if notification["title"] != "Door lock: unlock":
-            raise CheckFailed(f"the notification is titled {notification['title']!r}")
-        if await self._notification("Ola locked via keypad"):
+        name = await self._lock_name(activity_entity)
+        if notification["title"] != name:
+            raise CheckFailed(f"the notification is titled {notification['title']!r}, not {name!r}")
+        if notification["message"] != "Kari unlocked with code":
+            raise CheckFailed(f"the notification reads {notification['message']!r}")
+        if await self._notification("Ola locked with code"):
             raise CheckFailed("the blueprint notified about a lock, with unlock only set")
         self.record(
             "blueprint_unlock_notifies",
             "an unlock on the activity sensor notified who did it and how, and a lock did not",
+            title=notification["title"],
             message=notification["message"],
         )
 
@@ -601,37 +627,26 @@ class Driver:
         both unlock blueprints. The queue keeps the order, so once the second
         unlock has arrived, a push about the lock would have too.
         """
-        written = []
         for number, (action, user) in enumerate(
             (("lock", "Nils"), ("unlock", "Berit"), ("unlock", "Berit"))
         ):
-            written.append(
-                await self._write_state(
-                    activity_entity,
-                    f"{user} {action}ed with code",
-                    {
-                        "friendly_name": "Onesti Lock Last activity",
-                        "user_name": user,
-                        "user_slot": 4,
-                        "action": action,
-                        "source": "keypad",
-                        "timestamp": f"2026-01-01T12:00:0{number}+00:00",
-                    },
-                )
+            await self._write_state(
+                activity_entity,
+                f"{user} {action}ed with code",
+                {
+                    "friendly_name": "Onesti Lock Last activity",
+                    "user_name": user,
+                    "user_slot": 4,
+                    "action": action,
+                    "source": "keypad",
+                    "timestamp": f"2026-01-01T12:00:0{number}+00:00",
+                },
             )
         pushes = await self._wait(
             "the phone did not get one push for each of the two unlocks",
             lambda: self.phone.naming("Berit", 2),
         )
-        local = ZoneInfo((await self.api("/api/config"))["time_zone"])
-        expected = [
-            (
-                "Door unlocked",
-                "Berit unlocked via keypad @ "
-                f"{datetime.fromisoformat(state['last_updated']).astimezone(local):%H:%M}",
-            )
-            for state in written[1:]
-        ]
+        expected = [(await self._lock_name(activity_entity), "Berit unlocked with code")] * 2
         sent = [(push.get("title"), push["message"]) for push in pushes]
         if sent != expected:
             raise CheckFailed(f"the phone was sent {sent}, not {expected}")
@@ -644,6 +659,80 @@ class Driver:
             "two unlocks by one person were two pushes to the phone, and a lock was none",
             title=sent[0][0],
             message=sent[0][1],
+        )
+
+    # -- the notifications form --
+
+    async def _open_notifications(self) -> tuple[str, dict[str, dict]]:
+        """The form under Configure, as the frontend gets it: flow id and fields."""
+        flow = "/api/config/config_entries/options/flow"
+        menu = await self.api(flow, {"handler": self.entry_id})
+        form = await self.api(f"{flow}/{menu['flow_id']}", {"next_step_id": "notifications"})
+        if form.get("type") != "form" or form.get("step_id") != "notifications":
+            raise CheckFailed(f"Notifications opened as {form.get('type')}/{form.get('step_id')}")
+        return form["flow_id"], {field["name"]: field for field in form["data_schema"]}
+
+    async def check_notifications_offer_the_phone(self) -> None:
+        """The registered phone can be picked for unlock notifications, and is kept.
+
+        The one place the list meets the real mobile_app: tests_ha cannot
+        import it. The phone is there once, as an entity where Home Assistant
+        gives it one and as its old action where not. The dialog is opened
+        again until it shows up, since mobile_app adds it in the background.
+        """
+        flow = "/api/config/config_entries/options/flow"
+        action = "notify.mobile_app_" + PHONE["device_name"].lower().replace(" ", "_")
+        as_entity = phones_have_entities()
+
+        async def offered() -> tuple[str, dict[str, str]] | None:
+            flow_id, fields = await self._open_notifications()
+            options = fields["channels"]["selector"]["select"]["options"]
+            phones = {
+                row["value"]: row["label"]
+                for row in options
+                if row["label"] in (PHONE["device_name"], action)
+            }
+            if any(value.startswith("entity:") is as_entity for value in phones):
+                return flow_id, phones
+            await self.api(f"{flow}/{flow_id}", method="DELETE")
+            return None
+
+        flow_id, phones = await self._wait("the phone never turned up under Notifications", offered)
+        if len(phones) != 1:
+            raise CheckFailed(f"one phone is listed as {phones}")
+        ((value, label),) = phones.items()
+        if label != (PHONE["device_name"] if as_entity else action):
+            raise CheckFailed(f"the phone is listed as {label!r}")
+        saved = await self.api(f"{flow}/{flow_id}", {"channels": [value], "level": "credential"})
+        if saved.get("type") != "create_entry":
+            raise CheckFailed(f"saving Notifications answered {saved.get('type')}: {saved.get('errors')}")
+
+        channel = value.partition(":")[2]
+        expected = {
+            "entities": [channel] if as_entity else [],
+            "services": [] if as_entity else [channel],
+            "level": "credential",
+        }
+
+        async def stored() -> dict | None:
+            rows = json.loads(ENTRY_STORE.read_text(encoding="utf-8"))["data"]["entries"]
+            row = next(row for row in rows if row["entry_id"] == self.entry_id)
+            return row["options"].get("notify")
+
+        notify = await self._wait("the choice under Notifications never reached the store", stored)
+        if notify != expected:
+            raise CheckFailed(f"Notifications stored {notify}, not {expected}")
+        flow_id, fields = await self._open_notifications()
+        await self.api(f"{flow}/{flow_id}", method="DELETE")
+        chosen = fields["channels"]["description"]["suggested_value"]
+        if chosen != [value] or fields["level"]["default"] != "credential":
+            raise CheckFailed(f"opened again, Notifications shows {chosen} and {fields['level']['default']}")
+        self.record(
+            "notifications_offer_the_phone",
+            f"the registered phone is listed once, as {'an entity' if as_entity else 'an action'}, "
+            "and the choice is stored and shown again",
+            value=value,
+            label=label,
         )
 
     # -- the migration --
@@ -865,6 +954,7 @@ class Driver:
         await self.check_blueprint_notifies_on_return()
         await self.check_blueprint_notifies_on_unlock(activity)
         await self.check_blueprint_notifies_the_phone(activity)
+        await self.check_notifications_offer_the_phone()
         # The migration ran at startup, long before any of this. What it left
         # behind is read at the end, so a failure here is about the migration
         # and not about a check that has not run yet.

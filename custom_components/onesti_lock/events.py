@@ -176,7 +176,10 @@ def register_event_listener(
     attribute_updated was suppressed for unknown attributes; that is wrong
     for 0.80.1, and the fallback rests on it not being. The path also fires
     for our own attribute reads (0x0012 and friends), which the attrid
-    filter drops and which are the same "radio is awake" signal anyway.
+    filter drops and which are the same "radio is awake" signal anyway. An
+    answer to a read of 0x0100 itself would pass as a new event there, but
+    not on the first path (tests_ha/test_zigpy_listener.py shows both). We
+    never read it; whether ZHA does on those releases is not known.
 
     Neither hook is documented zigpy API, which is why the absence of both
     is reported rather than assumed away.
@@ -217,7 +220,8 @@ def register_event_listener(
             val,
         )
 
-        if not is_system_lock(decoded, coordinator.wake_echo_pending()):
+        system_lock = is_system_lock(decoded, coordinator.wake_echo_pending())
+        if not system_lock:
             coordinator.update_activity(
                 decoded["user_slot"], decoded["action"], decoded["source"]
             )
@@ -232,6 +236,9 @@ def register_event_listener(
             "onesti_lock_activity",
             {"ieee": coordinator.ieee, **decoded},
         )
+        # Last, so that nothing about a notification can hold up the sensor
+        # or the event.
+        coordinator.notify_activity(decoded, system_lock=system_lock)
 
     unsub, how = _subscribe(cluster, _handle_report)
     coordinator.listened_cluster = cluster

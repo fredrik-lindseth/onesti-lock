@@ -7,16 +7,21 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 ### Action required
 
 - **Import the unlock notification blueprint, "Onesti Lock: notify on unlock", again if you use it.** Updating the integration does not update imported blueprints. Import and overwrite it from [the Blueprints section](README.md#blueprints) of the README; your automations keep their settings.
+- **Change automations that look for the old text of that blueprint.** After the new import the title is the name of the lock, not "Door lock: unlock", and the message is "Kari unlocked with code", not "Kari unlocked via keypad", in the language Home Assistant is set to.
+- **Turn off your own unlock automation if you turn on the new notifications.** Otherwise you get every message twice. The same goes for automations made from the blueprints.
 - **Scripts and dashboard buttons that call the lock's actions now need an administrator.** `set_pin`, `clear_pin`, `set_name` and `clear_slot` fail with "Unauthorized" when a user without administrator rights calls them, also through a script that user starts. Automations work as before. If someone else needs such a button, let it press an `input_button` helper and have an automation that triggers on the helper call the action. Every user who may control entities can then set that automation off, and gets the action with the slot and code written in it.
 
 ### Features
 
+- **Get a message when someone unlocks the door.** "Kari unlocked with code" on your phone, with the name of the lock as the title and no automation to make. Choose who gets it, and whether locking counts too, under Configure, Notifications. It is off until you do. If a phone you chose disappears from Home Assistant, a repair issue says so. See [Notifications](README.md#notifications). <!--short-->
 - **Every field in the forms has a help text.** It says what goes in the field and whether it is stored on the lock or in Home Assistant, in all four languages. <!--short-->
 - **Slots outside the ten get a sensor when they have a name or a PIN.** Name slot 666, or a master slot, and its sensor appears at once; remove the name and the PIN and it goes away. View user slots lists them too. The lock is not asked which slots are in use: it sleeps and runs on batteries, and going through a thousand slots would be a thousand requests to it. A code set on the keypad or in an app therefore shows up once you name its slot; if you do not know the number, use the code once and read `user_slot` on the activity sensor. (#10) <!--short-->
-- **A blueprint for phone notifications.** "Onesti Lock: notify a phone on unlock" pushes "Kari unlocked via keypad @ 14:32" to a phone running the Home Assistant app. You pick the phone from a list, with no notify service to type. Import it from [the Blueprints section](README.md#blueprints) of the README. Contributed by @csholmq. (#9) <!--short-->
+- **Clearer texts.** Forms and error messages say Zigbee Home Automation (ZHA), not only ZHA, and the menu under Configure is now called "Onesti Lock: users and notifications".
+- **A blueprint for phone notifications.** "Onesti Lock: notify a phone on unlock" sends "Kari unlocked with code" to a phone running the Home Assistant app. You pick the phone from a list, with no notify service to type. It is the one to start from if you want your own wording or conditions. Import it from [the Blueprints section](README.md#blueprints) of the README. Contributed by @csholmq. (#9) <!--short-->
 
 ### Security
 
+- **You are warned when your door code is shown in plain text.** The lock has a standard Zigbee sensor for the last PIN code used, off by default. While it is on, everyone who is logged in to Home Assistant can read the code, and it is stored in the history. A repair issue now says so and lets an administrator turn the sensor off, and delete its history if you tick the box. Copies can remain in Home Assistant's files and in backups, so change the code on the lock if someone else may have seen it. See [the user guide](docs/user-guide.md#the-door-code-in-plain-text). <!--short-->
 - **The four actions are for administrators only.** Up to 1.5.0, any signed-in user could set or clear PIN codes with them, read-only users included. ZHA has lock code actions of its own, which every user who may control the lock can still call. <!--short-->
 - **SECURITY.md says what you trust when you install.** It covers what the integration can do to the lock, how PIN codes are handled, how to check both yourself, and where to report a vulnerability in private.
 
@@ -27,7 +32,7 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 - **An ignored repair issue stays ignored.** "Lock events are not being received" came back every time the integration was reloaded, even after you had chosen Ignore. <!--short-->
 - **The unlock notification blueprint notifies every time.** The same person unlocking twice in a row gave one notification, and with "Unlock only" off you got "Unknown locked via unknown" when the sensor became unavailable. Import the blueprint again to get the fix. <!--short-->
 - **Ready for Home Assistant 2026.12.** Reconfigure, which points the entry at a replaced Connect Module, reloaded the entry in a way Home Assistant warns about from 2026.10 and says stops working in 2026.12, so picking a new module could fail there. The reload now goes through the integration's own listener, and picking the module already in use on a working lock reloads nothing. <!--short-->
-- **No more deprecation warnings about the device registry in the log on Home Assistant 2026.10 and later.** The integration read which config entries a device belongs to the old way, and removed a duplicate device left by a rollback through a call that now warns as well. <!--short-->
+- **No more deprecation warnings about the device registry in the log on Home Assistant 2026.10 and later.** The integration read which config entries a device belongs to the old way, and removed a duplicate device left by a rollback through a call that now warns as well.
 
 ## [1.5.0] - 2026-09-20
 

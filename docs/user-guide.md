@@ -1,5 +1,7 @@
 # User guide
 
+[Norsk](user-guide.nb.md)
+
 Installing, setting up and the menu under Configure are in the [README](../README.md). This page is about what you have afterwards.
 
 Automations trigger on the [`onesti_lock_activity` event](#the-onesti_lock_activity-event). Close the door before you set or clear a PIN: a sleeping lock is woken with a lock command, which throws the bolt. The rest of what can surprise you is under [Limitations](#limitations).
@@ -81,6 +83,41 @@ Names and PIN status live in Home Assistant, in the config entry under `.storage
 
 Tags and fingerprints are enrolled on the lock itself, with the master code and the keypad sequences in your lock's manual. Then name the slot here, so events show "Fredrik" instead of "Slot 3".
 
+### The door code in plain text
+
+The lock has a standard Zigbee sensor that shows the last PIN code used. It comes from ZHA and is off until an administrator turns it on. While it is on, everyone who is logged in to Home Assistant can read the code, and it is stored in the history. The repair issue "Your door code is shown in plain text" then appears under Settings → System → Repairs, and goes away when the sensor is turned off, without a restart. The integration only looks at whether the sensor is on, never at the code.
+
+An administrator can open the issue and choose:
+
+- **Turn off the sensor**. You do not need it to see who unlocked the door, since the activity sensor shows that. You can also tick **Delete the sensor's history**. It is not ticked for you, covers only this sensor and cannot be undone.
+- **Ignore**, if you want the sensor. The warning stays away after a restart, but comes back if the sensor is turned off and on again.
+
+Deleting the history does not remove every copy. The last code can stay in Home Assistant's own files for up to seven days, and in ZHA's database and your backups for longer.[^copies] If someone else may have seen a code, change it on the lock.
+
+## Notifications
+
+Turned on under **Configure → Notifications**, see the [README](../README.md#notifications). The title is the name of the lock and the message is the activity sensor's sentence, "Kari unlocked with code". It is sent even if you have turned the sensor off.[^untried]
+
+**Send to** lists what Home Assistant has when you open the form. From Home Assistant 2026.5 a phone is listed by its name, before that as `notify.mobile_app_<name>`.[^phone] `notify.persistent_notification` is the notification list inside Home Assistant. Some channels take no title, and get "Front door: Kari unlocked with code" as the message.
+
+| Notify about                         | What is sent                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------------- |
+| Unlocking with a code, tag or finger | Unlocking the lock ties to a slot, master slots included                              |
+| All unlocking                        | The same, and unlocking without a slot, such as from Home Assistant                   |
+| All unlocking and locking            | The same, and locking, except when the lock locks itself or this integration wakes it |
+
+An unlock the lock reports as automatic is sent on the last two, although the activity sensor does not show it. Locking a NimlyCodePRO from Home Assistant is never sent, since the lock reports it the same way as locking itself. We do not know what the lock reports when someone turns the thumb-turn on the inside. If you get a message every time someone leaves the house, choose the first one.
+
+Only a report from the lock sends anything. Restarting Home Assistant, reloading the integration or ZHA and "Reconfigure device" in ZHA do not.[^reconfigure] On Home Assistant before 2026.2, a message about something that already happened is possible in theory.[^read] The same person unlocking twice gives two messages, and two messages close together can arrive in either order.
+
+There is no filter on who it was. For that, use a [blueprint](../README.md#blueprints) or [the event](#automation-examples), and turn off whichever of the two you do not need, or you get both.
+
+If a channel you chose is gone, the repair issue "A notification channel is missing" names it, and the other channels still get theirs. The issue goes away when the channel is back. A channel that is gone when you open the form is not selected there, so saving removes it. A message that cannot be sent, because the channel is gone or fails, is lost. The log gets one warning per channel, and no new one until it has worked.
+
+While Home Assistant starts, not every channel is ready. A message to one that is not waits until Home Assistant has started, and then says when it happened: "Kari unlocked with code at 14:32". The channels that are ready get it at once. This only works from the moment the integration listens to the lock. What happens at the door before that is not sent.
+
+Some notify actions hide their own errors, and then nothing here can tell.[^silent]
+
 ## Multiple locks
 
 There is one entry per lock. With the first set up, the next is offered under **Discovered** as soon as it is paired with ZHA, and **Add Integration** still works by hand. Both show the model and the IEEE address, which ZHA has on the lock's device page under Zigbee info as `00:0d:6f:00:11:22:33:44`. A lock you press Ignore on is not offered again. Rename the devices to whatever the doors are called.
@@ -138,7 +175,7 @@ automation:
             unlocked via {{ trigger.event.data.source }}
 ```
 
-Two [blueprints](../README.md#blueprints) send "Kari unlocked via keypad" without any YAML: Phone notification to one phone you pick from a list, Unlock notification to any notify service, such as a group of phones.
+For "Kari unlocked with code" on your phone you need no automation, see [Notifications](#notifications). Two [blueprints](../README.md#blueprints) send the same message and are a start if you want to change it: Phone notification to one phone you pick from a list, Unlock notification to any notify service, such as a group of phones.
 
 Give each child a slot with their own code or tag and trigger on the name, for a message when one of them comes home on a weekday afternoon:
 
@@ -203,6 +240,18 @@ ZHA's device and its lock entity are not touched, so you can still lock and unlo
 [^registry]: Home Assistant 2025.6.0 loses them, 2026.12.4 brings them back.
 
 [^auto]: In one NimlyPRO session after a re-pairing on 2026-09-19, every Zigbee command came back with that source, an unlock included. That is six reports from one lock, and captures from March point the other way. Both are in [upstream-status.md](upstream-status.md#findings-from-our-own-hardware-that-do-not-go-upstream-yet).
+
+[^copies]: Read in the source of Home Assistant 2025.6.0 and 2026.12.4, not tried. `.storage/core.restore_state` keeps the last state of an entity that is gone for seven days. `recorder.purge_entities`, which deletes the history, touches neither that file, zigpy's `zigbee.db` nor backups.
+
+[^untried]: The built-in notification is tested against a simulated lock only. What has been tried on a real one, a NimlyPRO on 2026-12-29, is the Phone notification blueprint, which reached an iPhone.
+
+[^phone]: `mobile_app/notify.py` in Home Assistant has no notify entity in 2026.4.4 and has one in 2026.5.0. Read 2026-12-29.
+
+[^reconfigure]: "Reconfigure device" was tried on a NimlyPRO on 2026-12-29: no false event, and the events after it arrived. The rest is tested against a simulated lock.
+
+[^read]: With the zigpy those releases have (tested on 0.80.1), an answer to a read of the attribute the lock reports events in looks like a new event. On 2.5.2 it does not. This integration never reads the attribute. Whether ZHA does on those releases is not known.
+
+[^silent]: The old `notify.mobile_app_*` actions log most errors themselves instead of passing them on. Read in Home Assistant 2025.6.0 and 2026.12.4.
 
 [^fifty]: The NimlyPRO is the maintainer's own, the NimlyCodePRO is an interview posted in [Z2M#31385](https://github.com/Koenkk/zigbee2mqtt/issues/31385).
 

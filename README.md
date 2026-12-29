@@ -1,5 +1,7 @@
 # <img src="images/icon.svg" alt="" width="32" align="top"> Onesti Lock
 
+[Norsk](README.nb.md)
+
 [![CI](https://github.com/fredrik-lindseth/onesti-lock/actions/workflows/ci.yml/badge.svg)](https://github.com/fredrik-lindseth/onesti-lock/actions/workflows/ci.yml)
 [![HACS validation](https://github.com/fredrik-lindseth/onesti-lock/actions/workflows/validate.yml/badge.svg)](https://github.com/fredrik-lindseth/onesti-lock/actions/workflows/validate.yml)
 [![Hassfest](https://github.com/fredrik-lindseth/onesti-lock/actions/workflows/hassfest.yml/badge.svg)](https://github.com/fredrik-lindseth/onesti-lock/actions/workflows/hassfest.yml)
@@ -9,9 +11,11 @@
 [![GitHub release](https://img.shields.io/github/release/fredrik-lindseth/onesti-lock.svg)](https://github.com/fredrik-lindseth/onesti-lock/releases)
 [![Build attestation](https://img.shields.io/badge/build%20attestation-GitHub-41BDF5.svg)](https://github.com/fredrik-lindseth/onesti-lock/attestations)
 
-Home Assistant integration for Onesti/Nimly smart locks paired through ZHA. It tells you who locked or unlocked the door, by the name you gave the slot, and how (keypad, RFID or fingerprint), and it sets and clears PIN codes on the lock. Onesti Products AS makes the locks and sells them as [Nimly](https://nimly.io) and under other brands.
+Home Assistant integration for Onesti/Nimly smart locks paired through ZHA. It tells you who locked or unlocked the door, by the name you gave the slot, and how (keypad, RFID or fingerprint). It can [send that to your phone](#notifications) every time the door is unlocked, and it sets and clears PIN codes on the lock. Onesti Products AS makes the locks and sells them as [Nimly](https://nimly.io) and under other brands.
 
-Everything goes over the Zigbee network you already run. The vendor's Nimly Connect app needs a Connect Bridge gateway and sends every event through the iotiliti cloud ([docs/nimly-connect-app/app-architecture.md](docs/nimly-connect-app/app-architecture.md)). Here, events stay on your own hardware.
+<img src="images/unlock-notification.svg" alt="A notification titled Front door that says Kari unlocked with code" width="420">
+
+Everything goes over the Zigbee network you already run. The vendor's Nimly Connect app needs a Connect Bridge gateway and sends every event through the iotiliti cloud ([docs/nimly-connect-app/app-architecture.md](docs/nimly-connect-app/app-architecture.md)). Here, events stay on your own hardware, unless you turn on notifications and send them somewhere else.
 
 Requires ZHA, Home Assistant 2025.6 or newer and the lock's Connect Module. Zigbee2MQTT is not supported, see [Limitations](#limitations).
 
@@ -19,10 +23,12 @@ Requires ZHA, Home Assistant 2025.6 or newer and the lock's Connect Module. Zigb
 
 ZHA alone gives you the lock entity, the battery level and whatever sensors its quirk adds. It has no way to manage codes, and shows who used the door as raw numbers at most, in entities that [an open upstream report](docs/upstream-status.md#zigpyzha-device-handlers-the-zha-quirk) says do not update live. This integration adds:
 
+- [Notifications](#notifications) when the door is unlocked, on the phones you pick. Off until you turn them on.
 - An activity sensor that reads like "Kari unlocked with code". It survives a restart, and is not overwritten when the door relocks itself.
 - Ten slot sensors, with the name on the slot and whether it has a PIN, and one more for every other slot you have given a name or a PIN.
 - A menu under Configure for setting, clearing and naming slots.
 - The `onesti_lock_activity` event for every lock and unlock, with slot, name, action and source, and four [blueprints](#blueprints).
+- A warning if the lock's own Zigbee sensor for the last PIN code is turned on, since it shows your door code [in plain text](docs/user-guide.md#the-door-code-in-plain-text).
 - A repair issue when ZHA stops delivering events, and a diagnostics download with no PIN, no address and no slot names.
 
 Four actions, `onesti_lock.set_pin`, `clear_pin`, `set_name` and `clear_slot`, do from automations and scripts what the Configure menu does by hand, and reach slots beyond the ten listed ones: `set_name` takes any slot from 0 to 999, `clear_pin` and `clear_slot` any user slot, and `set_pin` stops at the PIN capacity the lock reports ([From services](docs/user-guide.md#from-services)). Only administrators and automations can use them.
@@ -97,13 +103,26 @@ Close the door before you set or clear a code: a sleeping lock is woken with a l
 
 Names live in Home Assistant, codes on the lock. Tags and fingerprints are enrolled at the lock and named here, so events show "Fredrik" instead of "Slot 3". Which slots the manuals give to them is in [docs/slot-numbering.md](docs/slot-numbering.md).
 
+## Notifications
+
+"Kari unlocked with code", on your phone, with the name of the lock as the title. It is off until you go to **Settings → Devices & Services → Onesti Lock → Configure → Notifications** and choose:
+
+- **Send to**: phones with the Home Assistant app, groups, and anything else Home Assistant can send notifications through. Pick as many as you like. An empty list turns notifications off.
+- **Notify about**: **Unlocking with a code, tag or finger**, **All unlocking** (the default) or **All unlocking and locking**. You are never told that the lock locked itself.
+
+The text is in the language Home Assistant is set to, and a change applies from the next time the door is used. If you already have an automation that does this, turn it off, or you get every message twice.
+
+The [user guide](docs/user-guide.md#notifications) covers what each choice sends and what happens when a phone is gone. [SECURITY.md](SECURITY.md#notifications) says where the text goes.
+
 ## Blueprints
+
+For notifications with your own wording or conditions, start from one of the first two. For the plain message, [Notifications](#notifications) needs no automation.
 
 The Marketplace (HACS before Home Assistant 2026.11) installs the integration but not the blueprints. Use the import buttons, or copy the link on a name and paste it under **Settings → Automations & Scenes → Blueprints → Import Blueprint**.
 
-- [**Unlock notification**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_activity_notify.yaml) tells you who unlocked and how, through any notify service you type in, a group of phones included. It reads the activity sensor, so it needs this integration.<br>
+- [**Unlock notification**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_activity_notify.yaml) sends "Kari unlocked with code" through any notify service you type in, a group of phones included. It reads the activity sensor, so it needs this integration.<br>
   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Funlock_activity_notify.yaml)
-- [**Phone notification**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_phone_notify.yaml) pushes "Kari unlocked via keypad @ 14:32" to one phone with the Home Assistant app, which you pick from a list. It needs this integration too.<br>
+- [**Phone notification**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_phone_notify.yaml) sends the same message to one phone with the Home Assistant app, which you pick from a list. It needs this integration too. Contributed by [@csholmq](https://github.com/csholmq) ([#9](https://github.com/fredrik-lindseth/onesti-lock/pull/9)).<br>
   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Funlock_phone_notify.yaml)
 - [**Connectivity alert**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/lock_connectivity_alert.yaml) notifies you when the lock goes offline or comes back. It uses ZHA's lock entity and works without this integration.<br>
   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Flock_connectivity_alert.yaml)
@@ -114,7 +133,7 @@ Imported blueprints are copies that nothing updates. The unlock notification and
 
 ## Security
 
-A PIN code opens your door, and several parts of Home Assistant can write one to disk. This integration keeps codes out of its own states and log lines. It cannot cover ZHA's own last PIN code sensor (off by default), ZHA's diagnostics download, zigpy debug logging, or the recorder and the automation trace when `set_pin` is called as an action rather than from the Configure menu. What to do about each is in [docs/debugging.md](docs/debugging.md#pin-codes-appear-in-raw-logs-and-diagnostics). Scrub codes from anything you paste into an issue.
+A PIN code opens your door, and several parts of Home Assistant can write one to disk. This integration keeps codes out of its own states and log lines. The lock also has a standard Zigbee sensor for the last PIN code, from ZHA and off by default. If it is on, a repair issue says so and [can turn it off](docs/user-guide.md#the-door-code-in-plain-text). The integration cannot cover ZHA's diagnostics download, zigpy debug logging, or the recorder and the automation trace when `set_pin` is called as an action rather than from the Configure menu. What to do about each is in [docs/debugging.md](docs/debugging.md#pin-codes-appear-in-raw-logs-and-diagnostics). Scrub codes from anything you paste into an issue.
 
 [SECURITY.md](SECURITY.md) says what you trust when you install this, how to check it yourself, how to verify a release (each one from 1.4.0 carries a build attestation) and where to report a vulnerability.
 
@@ -140,13 +159,13 @@ The [debugging guide](docs/debugging.md) has the usual problems with symptom, ca
 
 ## Documentation
 
-| Document                                 | Content                                                                                 |
-| ---------------------------------------- | --------------------------------------------------------------------------------------- |
-| [User guide](docs/user-guide.md)         | Entities, actions, the event, multiple locks, automation examples, limitations, removal |
-| [Debugging guide](docs/debugging.md)     | Pairing, LED indicators, troubleshooting, debug logging                                 |
-| [Slot numbering](docs/slot-numbering.md) | Master and user slots per model, Zigbee vs BLE vs cloud                                 |
-| [Buying a lock](docs/buying-a-lock.md)   | The case for and against, and every alternative checked                                 |
-| [Technical details](docs/technical.md)   | How the integration works inside                                                        |
+| Document                                 | Content                                                                                                |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| [User guide](docs/user-guide.md)         | Entities, notifications, actions, the event, multiple locks, automation examples, limitations, removal |
+| [Debugging guide](docs/debugging.md)     | Pairing, LED indicators, troubleshooting, debug logging                                                |
+| [Slot numbering](docs/slot-numbering.md) | Master and user slots per model, Zigbee vs BLE vs cloud                                                |
+| [Buying a lock](docs/buying-a-lock.md)   | The case for and against, and every alternative checked                                                |
+| [Technical details](docs/technical.md)   | How the integration works inside                                                                       |
 
 On the locks: [hardware generations](docs/hardware-generations.md), [community reports](docs/community-reports.md) and [vendor manuals](docs/manuals/README.md). On the protocols: [Zigbee captures](docs/zigbee-protocol/zigbee-captures.md), the [vendor's 2021 Zigbee spec](docs/zigbee-protocol/elife-module-spec.md), the [cloud API](docs/cloud-api-status.md) and an unused, untested [Bluetooth library](docs/nimly-ble-app/ble-library.md). On the projects around this one: [upstream status](docs/upstream-status.md) for ZHA and Z2M, and [feature parity](docs/feature-parity.md) with the vendor's app and hub.
 

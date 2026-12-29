@@ -7,7 +7,7 @@
 [![Release](https://github.com/fredrik-lindseth/onesti-lock/actions/workflows/release.yml/badge.svg)](https://github.com/fredrik-lindseth/onesti-lock/actions/workflows/release.yml)
 [![Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=fredrik-lindseth&repository=onesti-lock&category=integration)
 [![GitHub release](https://img.shields.io/github/release/fredrik-lindseth/onesti-lock.svg)](https://github.com/fredrik-lindseth/onesti-lock/releases)
-[![SLSA Build L2](https://slsa.dev/images/gh-badge-level2.svg)](SECURITY.md)
+[![Build attestation](https://img.shields.io/badge/build%20attestation-GitHub-41BDF5.svg)](https://github.com/fredrik-lindseth/onesti-lock/attestations)
 
 Home Assistant integration for Onesti/Nimly smart locks paired through ZHA. Onesti Products AS makes the locks and sells them as [Nimly](https://nimly.io) and under other brands.
 
@@ -139,7 +139,7 @@ Imported blueprints are copies that nothing updates. The unlock notification and
 
 A PIN code opens your door, and several parts of Home Assistant can write one to disk. This integration keeps codes out of its own states and log lines: it never reads the attribute where the lock reports the last used PIN, and it masks digit runs in the error text it logs. It cannot cover ZHA's own last PIN code sensor (off by default), ZHA's diagnostics download, zigpy debug logging, or the recorder and the automation trace when `set_pin` is called as an action rather than from the Configure menu. What each of those stores, and what to do about it, is in [docs/debugging.md](docs/debugging.md#pin-codes-appear-in-raw-logs-and-diagnostics). Scrub codes from anything you paste into an issue.
 
-Every release from 1.4.0 carries an attestation binding the ZIP the Marketplace or HACS installs to the commit and the workflow that built it. [SECURITY.md](SECURITY.md) says how to verify one.
+[SECURITY.md](SECURITY.md) says what you trust when you install this, what it can do to the lock, how to check that yourself, and where to report a vulnerability. Every release from 1.4.0 carries an attestation binding the ZIP the Marketplace or HACS installs to the commit and the workflow that built it, and the same page says how to verify one.
 
 ## Limitations
 

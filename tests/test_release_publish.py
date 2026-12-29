@@ -994,16 +994,6 @@ def test_the_workflow_publishes_last_and_attests_before_uploading() -> None:
     )
 
 
-def test_release_actions_are_pinned_to_a_commit() -> None:
-    """A tag can be moved to other code, and this workflow signs and publishes."""
-    jobs = _workflow("release.yml")["jobs"]
-    used = [step["uses"] for job in jobs.values() for step in job.get("steps", []) if "uses" in step]
-
-    assert used
-    for action in used:
-        assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", action), f"{action} is not pinned to a commit SHA"
-
-
 def test_the_release_job_can_attest_and_write_releases() -> None:
     """Without these three permissions the flow fails at the attestation step."""
     permissions = _workflow("release.yml")["jobs"]["release"]["permissions"]

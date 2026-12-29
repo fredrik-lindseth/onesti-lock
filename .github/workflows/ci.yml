@@ -16,6 +16,10 @@ on:
   # verdict of a run somebody else started would be a guess. It costs one extra
   # run per release, against a run per push before.
   workflow_call:
+    # The one secret this graph uses. release.yml passes it on by name.
+    secrets:
+      CODECOV_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -31,12 +35,11 @@ permissions:
 # the raw data from both and fails below it. Codecov is for reading the
 # numbers; it never decides whether CI is green.
 #
-# Actions are pinned to a major tag where one exists. setup-uv is the
-# exception: Astral stopped publishing major and minor tags from v8.0.0, to
-# guard against tag-rewriting attacks like the one on tj-actions, so `@v8` and
-# up do not exist and `@v7` has been frozen since March 2026. It carries an
-# exact version that is bumped by hand; do not rewrite it to a major tag.
-# release.yml, which attests and publishes, pins its own actions to a commit.
+# Every action is pinned to a full commit SHA with the version in a comment,
+# because a tag can be moved and this graph decides what ships. Dependabot
+# proposes new versions every week (.github/dependabot.yml). Do not turn a SHA
+# back into a tag; `just zizmor` fails on it. The version of just is locked in
+# each step and bumped by hand.
 
 jobs:
   release-gate:
@@ -74,25 +77,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # 3.14 is the dev and test Python (the last entry becomes the default).
       # 3.13 is the lowest Python the integration runs on (HA 2025.6), kept
       # only to prove the code still compiles there.
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: |
             3.13
             3.14
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.1.0
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           enable-cache: true
 
       - name: Set up just
-        uses: extractions/setup-just@v4
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.59.0"
 
       - name: Validate manifest
         run: |
@@ -127,6 +134,10 @@ jobs:
       - name: Lint with Ruff
         run: just lint
 
+      # Here and not in a job of its own, so the release gate waits for it.
+      - name: Check the workflows with zizmor
+        run: just zizmor
+
       - name: Run tests with coverage
         run: just coverage-unit -v
 
@@ -135,7 +146,7 @@ jobs:
       # as the action not answering at all.
       - name: Upload coverage to Codecov
         continue-on-error: true
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage-unit.xml
@@ -144,7 +155,7 @@ jobs:
           fail_ci_if_error: false
 
       - name: Keep coverage data for the combined gate
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-data-unit
           path: .coverage.unit
@@ -197,15 +208,19 @@ jobs:
             recipe: coverage-ha
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.1.0
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           enable-cache: true
 
       - name: Set up just
-        uses: extractions/setup-just@v4
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.59.0"
 
       # Only on current: the type check needs an environment where every
       # import resolves at once, and that is this one. It shares the venv
@@ -220,7 +235,7 @@ jobs:
       - name: Upload coverage to Codecov
         if: matrix.target == 'current'
         continue-on-error: true
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage-ha.xml
@@ -230,7 +245,7 @@ jobs:
 
       - name: Keep coverage data for the combined gate
         if: matrix.target == 'current'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-data-ha
           path: .coverage.ha
@@ -245,18 +260,22 @@ jobs:
     steps:
       # The sources are needed for the missing-lines report.
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.1.0
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           enable-cache: true
 
       - name: Set up just
-        uses: extractions/setup-just@v4
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.59.0"
 
       - name: Fetch coverage data from both suites
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-data-*
           merge-multiple: true
@@ -264,21 +283,25 @@ jobs:
       - name: Combine and enforce 95 %
         run: just coverage-gate
 
-  # Both validators run against someone else's `@main` and `@master` on
-  # purpose, here as in the nightly runs: docs/testing.md says why. They talk
-  # to GitHub's API. If they are slow or flaky they block the release rather
-  # than let something through, which is the right way to fail. The timeout
-  # keeps a hanging validator from holding the run for hours; re-run the job.
+  # The pin locks the action, not the check: both start a container image under
+  # a tag that moves, so a new rule at HACS or Home Assistant still applies here
+  # at once. docs/testing.md says what that costs. The jobs only read and hand
+  # nothing to the release. They talk to GitHub's API. If they are slow or flaky
+  # they block the release rather than let something through, which is the right
+  # way to fail. The timeout keeps a hanging validator from holding the run for
+  # hours; re-run the job.
   hacs:
     name: HACS validation
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: HACS validation
-        uses: hacs/action@main
+        uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
         with:
           category: integration
 
@@ -288,7 +311,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Hassfest validation
-        uses: home-assistant/actions/hassfest@master
+        uses: home-assistant/actions/hassfest@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0

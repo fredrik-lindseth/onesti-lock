@@ -39,6 +39,12 @@ test-unit *args:
 lint:
     python3 scripts/ci_sim.py --lint
 
+# Security check of the workflows and the Dependabot setup. Medium and high
+# findings fail; exceptions stand with their reason in .github/zizmor.yml.
+# Offline, so an advisory published elsewhere does not stop a release here.
+zizmor:
+    uvx zizmor==1.33.1 --offline --strict-collection --min-severity medium .github/
+
 # mypy --strict over the whole integration, ble/ included. It runs in the
 # ha-current environment because that is the only one with everything the
 # imports need at once: the real Home Assistant for bluetooth.py, zigpy for

@@ -1,67 +1,84 @@
 # Security and verification
 
-## Verify a release
+## What you trust when you install
 
-From 1.4.0 on, every release carries an [artifact attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds) that cryptographically binds the ZIP file to the source code and to the GitHub Actions workflow that built it. Releases up to 1.3.0 have no attestation.
+Home Assistant runs custom integrations without a sandbox. This code can reach everything Home Assistant can: your home, your data and the lock on your door. Nothing in the Marketplace is [tested, audited or supported](https://www.home-assistant.io/integrations/marketplace/) by the Home Assistant project, and you use it at your own risk.
 
-`onesti_lock.zip` is also the file the Marketplace, called HACS before Home Assistant 2026.11, downloads and installs (`zip_release` is set in `hacs.json`), not just an attachment on the release page. The attestation therefore covers exactly what ends up in `custom_components/onesti_lock/` on your system.
+### What it can do to the lock
 
-### What the ZIP leaves out
+The integration sends two commands to the lock through ZHA: set a PIN code and clear one, never on the reserved master slots, slot 0 always included. It reads three attributes: how many codes the lock holds, and the shortest and longest it takes. It never sends an unlock command, but a PIN code opens the door, so setting one gives someone access to your home.
 
-The ZIP is not the whole component directory. `ZIP_EXCLUDE` in `scripts/release_publish.py` leaves out `ble/` and `bluetooth.py`, the Bluetooth library written from the vendor's app. Nothing the integration loads imports it, and `ble/client` holds the credential a factory-reset lock accepts as its owner, so installing it would put an admin client for such a lock on every user's system for a feature that does not exist. The code is still in the repo and in the tag's source tree, and the build refuses to pack a module that imports something it leaves out.
+A lock that does not answer is woken with Home Assistant's own `lock.lock` action, the only one the integration calls. That moves the bolt: an unlocked door gets locked.
 
-### Why
+### How PIN codes are handled
 
-A custom integration in Home Assistant runs with full access to your system. You should be able to check that the code you install really comes from the source you can read on GitHub.
+A code goes to the lock and is not stored. The integration keeps the slot's name and whether it has a code. Its sensors, events, diagnostics file and log lines leave the code out, with runs of four or more digits in error text masked. It ignores the attribute where the lock reports the last used PIN.
 
-### Verify with the GitHub CLI
+Home Assistant and ZHA can still write a code to disk. The `onesti_lock.set_pin` action puts it in the recorder database, and in the trace when an automation or script calls it. **Configure** does not. ZHA's diagnostics file, its last PIN code sensor (off by default) and debug logging of `zigpy` or `homeassistant.core` can also hold codes, see [the debugging guide](docs/debugging.md#pin-codes-appear-in-raw-logs-and-diagnostics).
 
-1. Download `onesti_lock.zip` from [the latest release](https://github.com/fredrik-lindseth/onesti-lock/releases/latest).
+Slot names and who used the door, when and how, are in the sensors, the recorder and the log. The diagnostics file leaves out the names and the lock's address.
 
-2. Verify the attestation:
+### What it does not do
 
-   ```bash
-   gh attestation verify onesti_lock.zip --repo fredrik-lindseth/onesti-lock
-   ```
+It makes no network calls of its own, installs no Python packages, starts no programs and runs no text as code.
 
-3. You should see something like:
+### Who you trust
 
-   ```text
-   ✓ Verification succeeded!
-   ```
+You still have to trust the one maintainer and the GitHub account behind the repository. A push to `main` with a new version number becomes a release once the automatic tests pass. The attestation shows which commit and workflow a ZIP was built from, not that the code is safe. The maintainer's commits on `main` are signed from 29 December 2026. Older ones, v1.5.0 included, are not, and other contributors' commits can be unsigned.
 
-   The output names the commit and the workflow that built the file.
+### Check it yourself
 
-### Verify the SHA256 checksum
-
-Every release note carries the SHA256 of the ZIP along with the commit it was built from. Check that the file you downloaded matches:
-
-```bash
-shasum -a 256 onesti_lock.zip   # sha256sum on Linux, shasum on macOS
-```
-
-Compare the output with the checksum in the release note.
-
-### Build the ZIP yourself and compare
-
-The build is deterministic: the ZIP is packed from the git objects at the commit the tag points at, with fixed timestamps and permissions taken from git. So you can build the same file yourself and get the same sha256, without trusting either us or GitHub:
+Swap in the versions you want to look at.
 
 ```bash
 git clone https://github.com/fredrik-lindseth/onesti-lock
 cd onesti-lock
-python3 scripts/release_publish.py build --sha vX.Y.Z --output /tmp/onesti_lock.zip
+git checkout v1.5.0
 ```
 
-The output is the sha256. It should be identical to the one in the release note and to the one you downloaded.
-
-To check the whole chain in one call, that is, that the tag, the ZIP and the attestation point at the same artifact:
+This search for network access, other programs and text run as code should find nothing. It skips what the ZIP [leaves out](#what-the-zip-leaves-out).
 
 ```bash
-just release-verify vX.Y.Z
+grep -rnwE "aiohttp|httpx|requests|urllib|urllib3|socket|subprocess|async_get_clientsession|eval|exec|__import__|importlib|pickle" --include="*.py" --exclude-dir=ble --exclude=bluetooth.py custom_components/onesti_lock
 ```
 
-Releases up to 1.3.0 were published before this flow existed. They do carry an `onesti_lock.zip`, but it was packed outside the release workflow and is not what HACS installed: HACS took those versions from the tag's source tree. Nothing binds those files to a build, so `just release-verify` fails on them, and that is the correct answer.
+This one shows every place that sends something to the lock or calls an action. It should find six: `0x0005` (set PIN) once and `0x0007` (clear PIN) twice in `coordinator.py`, and in `zha.py` the `lock.lock` action, the line that passes the command on and the attribute read.
+
+```bash
+grep -rnE -A1 "\.command\(|\.async_call\(|\._send\(|\.read_attributes\(" --include="*.py" --exclude-dir=ble --exclude=bluetooth.py custom_components/onesti_lock
+```
+
+In [`manifest.json`](custom_components/onesti_lock/manifest.json), `requirements` should be empty. A search misses code hidden on purpose, so also look at what changed between releases:
+
+```bash
+git diff v1.4.0 v1.5.0 -- custom_components/onesti_lock
+```
+
+## Verify a release
+
+Download `onesti_lock.zip` from [the release](https://github.com/fredrik-lindseth/onesti-lock/releases/latest), the file the Marketplace (HACS before Home Assistant 2026.11) installs. From 1.4.0 on it carries a [build attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds). Check it with the GitHub CLI and look for `Verification succeeded!`:
+
+```bash
+gh attestation verify onesti_lock.zip --repo fredrik-lindseth/onesti-lock
+```
+
+To build the file yourself, use Python 3.12 or newer in the clone. The ZIP is packed from git with fixed timestamps and permissions, so the same content gives the same file:
+
+```bash
+python3 scripts/release_publish.py build --sha v1.5.0 --output /tmp/onesti_lock.zip
+shasum -a 256 ~/Downloads/onesti_lock.zip /tmp/onesti_lock.zip   # sha256sum on Linux
+```
+
+The two sums should be equal, and from 1.5.0 on equal to the one in the release note. From 1.5.1 on, `just release-verify vX.Y.Z` checks the tag, the ZIP and the attestation in one go.
+
+The tags for 1.4.0 and 1.5.0 were moved after publishing, so their attestations name an earlier commit and `just release-verify` stops on them. `gh attestation verify` and the rebuild above still hold. Releases up to 1.3.0 have no attestation: their ZIP was packed by hand, and HACS installed the tag's source tree instead.
+
+### What the ZIP leaves out
+
+`ble/` and `bluetooth.py`, a Bluetooth library written from the vendor's app, are in the repository but not in the ZIP. Nothing the integration loads imports them, and `ble/client` holds the credential a factory-reset lock accepts as its owner.
 
 ## Reporting a security problem
 
-Found something security related? Open an issue on [GitHub](https://github.com/fredrik-lindseth/onesti-lock/issues), or contact the maintainer directly. Do not put a working exploit or a real PIN in a public issue.
+Report a vulnerability [privately on GitHub](https://github.com/fredrik-lindseth/onesti-lock/security/advisories/new), not in a public issue: access someone should not have, a PIN code that ends up where this page says it does not, or a release with something in it that is not in the repository. Leave real PIN codes out of the report.
+
+Ordinary bugs go to the [issue tracker](https://github.com/fredrik-lindseth/onesti-lock/issues).

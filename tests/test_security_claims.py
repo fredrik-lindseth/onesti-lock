@@ -1,0 +1,413 @@
+"""Keeps the claims in SECURITY.md true.
+
+SECURITY.md says what the integration does and does not do. When a test here
+turns red, either the code or the text is wrong, and they are fixed together.
+The guards catch ordinary code, not something hidden on purpose.
+
+Python is read as a syntax tree, so words in comments and docstrings do not
+count, and only the files the release ZIP packs are read. Every guard is also
+run on code it must stop; otherwise it could be green because it sees nothing.
+
+That a PIN stays out of logs, events, states, storage and diagnostics is held
+by value in tests_ha/test_pin_canary.py and by name in
+tests/test_no_pin_exposure.py, and the empty requirements in the manifest by
+tests/test_component_boundaries.py. None of that is repeated here.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+COMPONENT = REPO / "custom_components" / "onesti_lock"
+SECURITY = (REPO / "SECURITY.md").read_text(encoding="utf-8")
+
+sys.path.insert(0, str(REPO / "scripts"))
+
+import release_publish  # noqa: E402
+
+# The standard library is fine, except what opens a network connection, starts
+# a process, runs code or unpacks objects that can run code.
+FORBIDDEN_MODULES = frozenset(
+    {
+        "_socket",
+        "_ssl",
+        "builtins",
+        "code",
+        "codeop",
+        "ctypes",
+        "dbm",
+        "ftplib",
+        "http",
+        "imaplib",
+        "importlib",
+        "marshal",
+        "multiprocessing",
+        "os",
+        "pickle",
+        "poplib",
+        "posix",
+        "pty",
+        "runpy",
+        "shelve",
+        "shutil",
+        "smtplib",
+        "socket",
+        "socketserver",
+        "ssl",
+        "subprocess",
+        "tempfile",
+        "urllib",
+        "webbrowser",
+        "xmlrpc",
+    }
+)
+# probatio is the name mypy sees for voluptuous, under TYPE_CHECKING only.
+THIRD_PARTY = frozenset({"homeassistant", "voluptuous", "probatio", "zigpy"})
+FORBIDDEN_BUILTINS = frozenset({"eval", "exec", "compile", "__import__", "open"})
+FORBIDDEN_NAMES = frozenset(
+    {
+        # Home Assistant's HTTP clients, and ways in from outside.
+        "aiohttp_client",
+        "httpx_client",
+        "async_get_clientsession",
+        "async_create_clientsession",
+        "get_async_client",
+        "HomeAssistantView",
+        "register_view",
+        "webhook",
+        "websocket_api",
+        # asyncio reaches the network and other programs without an import.
+        "open_connection",
+        "create_connection",
+        "create_datagram_endpoint",
+        "create_subprocess_exec",
+        "create_subprocess_shell",
+        "subprocess_exec",
+        "subprocess_shell",
+        # Files written outside Home Assistant's own storage.
+        "write_text",
+        "write_bytes",
+        "unlink",
+        "rmdir",
+        "rmtree",
+    }
+)
+# Ways to a lock besides cluster.command(): zigpy's other calls that transmit,
+# and zigpy's and ZHA's named lock commands.
+OTHER_WAYS_TO_THE_LOCK = frozenset(
+    {
+        "request",
+        "reply",
+        "general_command",
+        "client_command",
+        "write_attributes",
+        "write_attributes_raw",
+        "lock_door",
+        "unlock_door",
+        "unlock_with_timeout",
+        "toggle_door",
+        "set_pin_code",
+        "clear_pin_code",
+        "clear_all_pin_codes",
+        "get_pin_code",
+        "async_lock",
+        "async_unlock",
+        "async_open",
+        "issue_cluster_command",
+    }
+)
+FILE_TYPES = frozenset({".py", ".json", ".yaml", ".png"})
+
+# What SECURITY.md says the integration sends. A new row here is a new thing
+# the integration can do to someone's door, and belongs in that text too.
+LOCK_COMMANDS = [("clear_pin", "0x7"), ("clear_slot", "0x7"), ("set_pin", "0x5")]
+SERVICE_CALLS = [("wake", "lock.lock")]
+EVENTS = ["onesti_lock_activity"]
+# NumberOfPINUsersSupported, MaxPINCodeLength, MinPINCodeLength.
+ATTRIBUTES_READ = [0x0012, 0x0017, 0x0018]
+
+
+def packed_files() -> list[str]:
+    """Component-relative paths of what the ZIP installs, from the build's own rule."""
+    return [
+        name
+        for path in sorted(COMPONENT.rglob("*"))
+        if path.is_file()
+        and "__pycache__" not in path.parts
+        and not release_publish.is_excluded(name := path.relative_to(COMPONENT).as_posix())
+    ]
+
+
+def packed_sources() -> dict[str, str]:
+    return {
+        name: (COMPONENT / name).read_text(encoding="utf-8") for name in packed_files() if name.endswith(".py")
+    }
+
+
+def forbidden_imports(source: str) -> list[str]:
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            modules = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            modules = [node.module or ""]
+        else:
+            continue
+        for module in modules:
+            root = module.split(".")[0]
+            if root in FORBIDDEN_MODULES or (root not in sys.stdlib_module_names and root not in THIRD_PARTY):
+                found.append(f"{node.lineno}: {module}")
+    return found
+
+
+def forbidden_names(source: str) -> list[str]:
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        names: list[str] = []
+        if isinstance(node, ast.Name):
+            # A bare `compile` is the builtin; `re.compile` is an attribute.
+            names = [node.id] if node.id in FORBIDDEN_NAMES | FORBIDDEN_BUILTINS else []
+        elif isinstance(node, ast.Attribute):
+            names = [node.attr] if node.attr in FORBIDDEN_NAMES | OTHER_WAYS_TO_THE_LOCK else []
+        elif isinstance(node, ast.Import | ast.ImportFrom):
+            parts = [part for alias in node.names for part in alias.name.split(".")]
+            parts += (getattr(node, "module", None) or "").split(".")
+            names = [part for part in parts if part in FORBIDDEN_NAMES]
+        found += [f"{node.lineno}: {name}" for name in names]
+    return found
+
+
+def _calls(source: str, method: str) -> list[tuple[str, ast.Call]]:
+    """(enclosing function, call) for every `something.method(...)`."""
+    found = []
+
+    def visit(node: ast.AST, function: str) -> None:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            function = node.name
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == method:
+            found.append((function, node))
+        for child in ast.iter_child_nodes(node):
+            visit(child, function)
+
+    visit(ast.parse(source), "<module>")
+    return found
+
+
+def _mentions(source: str, method: str) -> int:
+    """Every use of the attribute, called or handed on as a value."""
+    return sum(isinstance(node, ast.Attribute) and node.attr == method for node in ast.walk(ast.parse(source)))
+
+
+def _literal(node: ast.expr | None) -> object:
+    return node.value if isinstance(node, ast.Constant) else None
+
+
+def lock_commands(source: str) -> list[tuple[str, str]]:
+    """(function, command) for each coordinator send. "?" is one that is not a literal."""
+    found = []
+    for function, call in _calls(source, "_send"):
+        command = _literal(call.args[0] if call.args else None)
+        found.append((function, hex(command) if isinstance(command, int) else "?"))
+    found += [("?", "?")] * (_mentions(source, "_send") - len(found))
+    return sorted(found)
+
+
+def service_calls(source: str) -> list[tuple[str, str]]:
+    """(function, domain.service) for each Home Assistant action the code calls."""
+    found = []
+    for function, call in _calls(source, "async_call"):
+        parts = [_literal(arg) for arg in call.args[:2]]
+        known = len(parts) == 2 and all(isinstance(part, str) for part in parts)
+        found.append((function, f"{parts[0]}.{parts[1]}" if known else "?"))
+    found += [("?", "?")] * (_mentions(source, "async_call") - len(found))
+    return sorted(found)
+
+
+def events(source: str) -> list[object]:
+    found = [_literal(call.args[0] if call.args else None) for _, call in _calls(source, "async_fire")]
+    return found + [None] * (_mentions(source, "async_fire") - len(found) + _mentions(source, "async_fire_internal"))
+
+
+def searches(text: str) -> list[str]:
+    """The grep commands in SECURITY.md's code blocks, in order."""
+    blocks = re.findall(r"^```bash\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
+    return [line for block in blocks for line in block.splitlines() if line.startswith("grep ")]
+
+
+NOTHING_SEARCH, SENDS_SEARCH = searches(SECURITY)
+NUMBERS = {word: n for n, word in enumerate(["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"], start=1)}
+
+
+def promised_hits(text: str) -> int:
+    """How many places SECURITY.md says the second search finds."""
+    (word,) = re.findall(r"It should find (\w+): ", text)
+    return NUMBERS[word]
+
+
+def _run(command: str, root: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(shlex.split(command), cwd=root, capture_output=True, text=True, check=False)
+
+
+def _across(guard) -> dict[str, list]:
+    return {name: found for name, source in packed_sources().items() if (found := guard(source))}
+
+
+# -- The integration as it is --
+
+
+@pytest.mark.parametrize("guard", [forbidden_imports, forbidden_names])
+def test_the_code_stays_inside_home_assistant(guard) -> None:
+    assert _across(guard) == {}
+
+
+def test_the_only_file_opened_is_a_translation() -> None:
+    """localize.py reads the shipped translations. A mode would make it a write."""
+    opened = {name: calls for name, source in packed_sources().items() if (calls := _calls(source, "open"))}
+    assert list(opened) == ["localize.py"]
+    ((function, call),) = opened["localize.py"]
+    assert (function, call.args, [k.arg for k in call.keywords]) == ("_read_section", [], ["encoding"])
+
+
+def test_the_lock_gets_two_commands_and_no_others() -> None:
+    assert _across(lock_commands) == {"coordinator.py": LOCK_COMMANDS}
+
+
+def test_the_commands_have_one_way_to_the_lock() -> None:
+    """_send passes its command to the transport, and nothing else reaches the transport."""
+    senders = {name: [f for f, _ in calls] for name, s in packed_sources().items() if (calls := _calls(s, "send"))}
+    assert senders == {"coordinator.py": ["_send"]}
+    cluster = {name: [f for f, _ in calls] for name, s in packed_sources().items() if (calls := _calls(s, "command"))}
+    assert cluster == {"zha.py": ["send"]}
+    for method in ("send", "command"):
+        assert sum(_mentions(source, method) for source in packed_sources().values()) == 1
+
+
+def test_the_only_action_called_locks_the_door() -> None:
+    assert _across(service_calls) == {"zha.py": SERVICE_CALLS}
+
+
+def test_the_only_event_fired_is_the_activity_event() -> None:
+    assert _across(events) == {"events.py": EVENTS}
+
+
+def test_the_attributes_read_say_nothing_about_a_pin() -> None:
+    """0x0101, the last used PIN, must never join the list."""
+    calls = {name: calls for name, source in packed_sources().items() if (calls := _calls(source, "read_attributes"))}
+    assert list(calls) == ["zha.py"]
+    ((_, call),) = calls["zha.py"]
+    assert [ast.unparse(arg) for arg in call.args] == ["_CAPABILITY_ATTR_IDS"]
+    (value,) = [
+        node.value
+        for node in ast.parse(packed_sources()["zha.py"]).body
+        if isinstance(node, ast.AnnAssign) and ast.unparse(node.target) == "_CAPABILITY_ATTR_IDS"
+    ]
+    assert ast.literal_eval(value) == ATTRIBUTES_READ
+
+
+def test_the_zip_holds_only_known_file_types() -> None:
+    assert [name for name in packed_files() if Path(name).suffix not in FILE_TYPES] == []
+
+
+# -- The commands SECURITY.md gives the reader --
+
+
+def test_the_first_search_finds_nothing() -> None:
+    result = _run(NOTHING_SEARCH, REPO)
+    # grep gives 1 for no match and 2 for an error, such as a path that is gone.
+    assert (result.returncode, result.stdout, result.stderr) == (1, "", "")
+
+
+def test_the_second_search_shows_what_the_text_says() -> None:
+    result = _run(SENDS_SEARCH, REPO)
+    assert result.returncode == 0, result.stderr
+    groups = [group.strip() for group in result.stdout.split("--\n")]
+    assert len(groups) == promised_hits(SECURITY)
+    by_file = {
+        name: [group for group in groups if group.startswith(f"custom_components/onesti_lock/{name}:")]
+        for name in ("coordinator.py", "zha.py")
+    }
+    assert [re.findall(r"0x\w{4}", group) for group in by_file["coordinator.py"]] == [["0x0005"], ["0x0007"], ["0x0007"]]
+    assert sum(map(len, by_file.values())) == len(groups), "a hit in a file the text does not name"
+    wake, send, read = by_file["zha.py"]
+    assert '"lock", "lock"' in wake
+    assert "cluster.command(command" in send
+    assert "read_attributes(_CAPABILITY_ATTR_IDS)" in read
+
+
+def test_vulnerabilities_are_reported_in_private() -> None:
+    assert "https://github.com/fredrik-lindseth/onesti-lock/security/advisories/new" in SECURITY
+
+
+# -- The guards see what they are there to stop --
+
+
+@pytest.mark.parametrize(
+    ("guard", "source"),
+    [
+        (forbidden_imports, "import requests"),
+        (forbidden_imports, "def f():\n    from urllib.request import urlopen"),
+        (forbidden_imports, "import subprocess as s"),
+        (forbidden_imports, "from importlib import import_module"),
+        (forbidden_imports, "import pickle"),
+        (forbidden_names, "from homeassistant.helpers.aiohttp_client import async_get_clientsession"),
+        (forbidden_names, "asyncio.open_connection('x', 1)"),
+        (forbidden_names, "from homeassistant.components import webhook"),
+        (forbidden_names, "eval('1')"),
+        (forbidden_names, "exec('1')"),
+        (forbidden_names, "open('x')"),
+        (forbidden_names, "Path('x').write_text('y')"),
+        (forbidden_names, "cluster.unlock_door()"),
+        (forbidden_names, "entity.async_unlock()"),
+        (forbidden_names, "cluster.request(False, 1, None)"),
+        (forbidden_names, "cluster.write_attributes({})"),
+    ],
+)
+def test_the_guards_stop_a_breach(guard, source: str) -> None:
+    assert guard(source)
+
+
+def test_compiling_a_pattern_is_not_a_breach() -> None:
+    assert not forbidden_names("re.compile('x')")
+
+
+@pytest.mark.parametrize(
+    ("guard", "source", "expected"),
+    [
+        (lock_commands, "def f(self):\n    self._send(0x0001, {})", [("f", "0x1")]),
+        (lock_commands, "def f(self, c):\n    self._send(c, {})", [("f", "?")]),
+        (lock_commands, "def f(self):\n    g = self._send", [("?", "?")]),
+        (service_calls, "def f(h):\n    h.services.async_call('lock', 'unlock')", [("f", "lock.unlock")]),
+        (service_calls, "def f(h, s):\n    h.services.async_call('lock', s)", [("f", "?")]),
+        (service_calls, "def f(h):\n    g = h.services.async_call", [("?", "?")]),
+        (events, "hass.bus.async_fire('other', {})", ["other"]),
+        (events, "hass.bus.async_fire(name)", [None]),
+        (events, "hass.bus.async_fire_internal('x')", [None]),
+    ],
+)
+def test_the_lists_show_a_new_entry(guard, source: str, expected: list) -> None:
+    assert guard(source) == expected
+
+
+@pytest.mark.parametrize(
+    ("search", "line"),
+    [
+        (NOTHING_SEARCH, "import requests\n"),
+        (NOTHING_SEARCH, "x = eval(y)\n"),
+        (SENDS_SEARCH, "await self._send(0x0001, {})\n"),
+        (SENDS_SEARCH, 'hass.services.async_call("lock", "unlock")\n'),
+        (SENDS_SEARCH, "await cluster.read_attributes([0x0101])\n"),
+    ],
+)
+def test_the_searches_find_a_breach(tmp_path: Path, search: str, line: str) -> None:
+    package = tmp_path / "custom_components" / "onesti_lock"
+    package.mkdir(parents=True)
+    (package / "x.py").write_text(line, encoding="utf-8")
+    assert _run(search, tmp_path).returncode == 0

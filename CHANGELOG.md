@@ -14,6 +14,10 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 - **Slots outside the ten get a sensor when they have a name or a PIN.** Name slot 666, or a master slot, and its sensor appears at once; remove the name and the PIN and it goes away. View user slots lists them too. The lock is not asked which slots are in use: it sleeps and runs on batteries, and going through a thousand slots would be a thousand requests to it. A code set on the keypad or in an app therefore shows up once you name its slot; if you do not know the number, use the code once and read `user_slot` on the activity sensor. (#10) <!--short-->
 - **A blueprint for phone notifications.** "Onesti Lock: notify a phone on unlock" pushes "Kari unlocked via keypad @ 14:32" to a phone running the Home Assistant app. You pick the phone from a list, with no notify service to type. Import it from [the Blueprints section](README.md#blueprints) of the README. Contributed by @csholmq. (#9) <!--short-->
 
+### Security
+
+- **SECURITY.md says what you trust when you install.** It covers what the integration can do to the lock, how PIN codes are handled, how to check both yourself, and where to report a vulnerability in private.
+
 ### Bug fixes
 
 - **A slot with a PIN and no name is no longer called "Vacant".** Its code opens the door, so the sensor now reads "Slot 5", and Set PIN code and View user slots say it has a PIN. An automation that compares the sensor with "Vacant" no longer matches such a slot. <!--short-->

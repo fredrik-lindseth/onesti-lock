@@ -12,6 +12,10 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 
 - **Every field in the forms has a help text.** It says what goes in the field and whether it is stored on the lock or in Home Assistant, in all four languages. <!--short-->
 
+### Security
+
+- **SECURITY.md says what you trust when you install.** It covers what the integration can do to the lock, how PIN codes are handled, how to check both yourself, and where to report a vulnerability in private.
+
 ### Bug fixes
 
 - **Lock events survive "Reconfigure device" in ZHA.** From Home Assistant 2026.7 that button replaces the lock inside ZHA, and the activity sensor and the `onesti_lock_activity` event went quiet afterwards, without a word, until a restart. The integration now follows the lock over. <!--short-->

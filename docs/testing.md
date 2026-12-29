@@ -43,9 +43,17 @@ Two rules the check enforces that are easy to undo by accident: every config and
 
 Ruff is pinned by `required-version` in `[tool.ruff]`, and `just lint`, `scripts/ci_sim.py` and CI all run that release through `uvx`. To move it, change that line and fix what the new release finds in the same commit.
 
-hassfest and the HACS validation follow their latest version everywhere, the release gate included. Both actions run a container image that their own `action.yml` names without a fixed version, so pinning the action to a commit would not pin the check. The cost is that a new requirement can stop a release. That is accepted: the nightly runs (`hassfest.yml`, `validate.yml`) normally show the change before a release does.
+hassfest and the HACS validation follow their latest version everywhere, the release gate included. `ci.yml` pins both actions to a commit, but each runs a container image that its own `action.yml` names without a fixed version, so the pin locks the action and not the check. The cost is that a new requirement can stop a release. That is accepted: the nightly runs (`hassfest.yml`, `validate.yml`), which follow `master` and `main`, normally show the change before a release does.
 
-`release.yml` pins its actions to a commit SHA, with the version in a comment, because its jobs write releases and sign the attestation. The other workflows only read the repository and use version tags. Nothing proposes updates, so the SHAs are bumped by hand.
+## Workflow security
+
+`just zizmor` checks the workflows and the Dependabot setup with a pinned [zizmor](https://docs.zizmor.sh/). Medium and high findings fail, and exceptions stand with their reason in `.github/zizmor.yml`. Run it after any change under `.github/`. CI runs it in the `test` job, which the release gate waits for. `uvx` has to fetch zizmor the first time; the check itself is offline.
+
+Actions are pinned to a full commit SHA with the version in a comment, and Dependabot proposes new versions every week. The two nightly runs are the exception. No checkout leaves the job's token behind, and `release.yml` hands `ci.yml` one secret by name. `tests/test_workflow_security.py` holds all of that, along with the list of jobs that may write anything.
+
+CodeQL (`codeql.yml`) analyses the Python code and the workflows on every push to `main`, on pull requests and weekly. Findings show up under Security on GitHub and do not stop a release.
+
+`tests/test_security_claims.py` keeps `SECURITY.md` true: the commands sent to the lock, the Home Assistant actions called, the events fired and the attributes read are fixed lists there, and it runs the searches the page gives the reader. A red test means the code or the text is wrong, and they change together.
 
 ## Quality scale and the coverage gate
 

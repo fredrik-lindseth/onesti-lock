@@ -9,7 +9,7 @@
           "device": "Lås"
         },
         "data_description": {
-          "device": "Alle Onesti-låser som er paret med ZHA og ikke satt opp ennå, med modell og IEEE-adresse."
+          "device": "Alle Onesti-låser som er paret med Zigbee Home Automation (ZHA) og ikke satt opp ennå, med modell og IEEE-adresse."
         }
       },
       "reconfigure": {
@@ -19,7 +19,7 @@
           "device": "Lås"
         },
         "data_description": {
-          "device": "Connect-modulen låsen har nå, med modell og IEEE-adresse. Par en ny modul med ZHA før du velger den her."
+          "device": "Connect-modulen låsen har nå, med modell og IEEE-adresse. Par en ny modul med Zigbee Home Automation (ZHA) før du velger den her."
         }
       },
       "discovery_confirm": {
@@ -28,11 +28,11 @@
       }
     },
     "error": {
-      "device_gone": "Låsen finnes ikke lenger i ZHA. Den kan ha sovnet, eller ZHA kan ha startet på nytt. Velg fra listen på nytt."
+      "device_gone": "Låsen er ikke lenger blant Zigbee-enhetene i Home Assistant. Den kan ha sovnet, eller Zigbee kan ha startet på nytt. Velg fra listen på nytt."
     },
     "abort": {
-      "zha_not_found": "Fant ikke ZHA, eller ZHA er ikke satt opp. Integrasjonen trenger ZHA for å dekode låsens egne Zigbee-attributtrapporter, som forteller hvem som brukte låsen. Zigbee2MQTT gjør ikke disse hendelsene tilgjengelige på samme måte.",
-      "no_devices_found": "Fant ingen Onesti-låser i ZHA.",
+      "zha_not_found": "Fant ikke Zigbee Home Automation (ZHA), eller integrasjonen er ikke satt opp. Onesti Lock trenger ZHA for å dekode låsens egne Zigbee-attributtrapporter, som forteller hvem som brukte låsen. Zigbee2MQTT gjør ikke disse hendelsene tilgjengelige på samme måte.",
+      "no_devices_found": "Fant ingen Onesti-låser i Zigbee Home Automation (ZHA).",
       "already_configured": "Denne låsen er allerede konfigurert.",
       "already_in_progress": "Denne låsen holder alt på å bli satt opp.",
       "reconfigure_successful": "Låsen bruker nå den nye Connect-modulen."
@@ -129,7 +129,7 @@
     },
     "abort": {
       "no_active_slots": "Ingen aktive PIN-koder å fjerne",
-      "lock_not_loaded": "Denne låsen kjører ikke akkurat nå, så PIN-kodene kan ikke administreres. Integrasjonssiden sier hvorfor. Mangler låsen i ZHA, ventes det på den, og oppsettet prøves på nytt til den er tilbake."
+      "lock_not_loaded": "Denne låsen kjører ikke akkurat nå, så PIN-kodene kan ikke administreres. Integrasjonssiden sier hvorfor. Finner ikke Home Assistant låsen blant Zigbee-enhetene sine, prøves oppsettet på nytt til den er tilbake."
     }
   },
   "selector": {
@@ -192,13 +192,13 @@
       "message": "Uventet feil ved skriving til slot {slot}. Se loggen for detaljer."
     },
     "lock_not_in_zha": {
-      "message": "Låsen {ieee} finnes ikke blant enhetene i ZHA. Er den fjernet, eller har den fått ny Zigbee-modul, må den pares i ZHA igjen. Oppsettet prøves på nytt til låsen er tilbake."
+      "message": "Låsen {ieee} finnes ikke blant enhetene i Zigbee Home Automation (ZHA). Er den fjernet, eller har den fått ny Zigbee-modul, må den pares der igjen. Oppsettet prøves på nytt til låsen er tilbake."
     }
   },
   "issues": {
     "zha_internals": {
       "title": "Låsehendelser kommer ikke fram",
-      "description": "Onesti Lock fant ikke en del av ZHA som integrasjonen er avhengig av: {detail}. Å sette PIN-koder kan fortsatt virke, men aktivitetssensoren og hendelsen onesti_lock_activity forblir stille til dette er løst. Kjører ZHA og låsen er paret, har trolig en Home Assistant-oppdatering endret ZHA-internene. Opprett en sak på integrasjonens GitHub-side med Home Assistant-versjonen og denne meldingen. Når ZHA starter igjen med låsen, kobler integrasjonen seg til på nytt av seg selv."
+      "description": "Onesti Lock fant ikke en del av Zigbee Home Automation (ZHA) som integrasjonen er avhengig av: {detail}. Å sette PIN-koder kan fortsatt virke, men aktivitetssensoren og hendelsen onesti_lock_activity forblir stille til dette er løst. Kjører ZHA og låsen er paret, har trolig en Home Assistant-oppdatering endret noe inne i ZHA. Opprett en sak på integrasjonens GitHub-side med Home Assistant-versjonen og denne meldingen. Når ZHA starter igjen med låsen, kobler integrasjonen seg til på nytt av seg selv."
     },
     "notify_channel_missing": {
       "title": "En varslingskanal mangler",

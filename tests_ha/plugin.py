@@ -12,10 +12,13 @@ from __future__ import annotations
 try:
     from pytest_homeassistant.common import (
         MockConfigEntry,
+        MockModule,
         async_capture_events,
         async_fire_time_changed,
         async_mock_restore_state_shutdown_restart,
         async_mock_service,
+        mock_integration,
+        mock_platform,
         mock_restore_cache_with_extra_data,
     )
     from pytest_homeassistant.components.diagnostics import get_diagnostics_for_config_entry
@@ -26,20 +29,26 @@ except ModuleNotFoundError as err:
         raise
     from pytest_homeassistant_custom_component.common import (
         MockConfigEntry,
+        MockModule,
         async_capture_events,
         async_fire_time_changed,
         async_mock_restore_state_shutdown_restart,
         async_mock_service,
+        mock_integration,
+        mock_platform,
         mock_restore_cache_with_extra_data,
     )
     from pytest_homeassistant_custom_component.components.diagnostics import get_diagnostics_for_config_entry
 
 __all__ = [
     "MockConfigEntry",
+    "MockModule",
     "async_capture_events",
     "async_fire_time_changed",
     "async_mock_restore_state_shutdown_restart",
     "async_mock_service",
     "get_diagnostics_for_config_entry",
+    "mock_integration",
+    "mock_platform",
     "mock_restore_cache_with_extra_data",
 ]

@@ -17,7 +17,7 @@ Requires ZHA, Home Assistant 2025.6 or newer and the lock's Connect Module. Zigb
 
 ## What you get
 
-ZHA alone gives you the lock entity, the battery level and whatever sensors its quirk adds. It has no way to manage codes, and shows who used the door as raw numbers at most. This integration adds:
+ZHA alone gives you the lock entity, the battery level and whatever sensors its quirk adds. It has no way to manage codes, and shows who used the door as raw numbers at most, in entities that [an open upstream report](docs/upstream-status.md#zigpyzha-device-handlers-the-zha-quirk) says do not update live. This integration adds:
 
 - An activity sensor that reads like "Kari unlocked with code". It survives a restart, and is not overwritten when the door relocks itself.
 - Ten slot sensors, with the name on the slot and whether it has a PIN, and one more for every other slot you have given a name or a PIN.

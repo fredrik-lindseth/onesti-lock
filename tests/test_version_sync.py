@@ -19,7 +19,7 @@ PLUGINS = ("pytest-homeassistant", "pytest-homeassistant-custom-component")
 
 # Files allowed to name a full HA version. Every one they name must be a
 # version uv.lock actually tests. docs/ holds history and is left out.
-FILES_WITH_HA_VERSIONS = ("README.md", "AGENTS.md", "justfile", "pyproject.toml", "hacs.json")
+FILES_WITH_HA_VERSIONS = ("README.md", "README.nb.md", "AGENTS.md", "justfile", "pyproject.toml", "hacs.json")
 HA_VERSION = re.compile(r"\b20\d\d\.\d{1,2}\.\d+\b")
 
 
@@ -70,10 +70,12 @@ def test_every_ha_version_in_prose_is_a_locked_one():
 
 def test_readme_states_the_hacs_json_minimum():
     major_minor = ".".join(_hacs_minimum().split(".")[:2])
-    readme = (REPO / "README.md").read_text(encoding="utf-8")
-    assert f"Home Assistant {major_minor} or newer" in readme, (
-        f"README.md does not say 'Home Assistant {major_minor} or newer', which is what hacs.json promises"
-    )
+    for name, promise in (
+        ("README.md", f"Home Assistant {major_minor} or newer"),
+        ("README.nb.md", f"Home Assistant {major_minor} eller nyere"),
+    ):
+        readme = (REPO / name).read_text(encoding="utf-8")
+        assert promise in readme, f"{name} does not say '{promise}', which is what hacs.json promises"
 
 
 # --- the Python floor --------------------------------------------------------

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 148" width="560" height="148" role="img" aria-labelledby="title desc">
+  <title id="title">Varsel ved opplåsing</title>
+  <desc id="desc">Et tegnet varsel fra Home Assistant. Tittelen er Ytterdøren, og teksten er Kari låste opp med kode.</desc>
+  <!--
+    A drawing, not a screenshot: the names are made up, and it is no phone's
+    own design. The card brings its own background, so the text keeps its
+    contrast on GitHub's light and dark pages alike, and the edge shows
+    where the card ends on both.
+  -->
+  <style>
+    .card { fill: #FFFFFF; stroke: #8A8F98; stroke-width: 2; }
+    .tile { fill: #B3763A; }
+    .mark { fill: #FFFFFF; }
+    .title { fill: #1B1D21; font-weight: 600; font-size: 25px; }
+    .text { fill: #3A3E46; font-size: 23px; }
+    text { font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  </style>
+  <rect class="card" x="6" y="6" width="548" height="136" rx="24"/>
+  <rect class="tile" x="32" y="36" width="76" height="76" rx="18"/>
+  <!-- An open padlock: the shackle is lifted out on the right. -->
+  <path class="mark" d="M54 72 V61 A16 16 0 0 1 84.500 55 L78.500 57.500 A9.500 9.500 0 0 0 60.500 61 V72 Z"/>
+  <rect class="mark" x="49" y="71" width="42" height="29" rx="6"/>
+  <text class="title" x="132" y="68">Ytterdøren</text>
+  <text class="text" x="132" y="102">Kari låste opp med kode</text>
+</svg>

@@ -1,5 +1,7 @@
 # User guide
 
+[Norsk](user-guide.nb.md)
+
 Installing, setting up and the menu under Configure are in the [README](../README.md). This page is about what you have afterwards.
 
 Automations trigger on the [`onesti_lock_activity` event](#the-onesti_lock_activity-event). Close the door before you set or clear a PIN: a sleeping lock is woken with a lock command, which throws the bolt. The rest of what can surprise you is under [Limitations](#limitations).

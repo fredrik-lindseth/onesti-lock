@@ -83,6 +83,17 @@ Names and PIN status live in Home Assistant, in the config entry under `.storage
 
 Tags and fingerprints are enrolled on the lock itself, with the master code and the keypad sequences in your lock's manual. Then name the slot here, so events show "Fredrik" instead of "Slot 3".
 
+### The door code in plain text
+
+The lock has a standard Zigbee sensor that shows the last PIN code used. It comes from ZHA and is off until an administrator turns it on. While it is on, everyone who is logged in to Home Assistant can read the code, and it is stored in the history. The repair issue "Your door code is shown in plain text" then appears under Settings → System → Repairs, and goes away when the sensor is turned off, without a restart. The integration only looks at whether the sensor is on, never at the code.
+
+An administrator can open the issue and choose:
+
+- **Turn off the sensor**. You do not need it to see who unlocked the door, since the activity sensor shows that. You can also tick **Delete the sensor's history**. It is not ticked for you, covers only this sensor and cannot be undone.
+- **Ignore**, if you want the sensor. The warning stays away after a restart, but comes back if the sensor is turned off and on again.
+
+Deleting the history does not remove every copy. The last code can stay in Home Assistant's own files for up to seven days, and in ZHA's database and your backups for longer.[^copies] If someone else may have seen a code, change it on the lock.
+
 ## Notifications
 
 Turned on under **Configure → Notifications**, see the [README](../README.md#notifications). The title is the name of the lock and the message is the activity sensor's sentence, "Kari unlocked with code", without a time. It is sent even if you have turned the sensor off.[^untried]
@@ -225,6 +236,8 @@ ZHA's device and its lock entity are not touched, so you can still lock and unlo
 [^registry]: Home Assistant 2025.6.0 loses them, 2026.12.4 brings them back.
 
 [^auto]: In one NimlyPRO session after a re-pairing on 2026-09-19, every Zigbee command came back with that source, an unlock included. That is six reports from one lock, and captures from March point the other way. Both are in [upstream-status.md](upstream-status.md#findings-from-our-own-hardware-that-do-not-go-upstream-yet).
+
+[^copies]: Read in the source of Home Assistant 2025.6.0 and 2026.12.4, not tried. `.storage/core.restore_state` keeps the last state of an entity that is gone for seven days. `recorder.purge_entities`, which deletes the history, touches neither that file, zigpy's `zigbee.db` nor backups.
 
 [^untried]: The built-in notification is tested against a simulated lock only. What has been tried on a real one, a NimlyPRO on 2026-12-29, is the Phone notification blueprint, which reached an iPhone.
 

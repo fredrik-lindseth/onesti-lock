@@ -28,6 +28,7 @@ ZHA alene gir deg låsen, batterinivået og de sensorene ZHAs quirk legger til. 
 - Ti slotsensorer med navnet på sloten og om den har PIN-kode, og én til for hver annen slot du har gitt navn eller PIN-kode.
 - En meny under Konfigurer der du setter og fjerner koder og gir slots navn.
 - Hendelsen `onesti_lock_activity` hver gang døren låses eller låses opp, med slot, navn, handling og kilde, og fire [blåkopier](#blåkopier).
+- En advarsel hvis låsens egen Zigbee-sensor for siste PIN-kode er slått på, for den viser dørkoden din [i klartekst](docs/user-guide.nb.md#dørkoden-i-klartekst).
 - En sak under Reparasjoner når ZHA slutter å levere hendelser, og en diagnostikkfil uten PIN-koder, adresse og slotnavn.
 
 Fire handlinger, `onesti_lock.set_pin`, `clear_pin`, `set_name` og `clear_slot`, gjør det samme fra automasjoner og skript som menyen gjør for hånd. De når også slots utenfor de ti i listen: `set_name` tar alle slots fra 0 til 999, `clear_pin` og `clear_slot` alle brukerslots, og `set_pin` stopper ved antallet PIN-plasser låsen oppgir ([Fra handlinger](docs/user-guide.nb.md#fra-handlinger)). Bare administratorer og automasjoner kan bruke dem.
@@ -132,7 +133,7 @@ En importert blåkopi er en kopi som ingenting oppdaterer. I v1.3.0 og eldre bru
 
 ## Sikkerhet
 
-En PIN-kode åpner døren din, og flere deler av Home Assistant kan skrive den til disk. Integrasjonen holder kodene unna sine egne tilstander og logglinjer. Den kan ikke gjøre noe med ZHAs egen sensor for siste PIN-kode (av som standard), diagnostikkfilen fra ZHA, feilsøkingsloggen til zigpy, eller databasen og automasjonssporet når `set_pin` kalles som handling og ikke fra Konfigurer-menyen. Hva du kan gjøre med hver av dem, står i [docs/debugging.md](docs/debugging.md#pin-codes-appear-in-raw-logs-and-diagnostics). Fjern koder fra alt du limer inn i en sak.
+En PIN-kode åpner døren din, og flere deler av Home Assistant kan skrive den til disk. Integrasjonen holder kodene unna sine egne tilstander og logglinjer. Låsen har også en standard Zigbee-sensor for siste PIN-kode. Den kommer fra ZHA og er av som standard. Er den på, får du en sak under Reparasjoner som [kan slå den av](docs/user-guide.nb.md#dørkoden-i-klartekst). Integrasjonen kan ikke gjøre noe med diagnostikkfilen fra ZHA, feilsøkingsloggen til zigpy, eller databasen og automasjonssporet når `set_pin` kalles som handling og ikke fra Konfigurer-menyen. Hva du kan gjøre med hver av dem, står i [docs/debugging.md](docs/debugging.md#pin-codes-appear-in-raw-logs-and-diagnostics). Fjern koder fra alt du limer inn i en sak.
 
 I [SECURITY.md](SECURITY.md) står det hva du stoler på når du installerer dette, hvordan du kan kontrollere det selv, hvordan du sjekker en utgivelse (alle fra 1.4.0 har en byggattest), og hvor du melder fra om en sårbarhet.
 

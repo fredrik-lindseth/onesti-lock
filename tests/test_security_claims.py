@@ -354,6 +354,12 @@ def test_the_only_actions_called_lock_the_door_notify_and_delete_history() -> No
     assert _across(service_calls) == SERVICE_CALLS
 
 
+def test_the_text_names_the_actions_called() -> None:
+    section = _section("What it can do to the lock")
+    for action in ("`lock.lock`", "`notify`", "`recorder.purge_entities`"):
+        assert action in section
+
+
 def test_a_notification_is_a_title_and_a_message() -> None:
     """Both notify calls send what build_message made, and it makes no more than that."""
     sent = [ast.unparse(call.args[2]) for _, call in _calls(packed_sources()["notifier.py"], "async_call")]

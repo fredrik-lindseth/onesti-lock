@@ -91,7 +91,7 @@ If the module never shows up in ZHA's "Add device", even after several attempts:
 
 ### Lock not offered when adding the integration
 
-If the module is paired and visible in ZHA but "Add integration" ends in "No devices found", no device met both criteria: manufacturer `Onesti Products AS` and a Door Lock cluster (0x0101). The model name is not checked, so a module reporting a sibling model such as `NimlyTwist` is still offered, with a warning in the log naming the unknown string.
+If the module is paired and visible in ZHA but "Add integration" ends in "No Onesti locks found in Zigbee Home Automation (ZHA).", no device met both criteria: manufacturer `Onesti Products AS` and a Door Lock cluster (0x0101). The model name is not checked, so a module reporting a sibling model such as `NimlyTwist` is still offered, with a warning in the log naming the unknown string.
 
 Check manufacturer and clusters in ZHA under Device info → Zigbee info. A device with the right manufacturer but no Door Lock cluster has usually not finished its interview. Re-interview it from the same page.
 
@@ -286,9 +286,9 @@ logger:
 
 ### PIN codes appear in raw logs and diagnostics
 
-A PIN code opens your door, and several parts of Home Assistant can write one to disk. This integration keeps codes out of its own states and log lines: it never reads the attribute where the lock reports the last used PIN, it masks digit runs of 4 or more when it logs a failed command, and it never accepts a PIN shorter than 4 digits, so the mask always covers a real code. It cannot keep a code out of everything, and one of the paths below is its own action:
+A PIN code opens your door, and several parts of Home Assistant can write one to disk. This integration keeps codes out of its own states and log lines: it never reads the attribute where the lock reports the last used PIN, it masks digit runs of 4 or more when it logs a failed command, and it never accepts a PIN shorter than 4 digits, so the mask always covers a real code. It cannot keep a code out of everything, and the last of the paths below is its own action:
 
-- ZHA's quirk has its own last PIN code sensor. It is disabled by default, but enabled, the recorder stores every code used and the last one sits in clear text in Home Assistant's state.
+- ZHA's quirk has its own last PIN code sensor. It is disabled by default, but enabled, the recorder stores every code used and the last one sits in clear text in Home Assistant's state. The repair issue "Your door code is shown in plain text" says so and can turn it off. The [user guide](user-guide.md#the-door-code-in-plain-text) says what deleting its history leaves behind.
 - ZHA's **Download diagnostics** on the lock's device dumps zigpy's attribute cache, including the last reported 0x0101 value, which is the last used PIN.
 - `zigpy.zcl: debug` prints raw ZCL frames. Frames for attribute 0x0101 carry the last used PIN in plaintext, and every command sent to the lock is printed too, so a PIN you set shows up in clear text.
 - Calling the `onesti_lock.set_pin` action puts the code in the recorder database, since Home Assistant records every action call with its data, and from an automation or script also in that run's trace. The options flow does not.

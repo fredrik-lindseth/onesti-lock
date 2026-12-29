@@ -139,6 +139,16 @@ No zigpy release looks like the last row; it stands for a future one that drops 
 
 Without the listener nothing reports who unlocked, though PIN writes may still work when ZHA runs. The issue is deleted when the listener registers, when the lock is no longer in ZHA, and when the entry is disabled or removed. A plain unload leaves it, because deleting it would also forget that the user ignored it. From HA 2026.11 it is linked to the config entry through `config_entry_id`. What the user does about it is in [debugging.md](debugging.md#repair-issue-lock-events-are-not-being-received).
 
+### Repair issue for the PIN code sensor
+
+ZHA's quirk makes a sensor for attribute 0x0101, the last PIN code used, turned off. `watch_pin_sensor()` in `pin_sensor.py` raises `pin_sensor_enabled` while it is on. It finds the sensor in the entity registry, by its unique id on ZHA's device for the lock, and listens for registry changes, so the issue comes and goes without a reload, whether ZHA is running or not. The state is the code itself, and nothing here reads it.
+
+The issue is fixable, and Home Assistant opens a fixable issue straight in its flow, where there is no Ignore button. The flow in `repairs.py` therefore starts with a menu: turn the sensor off, or ignore. Home Assistant lets only administrators in. Deleting the history is a box in the form, not ticked, that calls `recorder.purge_entities` for that sensor after it is turned off, so that no code is stored in between. The box is left out when the recorder is not running. If the deletion fails, the flow ends with a message that the sensor is off and the history is still there.
+
+An ignored issue survives a reload, because the watch leaves the issue alone when it stops, and a restart, because Home Assistant remembers the Ignore by the issue's id. Turning the sensor off deletes the issue, and with it the Ignore.
+
+`entry_link()` in `issues.py` ties a repair issue to its config entry, which Home Assistant can do from 2026.11.
+
 ## Reaching the lock over Bluetooth
 
 `bluetooth.py` is the Bluetooth counterpart of `zha.py`: everything that knows Home Assistant's Bluetooth integration and bleak-retry-connector. The protocol is the `ble/` library ([ble-library.md](nimly-ble-app/ble-library.md)), which may not import Home Assistant. Nothing imports `bluetooth.py` yet, and it has not talked to a lock.

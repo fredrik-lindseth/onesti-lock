@@ -28,6 +28,7 @@ ZHA alone gives you the lock entity, the battery level and whatever sensors its 
 - Ten slot sensors, with the name on the slot and whether it has a PIN, and one more for every other slot you have given a name or a PIN.
 - A menu under Configure for setting, clearing and naming slots.
 - The `onesti_lock_activity` event for every lock and unlock, with slot, name, action and source, and four [blueprints](#blueprints).
+- A warning if the lock's own Zigbee sensor for the last PIN code is turned on, since it shows your door code [in plain text](docs/user-guide.md#the-door-code-in-plain-text).
 - A repair issue when ZHA stops delivering events, and a diagnostics download with no PIN, no address and no slot names.
 
 Four actions, `onesti_lock.set_pin`, `clear_pin`, `set_name` and `clear_slot`, do from automations and scripts what the Configure menu does by hand, and reach slots beyond the ten listed ones: `set_name` takes any slot from 0 to 999, `clear_pin` and `clear_slot` any user slot, and `set_pin` stops at the PIN capacity the lock reports ([From services](docs/user-guide.md#from-services)). Only administrators and automations can use them.
@@ -132,7 +133,7 @@ Imported blueprints are copies that nothing updates. The unlock notification and
 
 ## Security
 
-A PIN code opens your door, and several parts of Home Assistant can write one to disk. This integration keeps codes out of its own states and log lines. It cannot cover ZHA's own last PIN code sensor (off by default), ZHA's diagnostics download, zigpy debug logging, or the recorder and the automation trace when `set_pin` is called as an action rather than from the Configure menu. What to do about each is in [docs/debugging.md](docs/debugging.md#pin-codes-appear-in-raw-logs-and-diagnostics). Scrub codes from anything you paste into an issue.
+A PIN code opens your door, and several parts of Home Assistant can write one to disk. This integration keeps codes out of its own states and log lines. The lock also has a standard Zigbee sensor for the last PIN code, from ZHA and off by default. If it is on, a repair issue says so and [can turn it off](docs/user-guide.md#the-door-code-in-plain-text). The integration cannot cover ZHA's diagnostics download, zigpy debug logging, or the recorder and the automation trace when `set_pin` is called as an action rather than from the Configure menu. What to do about each is in [docs/debugging.md](docs/debugging.md#pin-codes-appear-in-raw-logs-and-diagnostics). Scrub codes from anything you paste into an issue.
 
 [SECURITY.md](SECURITY.md) says what you trust when you install this, how to check it yourself, how to verify a release (each one from 1.4.0 carries a build attestation) and where to report a vulnerability.
 

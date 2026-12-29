@@ -83,6 +83,17 @@ Navn og PIN-status ligger i Home Assistant, i oppføringen under `.storage`, ald
 
 Brikker og fingeravtrykk legges inn på selve låsen, med masterkoden og tastetrykkene i bruksanvisningen. Gi så sloten navn her, så hendelsene viser «Fredrik» og ikke «Slot 3».
 
+### Dørkoden i klartekst
+
+Låsen har en standard Zigbee-sensor som viser den siste PIN-koden som ble brukt. Den kommer fra ZHA og er av til en administrator slår den på. Så lenge den er på, kan alle som er logget inn i Home Assistant, lese koden, og den lagres i historikken. Da kommer saken «Dørkoden din vises i klartekst» under Innstillinger → System → Reparasjoner, og den forsvinner når sensoren slås av, uten omstart. Integrasjonen ser bare på om sensoren er på, aldri på koden.
+
+En administrator kan åpne saken og velge:
+
+- **Slå av sensoren**. Du trenger den ikke for å se hvem som låste opp, for det viser aktivitetssensoren. Du kan også huke av for **Slett historikken til sensoren**. Det er ikke huket av på forhånd, gjelder bare denne sensoren og kan ikke angres.
+- **Ignorer**, hvis du vil ha sensoren. Advarselen holder seg borte etter en omstart, men kommer tilbake hvis sensoren slås av og på igjen.
+
+Sletter du historikken, forsvinner ikke alle kopiene. Den siste koden kan ligge i Home Assistants egne filer i opptil sju dager, og lenger i databasen til ZHA og i sikkerhetskopiene dine.[^copies] Kan noen andre ha sett en kode, bytter du den på låsen.
+
 ## Varsler
 
 Varsler slås på under **Konfigurer → Varsler**, se [README](../README.nb.md#varsler). Tittelen er navnet på låsen, og teksten er setningen fra aktivitetssensoren, «Kari låste opp med kode», uten klokkeslett. Varselet kommer også om du har slått av sensoren.[^untried]
@@ -225,6 +236,8 @@ ZHAs enhet og låsentiteten blir ikke rørt, så du kan fortsatt låse og låse 
 [^registry]: Home Assistant 2025.6.0 mister dem, 2026.12.4 henter dem tilbake.
 
 [^auto]: I en økt med en NimlyPRO etter ny paring 19. september 2026 kom alle Zigbee-kommandoer tilbake med den kilden, også en opplåsing. Det er seks rapporter fra én lås, og opptak fra mars peker motsatt vei. Begge deler står i [upstream-status.md](upstream-status.md#findings-from-our-own-hardware-that-do-not-go-upstream-yet).
+
+[^copies]: Lest i kildekoden til Home Assistant 2025.6.0 og 2026.12.4, ikke prøvd. `.storage/core.restore_state` beholder siste tilstand for en entitet som er borte, i sju dager. `recorder.purge_entities`, som sletter historikken, rører verken den filen, zigpys `zigbee.db` eller sikkerhetskopier.
 
 [^untried]: Det innebygde varselet er bare testet mot en simulert lås. Det som er prøvd på en ekte, en NimlyPRO 29. desember 2026, er blåkopien Varsel på telefon, og varselet kom fram på en iPhone.
 

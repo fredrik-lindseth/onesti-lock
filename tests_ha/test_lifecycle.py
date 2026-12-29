@@ -32,7 +32,6 @@ from custom_components.onesti_lock.const import (
     CONF_RESERVED_SLOTS,
     DOMAIN,
 )
-from custom_components.onesti_lock.entity import HAS_VIA_DEVICE_ID
 from custom_components.onesti_lock.events import ATTR_OPERATION_EVENT, register_event_listener
 from custom_components.onesti_lock.zha import device_config_entry_ids
 from tests_ha.conftest import (
@@ -41,6 +40,7 @@ from tests_ha.conftest import (
     LISTENER_PATHS,
     LOCK_IEEE,
     LOCK_MODEL,
+    ONE_ENTRY_PER_DEVICE,
     FakeDoorLockCluster,
     make_lock_proxy,
 )
@@ -508,7 +508,7 @@ async def test_the_device_is_never_folded_into_zhas_row(hass: HomeAssistant, moc
     assert device.id != zha_device.id
     assert device_config_entry_ids(device) == {entry.entry_id}
     assert device.identifiers == {(DOMAIN, entry.entry_id)}
-    if HAS_VIA_DEVICE_ID:
+    if ONE_ENTRY_PER_DEVICE:
         assert device.via_device_id == zha_device.id
         assert (dr.CONNECTION_ZIGBEE, LOCK_IEEE) in device.connections
     else:

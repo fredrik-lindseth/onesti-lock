@@ -37,6 +37,7 @@ from tests_ha.conftest import (
     LISTENER_PATHS,
     LOCK_IEEE,
     LOCK_MODEL,
+    ONE_ENTRY_PER_DEVICE,
     make_lock_proxy,
 )
 from tests_ha.plugin import MockConfigEntry
@@ -224,6 +225,15 @@ def _our_device(hass: HomeAssistant, entry: MockConfigEntry):
     return devices[0]
 
 
+def test_the_component_knows_which_registry_it_runs_on() -> None:
+    """The detection reads DeviceInfo's shape, which HA has changed twice.
+
+    Were it stuck on False, the lock would quietly lose the link to ZHA's
+    device on every release from 2026.8.
+    """
+    assert HAS_VIA_DEVICE_ID is ONE_ENTRY_PER_DEVICE
+
+
 async def test_the_lock_device_says_which_lock_it_is(hass: HomeAssistant, mock_zha) -> None:
     """Model, serial number and the link to ZHA, on both HA targets.
 
@@ -244,7 +254,7 @@ async def test_the_lock_device_says_which_lock_it_is(hass: HomeAssistant, mock_z
     assert device.identifiers == {(DOMAIN, entry.entry_id)}
     assert device.id != zha_device.id
 
-    if HAS_VIA_DEVICE_ID:
+    if ONE_ENTRY_PER_DEVICE:
         assert (dr.CONNECTION_ZIGBEE, LOCK_IEEE) in device.connections
         assert device.via_device_id == zha_device.id
     else:

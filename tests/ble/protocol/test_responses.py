@@ -72,6 +72,12 @@ class TestTypedPayloads:
         assert now.minutes == 691200
         assert now.moment == datetime(2024, 4, 25, tzinfo=UTC)
 
+    def test_a_time_past_year_9999_is_a_protocol_error(self):
+        late = responses.parse_current_time(build(ResponseId.CURRENT_TIME_GET, b"\xff" * 4))
+        assert late.minutes == 0xFFFFFFFF
+        with pytest.raises(errors.BleProtocolError, match="past year 9999"):
+            _ = late.moment
+
     def test_fingerprint_scan(self):
         scan = responses.parse_fingerprint_scan(parse(vectors.FINGERPRINT_SCAN_SLOT_150_NO_SPACE_REF_6_RESPONSE))
         assert scan == responses.ScanResult(150, const.LockStatusId.NO_SPACE_LEFT)

@@ -47,6 +47,7 @@
           "clear_pin": "Ta bort PIN-kod",
           "name_slot": "Namnge användare",
           "view_slots": "Visa användarplatser",
+          "notifications": "Aviseringar",
           "settings": "Inställningar"
         }
       },
@@ -90,6 +91,18 @@
         "title": "Användarplatser",
         "description": "{slot_status}"
       },
+      "notifications": {
+        "title": "Aviseringar",
+        "description": "Få en avisering när någon låser upp dörren. Där står vem det var och hur, till exempel ”Kari låste upp med kod”. Välj minst ett ställe som aviseringen ska skickas till. Om inget är valt skickas inga aviseringar. Har du redan en automation som gör detta, till exempel en som är skapad från en färdig mall (blueprint), behöver du stänga av den, annars får du varje avisering två gånger.\n\n{no_channels}",
+        "data": {
+          "channels": "Skicka till",
+          "level": "Avisera om"
+        },
+        "data_description": {
+          "channels": "Telefoner med Home Assistant-appen, grupper och allt annat som Home Assistant kan skicka aviseringar genom. Du kan välja flera. Ett namn som börjar med notify.mobile_app_ är en telefon, och notify.persistent_notification är aviseringslistan inne i Home Assistant.",
+          "level": "Får du en avisering varje gång någon går hemifrån väljer du upplåsning med kod, tagg eller finger. Du får aldrig någon avisering när låset låser sig självt."
+        }
+      },
       "settings": {
         "title": "Inställningar",
         "description": "Nimly PRO, Touch Pro och Code reserverar plats 0-2 för masterkoder, så välj 3. Nimly Code Pro reserverar bara plats 0, så välj 1. Plats 0 skrivs aldrig från Home Assistant.",
@@ -117,6 +130,15 @@
     "abort": {
       "no_active_slots": "Inga aktiva PIN-koder att ta bort",
       "lock_not_loaded": "Det här låset körs inte just nu, så dess PIN-koder kan inte hanteras. Integrationssidan visar varför. Saknas låset i ZHA väntar Home Assistant in det, och konfigurationen görs om tills det är tillbaka."
+    }
+  },
+  "selector": {
+    "notify_level": {
+      "options": {
+        "credential": "Upplåsning med kod, tagg eller finger",
+        "unlock": "All upplåsning",
+        "unlock_and_lock": "All upplåsning och låsning"
+      }
     }
   },
   "entity": {
@@ -180,7 +202,7 @@
     },
     "notify_channel_missing": {
       "title": "En aviseringskanal saknas",
-      "description": "{lock} är inställt på att avisera {channels}, som Home Assistant inte har just nu. Aviseringar dit skickas inte. Kanalen kan ha bytt namn eller tagits bort, eller så körs inte integrationen bakom den. Välj kanalerna på nytt i låsets konfiguration i Onesti Lock. Om kanalen kommer tillbaka av sig själv försvinner det här meddelandet nästa gång låset har något att avisera om."
+      "description": "{lock} är inställt på att avisera {channels}, som Home Assistant inte har just nu. Aviseringar dit skickas inte. Kanalen kan ha bytt namn eller tagits bort, eller så körs inte integrationen bakom den. Vill du välja på nytt öppnar du Konfigurera för låset i Onesti Lock och går till Aviseringar. Om kanalen kommer tillbaka av sig själv försvinner det här meddelandet."
     }
   },
   "services": {
@@ -293,6 +315,7 @@
     "lock_unknown": "{name} låste",
     "unlock_unknown": "{name} låste upp",
     "activity_unknown": "Okänd aktivitet",
-    "notification_with_lock": "{lock}: {activity}"
+    "notification_with_lock": "{lock}: {activity}",
+    "notify_no_channels": "Listan är tom eftersom Home Assistant inte har någonstans att skicka aviseringar ännu. Installera Home Assistant-appen på telefonen, logga in och tillåt aviseringar. Öppna sedan den här sidan igen."
   }
 }

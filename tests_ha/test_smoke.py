@@ -549,4 +549,11 @@ async def test_options_flow_shows_menu(hass: HomeAssistant, mock_zha) -> None:
 
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "init"
-    assert set(result["menu_options"]) == {"set_pin", "clear_pin", "name_slot", "view_slots", "settings"}
+    assert set(result["menu_options"]) == {
+        "set_pin",
+        "clear_pin",
+        "name_slot",
+        "view_slots",
+        "notifications",
+        "settings",
+    }

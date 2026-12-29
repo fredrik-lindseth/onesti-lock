@@ -22,11 +22,13 @@ from typing import Any
 import pytest
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.translation import async_get_translations
 
-from custom_components.onesti_lock.const import CONF_IEEE, CONF_RESERVED_SLOTS, DOMAIN
+from custom_components.onesti_lock.const import CONF_IEEE, CONF_NOTIFY, CONF_RESERVED_SLOTS, DOMAIN
 from custom_components.onesti_lock.zha import SEND_DELIVERED, SEND_UNREACHED, SendOutcome, rejected
 from tests_ha.conftest import LOCK_IEEE
 from tests_ha.plugin import MockConfigEntry
@@ -157,7 +159,14 @@ async def test_menu(hass: HomeAssistant, entry: MockConfigEntry) -> None:
 
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "init"
-    assert result["menu_options"] == ["set_pin", "clear_pin", "name_slot", "view_slots", "settings"]
+    assert result["menu_options"] == [
+        "set_pin",
+        "clear_pin",
+        "name_slot",
+        "view_slots",
+        "notifications",
+        "settings",
+    ]
 
 
 # -- set_pin --
@@ -978,3 +987,193 @@ async def test_concurrent_set_pin_flows_keep_their_own_input(
         "4": {"name": "Kari", "has_pin": True},
         "5": {"name": "Ola", "has_pin": True},
     }
+
+
+# -- notifications --
+
+PHONE = "notify.karis_phone"
+PHONE_ACTION = "notify.mobile_app_karis_phone"
+
+
+def _notify_entity(hass: HomeAssistant, entity_id: str, name: str, platform: str = "mobile_app") -> er.RegistryEntry:
+    """An entity as its integration leaves it: a registry row and a state."""
+    entry = er.async_get(hass).async_get_or_create(
+        "notify", platform, entity_id, suggested_object_id=entity_id.removeprefix("notify.")
+    )
+    hass.states.async_set(entity_id, "unknown", {"friendly_name": name, "supported_features": 1})
+    return entry
+
+
+def _notify_action(hass: HomeAssistant, action: str) -> None:
+    async def _handle(call: ServiceCall) -> None:
+        return None
+
+    hass.services.async_register(*action.split("."), _handle)
+
+
+def _channel_choices(result: dict[str, Any]) -> dict[str, str]:
+    """The list as shown: {value: label}."""
+    selector = next(field for key, field in result["data_schema"].schema.items() if key == "channels")
+    return {option["value"]: option["label"] for option in selector.config["options"]}
+
+
+def _notify_issue(hass: HomeAssistant, entry: MockConfigEntry) -> ir.IssueEntry | None:
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"notify_channel_missing_{entry.entry_id}")
+
+
+async def test_notifications_list_entities_and_actions(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    _notify_entity(hass, "notify.office", "Office", platform="telegram_bot")
+    _notify_entity(hass, "notify.family", "family", platform="group")
+    for action in ("notify.send_message", "notify.persistent_notification", PHONE_ACTION):
+        _notify_action(hass, action)
+
+    result = await _open_step(hass, entry, "notifications")
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] is None or result["errors"] == {}
+    # No phone has an entity here, so its action is the way to it.
+    assert list(_channel_choices(result).items()) == [
+        ("entity:notify.family", "family"),
+        ("entity:notify.office", "Office"),
+        (f"action:{PHONE_ACTION}", PHONE_ACTION),
+        ("action:notify.persistent_notification", "notify.persistent_notification"),
+    ]
+    assert _suggested(result) == {"channels": []}
+    assert result["description_placeholders"] == {"no_channels": ""}
+
+
+async def test_a_phone_with_an_entity_is_listed_once(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    _notify_entity(hass, PHONE, "Kari's phone")
+    _notify_action(hass, PHONE_ACTION)
+    _notify_action(hass, "notify.notify")
+
+    result = await _open_step(hass, entry, "notifications")
+
+    assert _channel_choices(result) == {f"entity:{PHONE}": "Kari's phone", "action:notify.notify": "notify.notify"}
+
+
+async def test_a_disabled_phone_entity_leaves_the_actions(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Its action is then the only way to reach that phone."""
+    _notify_entity(hass, PHONE, "Kari's phone")
+    er.async_get(hass).async_get_or_create(
+        "notify", "mobile_app", "ola", disabled_by=er.RegistryEntryDisabler.USER
+    )
+    _notify_action(hass, "notify.mobile_app_olas_phone")
+
+    result = await _open_step(hass, entry, "notifications")
+
+    assert "action:notify.mobile_app_olas_phone" in _channel_choices(result)
+
+
+async def test_two_channels_with_one_name_can_be_told_apart(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    _notify_entity(hass, "notify.phone", "Phone")
+    _notify_entity(hass, "notify.phone_2", "Phone")
+
+    result = await _open_step(hass, entry, "notifications")
+
+    assert sorted(_channel_choices(result).values()) == ["Phone (notify.phone)", "Phone (notify.phone_2)"]
+
+
+SLOTS_AND_SETTINGS = {"slots": {"5": {"name": "Kari", "has_pin": True}}, "reserved_slots": 1}
+
+
+@pytest.mark.parametrize("entry_options", [SLOTS_AND_SETTINGS])
+async def test_notifications_are_saved(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    _notify_entity(hass, PHONE, "Kari's phone")
+    _notify_action(hass, "notify.family")
+    before = entry.runtime_data
+    stored = dict(entry.options)
+    assert stored.items() >= SLOTS_AND_SETTINGS.items()
+    result = await _open_step(hass, entry, "notifications")
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"channels": [f"entity:{PHONE}", "action:notify.family"], "level": "credential"},
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert dict(entry.options) == {
+        **stored,
+        CONF_NOTIFY: {"entities": [PHONE], "services": ["notify.family"], "level": "credential"},
+    }
+    # Read anew for every event, so nothing has to be set up again.
+    assert entry.runtime_data is before
+
+    result = await _open_step(hass, entry, "notifications")
+    assert _suggested(result) == {"channels": [f"entity:{PHONE}", "action:notify.family"]}
+    level = next(key for key in result["data_schema"].schema if key == "level")
+    assert level.default() == "credential"
+
+
+async def test_every_unlock_is_the_level_to_start_from(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    _notify_entity(hass, PHONE, "Kari's phone")
+    result = await _open_step(hass, entry, "notifications")
+
+    await hass.config_entries.options.async_configure(result["flow_id"], {"channels": [f"entity:{PHONE}"]})
+
+    assert entry.options[CONF_NOTIFY]["level"] == "unlock"
+
+
+STORED_CHANNELS = {
+    "slots": {},
+    "notify": {"entities": [PHONE, "notify.gone"], "services": [PHONE_ACTION], "level": "unlock"},
+}
+
+
+@pytest.mark.parametrize("entry_options", [STORED_CHANNELS])
+@pytest.mark.parametrize("submitted", [{"channels": []}, {}], ids=["emptied", "left_out"])
+async def test_emptying_the_list_turns_it_off(
+    hass: HomeAssistant, entry: MockConfigEntry, submitted: dict[str, Any]
+) -> None:
+    _notify_entity(hass, PHONE, "Kari's phone")
+    result = await _open_step(hass, entry, "notifications")
+    assert _suggested(result)["channels"] == [f"entity:{PHONE}"]
+
+    await hass.config_entries.options.async_configure(result["flow_id"], {**submitted, "level": "unlock"})
+
+    assert entry.options[CONF_NOTIFY] == {"entities": [], "services": [], "level": "unlock"}
+
+
+@pytest.mark.parametrize("entry_options", [STORED_CHANNELS])
+async def test_saving_drops_what_is_gone_and_the_issue_with_it(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    _notify_entity(hass, PHONE, "Kari's phone")
+    # Chosen before phones got entities. It still works, so it stays listed.
+    _notify_action(hass, PHONE_ACTION)
+    await hass.async_block_till_done()
+    assert _notify_issue(hass, entry).translation_placeholders["channels"] == "notify.gone"
+
+    result = await _open_step(hass, entry, "notifications")
+    suggested = _suggested(result)["channels"]
+    assert suggested == [f"entity:{PHONE}", f"action:{PHONE_ACTION}"]
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {"channels": suggested, "level": "unlock"}
+    )
+
+    assert entry.options[CONF_NOTIFY] == {"entities": [PHONE], "services": [PHONE_ACTION], "level": "unlock"}
+    assert _notify_issue(hass, entry) is None
+
+
+@pytest.mark.parametrize("language", ["en", "nb"])
+async def test_an_empty_list_says_why(hass: HomeAssistant, entry: MockConfigEntry, language: str) -> None:
+    hass.config.language = language
+
+    result = await _open_step(hass, entry, "notifications")
+
+    assert result["type"] is FlowResultType.FORM
+    assert _channel_choices(result) == {}
+    text = result["description_placeholders"]["no_channels"]
+    assert text.startswith({"en": "The list is empty", "nb": "Listen er tom"}[language])
+
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"level": "unlock"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.parametrize("language", ["en", "nb", "sv", "da"])
+async def test_the_levels_are_translated(hass: HomeAssistant, language: str) -> None:
+    strings = await async_get_translations(hass, language, "selector", [DOMAIN])
+    english = await async_get_translations(hass, "en", "selector", [DOMAIN])
+    for level in ("credential", "unlock", "unlock_and_lock"):
+        key = f"component.{DOMAIN}.selector.notify_level.options.{level}"
+        # A missing translation comes back in English.
+        assert (strings[key] == english[key]) is (language == "en")

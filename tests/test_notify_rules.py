@@ -76,6 +76,31 @@ def test_a_channel_stored_twice_is_one_channel() -> None:
     assert len(settings.channels) == 1
 
 
+def test_what_is_stored_is_what_is_read() -> None:
+    channels = [
+        rules.Channel("notify.phone", is_entity=True),
+        rules.Channel("notify.phone", is_entity=False),
+        rules.Channel("notify.family", is_entity=False),
+    ]
+
+    stored = rules.stored_settings(channels, "credential")
+
+    assert stored == {
+        "entities": ["notify.phone"],
+        "services": ["notify.phone", "notify.family"],
+        "level": "credential",
+    }
+    assert rules.parse_settings({"notify": stored}).channels == channels
+
+
+def test_a_key_tells_an_entity_from_an_action_with_the_same_name() -> None:
+    entity = rules.Channel("notify.phone", is_entity=True)
+    action = rules.Channel("notify.phone", is_entity=False)
+
+    assert entity.key != action.key
+    assert [rules.Channel.from_key(channel.key) for channel in (entity, action)] == [entity, action]
+
+
 # -- Which events --
 
 

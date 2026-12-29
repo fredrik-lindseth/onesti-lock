@@ -87,6 +87,21 @@ class TestOptionsFlowProgressStrings:
             assert "vekk låsen" not in raw.lower(), f"Wake reminder still in {lang}.json"
 
 
+class TestNotificationsStrings:
+    """The step's fields are held to their descriptions in test_translations_files.py."""
+
+    def test_the_step_is_in_the_menu_and_explained(self):
+        steps = _load_strings()["options"]["step"]
+        assert steps["init"]["menu_options"]["notifications"].strip()
+        assert set(steps["notifications"]["data"]) == {"channels", "level"}
+
+    def test_the_step_says_to_turn_the_blueprint_off(self):
+        """Both on is two messages for every unlock, and nothing detects it."""
+        description = _load_strings()["options"]["step"]["notifications"]["description"]
+        assert "blueprint" in description
+        assert "turn it off" in description
+
+
 class TestSettingsStrings:
     """The settings step has a menu entry, a title and a field label."""
 

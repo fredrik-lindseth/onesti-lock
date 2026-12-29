@@ -27,7 +27,7 @@ from .const import CONF_IEEE, CONF_MODEL, DEFAULT_SLOT, DOMAIN, ZHA_DOMAIN
 from .coordinator import OnestiConfigEntry, OnestiCoordinator
 from .events import ZhaInternalsMissing, register_event_listener
 from .localize import async_get_strings
-from .notifier import delete_channel_issue, update_channel_issue
+from .notifier import delete_channel_issue, stop_channel_watch, update_channel_issue
 from .zha import (
     device_config_entry_ids,
     is_zha_loaded,
@@ -323,6 +323,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> bo
     # Not before Home Assistant has started: notify actions are registered
     # along the way, and each one would look missing until then.
     entry.async_on_unload(async_at_started(hass, _check_notify_channels))
+    entry.async_on_unload(lambda: stop_channel_watch(entry))
 
     if not is_zha_loaded(hass) and not _zha_entry_loaded(hass):
         # ZHA is still starting, usually in SETUP_RETRY because the

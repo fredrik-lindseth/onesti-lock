@@ -537,6 +537,56 @@ async def test_a_missing_channel_is_a_repair_issue_until_it_is_back(
     assert _issue(hass, entry) is None
 
 
+@pytest.mark.parametrize("kind", ["entity", "action"])
+async def test_the_issue_goes_when_the_channel_comes_back(hass: HomeAssistant, mock_zha, kind: str) -> None:
+    """Without anyone touching the lock, and with nothing left listening."""
+    listening = dict(hass.bus.async_listeners())
+    entry = await _setup(hass, _settings(PHONE) if kind == "entity" else _settings(actions=(ACTION,)))
+    assert _issue(hass, entry) is not None
+    assert entry in notifier._WATCHES
+
+    # Someone else's channel changes nothing.
+    await _entity(hass, TABLET)
+    _action(hass, "notify.family")
+    await hass.async_block_till_done()
+    assert _issue(hass, entry) is not None
+
+    await _entity(hass, PHONE) if kind == "entity" else _action(hass, ACTION)
+    await hass.async_block_till_done()
+    assert _issue(hass, entry) is None
+    assert entry not in notifier._WATCHES
+    assert hass.bus.async_listeners().get("service_registered") == listening.get("service_registered")
+
+
+async def test_the_issue_names_what_is_still_missing(hass: HomeAssistant, mock_zha) -> None:
+    entry = await _setup(hass, _settings(PHONE, actions=(ACTION,)))
+    assert _issue(hass, entry).translation_placeholders["channels"] == f"{PHONE}, {ACTION}"
+
+    await _entity(hass, PHONE)
+    await hass.async_block_till_done()
+    assert _issue(hass, entry).translation_placeholders["channels"] == ACTION
+
+    _action(hass, ACTION)
+    await hass.async_block_till_done()
+    assert _issue(hass, entry) is None
+
+
+async def test_nothing_listens_without_an_issue(hass: HomeAssistant, mock_zha) -> None:
+    await _entity(hass, PHONE)
+    entry = await _setup(hass, _settings(PHONE))
+    assert entry not in notifier._WATCHES
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_NOTIFY: _settings(TABLET)})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert entry in notifier._WATCHES
+
+    # An unloaded lock keeps the issue, for the sake of Ignore, but not the listener.
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert _issue(hass, entry) is not None
+    assert entry not in notifier._WATCHES
+
+
 async def test_a_channel_that_goes_away_is_found_at_the_next_unlock(hass: HomeAssistant, mock_zha) -> None:
     _action(hass, ACTION)
     entry = await _setup(hass, _settings(actions=(ACTION,)))

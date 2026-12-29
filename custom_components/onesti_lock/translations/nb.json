@@ -47,6 +47,7 @@
           "clear_pin": "Fjern PIN-kode",
           "name_slot": "Navngi bruker",
           "view_slots": "Vis brukerslots",
+          "notifications": "Varsler",
           "settings": "Innstillinger"
         }
       },
@@ -90,6 +91,18 @@
         "title": "Brukerslots",
         "description": "{slot_status}"
       },
+      "notifications": {
+        "title": "Varsler",
+        "description": "Få et varsel når noen låser opp døren. Der står det hvem det var og hvordan, for eksempel «Kari låste opp med kode». Velg minst ett sted varselet skal sendes. Er ingenting valgt, sendes det ingen varsler. Har du allerede en automasjon som gjør dette, for eksempel en som er laget fra en ferdig mal (blueprint), må du slå den av, ellers får du hvert varsel to ganger.\n\n{no_channels}",
+        "data": {
+          "channels": "Send til",
+          "level": "Varsle om"
+        },
+        "data_description": {
+          "channels": "Telefoner med Home Assistant-appen, grupper og alt annet Home Assistant kan sende varsler gjennom. Du kan velge flere. Et navn som begynner med notify.mobile_app_, er en telefon, og notify.persistent_notification er varsellisten inne i Home Assistant.",
+          "level": "Får du et varsel hver gang noen går hjemmefra, velger du opplåsing med kode, brikke eller finger. Du får aldri varsel når låsen låser seg selv."
+        }
+      },
       "settings": {
         "title": "Innstillinger",
         "description": "Nimly PRO, Touch Pro og Code bruker slot 0-2 til masterkoder, så velg 3. Nimly Code Pro bruker bare slot 0, så velg 1. Slot 0 skrives aldri fra Home Assistant.",
@@ -117,6 +130,15 @@
     "abort": {
       "no_active_slots": "Ingen aktive PIN-koder å fjerne",
       "lock_not_loaded": "Denne låsen kjører ikke akkurat nå, så PIN-kodene kan ikke administreres. Integrasjonssiden sier hvorfor. Mangler låsen i ZHA, ventes det på den, og oppsettet prøves på nytt til den er tilbake."
+    }
+  },
+  "selector": {
+    "notify_level": {
+      "options": {
+        "credential": "Opplåsing med kode, brikke eller finger",
+        "unlock": "All opplåsing",
+        "unlock_and_lock": "All opplåsing og låsing"
+      }
     }
   },
   "entity": {
@@ -180,7 +202,7 @@
     },
     "notify_channel_missing": {
       "title": "En varslingskanal mangler",
-      "description": "{lock} er satt opp til å varsle {channels}, som Home Assistant ikke har akkurat nå. Varsler dit blir ikke sendt. Kanalen kan ha fått nytt navn eller være fjernet, eller integrasjonen bak den kjører ikke. Velg kanalene på nytt i konfigurasjonen av låsen i Onesti Lock. Kommer kanalen tilbake av seg selv, forsvinner denne meldingen neste gang låsen har noe å varsle om."
+      "description": "{lock} er satt opp til å varsle {channels}, som Home Assistant ikke har akkurat nå. Varsler dit blir ikke sendt. Kanalen kan ha fått nytt navn eller være fjernet, eller integrasjonen bak den kjører ikke. Vil du velge på nytt, åpner du Konfigurer for låsen i Onesti Lock og går til Varsler. Kommer kanalen tilbake av seg selv, forsvinner denne meldingen."
     }
   },
   "services": {
@@ -293,6 +315,7 @@
     "lock_unknown": "{name} låste",
     "unlock_unknown": "{name} låste opp",
     "activity_unknown": "Ukjent aktivitet",
-    "notification_with_lock": "{lock}: {activity}"
+    "notification_with_lock": "{lock}: {activity}",
+    "notify_no_channels": "Listen er tom fordi Home Assistant ikke har noe sted å sende varsler ennå. Installer Home Assistant-appen på telefonen, logg inn og tillat varsler. Åpne så denne siden på nytt."
   }
 }

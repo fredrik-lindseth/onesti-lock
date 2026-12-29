@@ -14,14 +14,18 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Callable, Mapping
 from typing import Any
 from weakref import WeakKeyDictionary
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import EVENT_SERVICE_REGISTERED
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import DOMAIN
 from .localize import format_activity
@@ -49,6 +53,10 @@ FEATURE_TITLE = 1
 # again until one got through. Keyed on the entry and weak for the same
 # reason as _LOSS_LOGGED in coordinator.py: it has to survive a reload.
 _FAILED: WeakKeyDictionary[ConfigEntry, set[Channel]] = WeakKeyDictionary()
+
+# What stops the listening for missing channels, for the entries that have
+# the repair issue. No issue, no listener. Emptied when the entry unloads.
+_WATCHES: dict[ConfigEntry, Callable[[], None]] = {}
 
 
 @callback
@@ -150,6 +158,42 @@ def _lock_name(hass: HomeAssistant, entry: ConfigEntry) -> str:
     return entry.title
 
 
+# -- The channels there are to choose from --
+
+
+def available_channels(hass: HomeAssistant, chosen: list[Channel]) -> dict[Channel, str]:
+    """Every channel Home Assistant has right now, with the name to show for it.
+
+    From some release on, mobile_app gives a phone both an entity and its old
+    notify.mobile_app_<name> action. The action is left out then, or each
+    phone would be listed twice. Not when one of the entities is disabled,
+    since the action is that phone's only way in, and not when the action is
+    already chosen, since saving would drop it.
+    """
+    states = sorted(hass.states.async_all("notify"), key=lambda state: state.name.casefold())
+    names = Counter(state.name for state in states)
+    channels = {
+        Channel(state.entity_id, is_entity=True): (
+            state.name if names[state.name] == 1 else f"{state.name} ({state.entity_id})"
+        )
+        for state in states
+    }
+    phones = [
+        entry
+        for entry in er.async_get(hass).entities.values()
+        if entry.domain == "notify" and entry.platform == "mobile_app"
+    ]
+    phones_are_entities = bool(phones) and all(entry.disabled_by is None for entry in phones)
+    for service in sorted(hass.services.async_services_for_domain("notify")):
+        channel = Channel(f"{CHANNEL_PREFIX}{service}", is_entity=False)
+        if service == "send_message" or (
+            phones_are_entities and service.startswith("mobile_app_") and channel not in chosen
+        ):
+            continue
+        channels[channel] = channel.channel_id
+    return channels
+
+
 # -- Channels that are not there --
 
 
@@ -169,7 +213,38 @@ def channel_issue_id(entry: ConfigEntry) -> str:
 
 
 @callback
+def stop_channel_watch(entry: ConfigEntry) -> None:
+    """Stop listening for missing channels. The issue stays."""
+    if stop := _WATCHES.pop(entry, None):
+        stop()
+
+
+@callback
+def _watch_channels(hass: HomeAssistant, entry: ConfigEntry, missing: list[Channel]) -> None:
+    """Look again when one of the missing channels turns up."""
+    stop_channel_watch(entry)
+
+    @callback
+    def _look_again(event: Event[Any]) -> None:
+        if missing_channels(hass, parse_settings(entry.options)) != missing:
+            update_channel_issue(hass, entry)
+
+    stops: list[Callable[[], None]] = []
+    if entities := [channel.channel_id for channel in missing if channel.is_entity]:
+        stops.append(async_track_state_change_event(hass, entities, _look_again))
+    if len(entities) < len(missing):
+        stops.append(hass.bus.async_listen(EVENT_SERVICE_REGISTERED, _look_again))
+
+    def _stop() -> None:
+        for stop in stops:
+            stop()
+
+    _WATCHES[entry] = _stop
+
+
+@callback
 def delete_channel_issue(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    stop_channel_watch(entry)
     ir.async_delete_issue(hass, DOMAIN, channel_issue_id(entry))
 
 
@@ -202,4 +277,5 @@ def update_channel_issue(hass: HomeAssistant, entry: ConfigEntry) -> list[Channe
         },
         **link,
     )
+    _watch_channels(hass, entry, missing)
     return missing

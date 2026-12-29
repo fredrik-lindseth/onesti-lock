@@ -6,7 +6,7 @@ reload. Sending is in notifier.py.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,6 +25,10 @@ from .const import (
 
 CHANNEL_PREFIX = "notify."
 
+# The two kinds of channel in Channel.key.
+_ENTITY = "entity"
+_ACTION = "action"
+
 
 @dataclass(frozen=True)
 class Channel:
@@ -36,6 +40,16 @@ class Channel:
 
     channel_id: str
     is_entity: bool
+
+    @property
+    def key(self) -> str:
+        """The channel as one string, for the list in the options flow."""
+        return f"{_ENTITY if self.is_entity else _ACTION}:{self.channel_id}"
+
+    @classmethod
+    def from_key(cls, key: str) -> Channel:
+        kind, _, channel_id = key.partition(":")
+        return cls(channel_id, is_entity=kind == _ENTITY)
 
 
 @dataclass(frozen=True)
@@ -82,6 +96,16 @@ def parse_settings(options: Mapping[str, Any]) -> NotifySettings:
         services=_channel_ids(stored.get(CONF_NOTIFY_SERVICES)),
         level=level if level in NOTIFY_LEVELS else NOTIFY_LEVEL_DEFAULT,
     )
+
+
+def stored_settings(channels: Iterable[Channel], level: str) -> dict[str, Any]:
+    """What parse_settings reads back, as it is kept in entry.options."""
+    chosen = list(channels)
+    return {
+        CONF_NOTIFY_ENTITIES: [channel.channel_id for channel in chosen if channel.is_entity],
+        CONF_NOTIFY_SERVICES: [channel.channel_id for channel in chosen if not channel.is_entity],
+        CONF_NOTIFY_LEVEL: level,
+    }
 
 
 def should_notify(level: str, decoded: Mapping[str, Any], *, system_lock: bool) -> bool:

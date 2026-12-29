@@ -22,6 +22,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import template
 from homeassistant.setup import async_setup_component
 
@@ -39,6 +40,7 @@ from tests_ha.plugin import (
 BLUEPRINTS = Path(__file__).resolve().parents[1] / "blueprints/automation"
 ACTIVITY_ENTITY_ID = f"sensor.{DEVICE_SLUG}_last_activity"
 AUTOMATION_ENTITY_ID = "automation.unlock"
+LOCK_NAME = "NimlyPRO (3344)"
 
 KARI_UNLOCKS = 0x02020005  # keypad, unlock, slot 5
 OLA_UNLOCKS = 0x03020006  # fingerprint, unlock, slot 6
@@ -50,16 +52,10 @@ AUTO_LOCK = 0x0A010000  # auto, lock, no user
 
 @dataclass(frozen=True)
 class Notifier:
-    """One of the blueprints, and what sets its notifications apart."""
+    """One of the blueprints, and what it is pointed at."""
 
     file: str
-    unlocked_title: str
-    locked_title: str
-    shows_time: bool
     inputs: Callable[[HomeAssistant], dict[str, str]]
-
-    def message(self, text: str, time: str) -> str:
-        return f"{text} @ {time}" if self.shows_time else text
 
 
 def _phone(hass: HomeAssistant) -> str:
@@ -103,9 +99,6 @@ def _phone(hass: HomeAssistant) -> str:
         pytest.param(
             Notifier(
                 file="unlock_activity_notify.yaml",
-                unlocked_title="Door lock: unlock",
-                locked_title="Door lock: lock",
-                shows_time=False,
                 inputs=lambda hass: {"notify_service": "notify.phone"},
             ),
             id="any_service",
@@ -113,9 +106,6 @@ def _phone(hass: HomeAssistant) -> str:
         pytest.param(
             Notifier(
                 file="unlock_phone_notify.yaml",
-                unlocked_title="Door unlocked",
-                locked_title="Door locked",
-                shows_time=True,
                 inputs=lambda hass: {"phone": _phone(hass)},
             ),
             id="phone",
@@ -137,11 +127,8 @@ def zha_entry(hass: HomeAssistant, mock_zha) -> MockConfigEntry:
 async def lock(hass: HomeAssistant, mock_zha, zha_entry, freezer) -> SimpleNamespace:
     """A lock that has reported once, since a first report is not notified.
 
-    That report comes at 14:30 local time, and each later one a minute after
-    the one before, so the first in a test is at 14:31.
+    The clock moves a minute before each report, so no two share a timestamp.
     """
-    await hass.config.async_set_time_zone("Europe/Oslo")
-    freezer.move_to("2026-01-15 13:29:00+00:00")
     slots = {"5": {"name": "Kari", "has_pin": True}, "6": {"name": "Ola", "has_pin": True}}
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -189,7 +176,7 @@ def _sent(calls: list[ServiceCall]) -> list[tuple[str, str]]:
 async def test_the_same_person_twice_gives_two_notifications(
     hass: HomeAssistant, lock, tmp_path, notifier: Notifier
 ) -> None:
-    """The second one with its own time, though the sensor's state is the same."""
+    """The second one too, though the sensor's state is the same."""
     calls = async_mock_service(hass, "notify", "phone")
     await _automation(hass, tmp_path, notifier)
 
@@ -198,8 +185,8 @@ async def test_the_same_person_twice_gives_two_notifications(
         await hass.async_block_till_done()
 
     assert _sent(calls) == [
-        (notifier.unlocked_title, notifier.message("Kari unlocked via keypad", "14:31")),
-        (notifier.unlocked_title, notifier.message("Kari unlocked via keypad", "14:32")),
+        (LOCK_NAME, "Kari unlocked with code"),
+        (LOCK_NAME, "Kari unlocked with code"),
     ]
 
 
@@ -227,9 +214,9 @@ async def test_an_unlock_during_a_slow_notification_is_not_lost(
     await hass.async_block_till_done()
 
     assert sent == [
-        notifier.message("Kari unlocked via keypad", "14:31"),
-        notifier.message("Ola unlocked via fingerprint", "14:32"),
-        notifier.message("Kari unlocked via keypad", "14:33"),
+        "Kari unlocked with code",
+        "Ola unlocked with fingerprint",
+        "Kari unlocked with code",
     ]
 
 
@@ -288,15 +275,15 @@ async def test_unlock_only_decides_about_locking(
     lock.report(AUTO_LOCK)
     await hass.async_block_till_done()
 
-    locked = (notifier.locked_title, notifier.message("Kari locked via keypad", "14:31"))
+    locked = (LOCK_NAME, "Kari locked with code")
     assert _sent(calls) == ([] if only_unlock else [locked])
 
 
 @pytest.mark.parametrize(
     ("value", "text"),
     [
-        pytest.param(SLOT_7_UNLOCKS, "Slot 7 unlocked via keypad", id="unnamed_slot"),
-        pytest.param(ZIGBEE_UNLOCKS, "Unknown unlocked via zigbee", id="no_user"),
+        pytest.param(SLOT_7_UNLOCKS, "Slot 7 unlocked with code", id="unnamed_slot"),
+        pytest.param(ZIGBEE_UNLOCKS, "Unlocked via Zigbee", id="no_user"),
     ],
 )
 async def test_an_unlock_without_a_name_is_still_notified(
@@ -308,4 +295,24 @@ async def test_an_unlock_without_a_name_is_still_notified(
     lock.report(value)
     await hass.async_block_till_done()
 
-    assert _sent(calls) == [(notifier.unlocked_title, notifier.message(text, "14:31"))]
+    assert _sent(calls) == [(LOCK_NAME, text)]
+
+
+async def test_the_text_follows_the_users_names_and_language(
+    hass: HomeAssistant, lock, tmp_path, notifier: Notifier
+) -> None:
+    """The name given to the lock, and a sentence that starts with a capital."""
+    calls = async_mock_service(hass, "notify", "phone")
+    device = er.async_get(hass).async_get(ACTIVITY_ENTITY_ID).device_id
+    dr.async_get(hass).async_update_device(device, name_by_user="Front door")
+    hass.config.language = "nb"
+    hass.config_entries.async_update_entry(lock.entry, options={"slots": {"5": {"name": "kari", "has_pin": True}}})
+    await hass.config_entries.async_reload(lock.entry.entry_id)
+    await hass.async_block_till_done()
+    await _automation(hass, tmp_path, notifier)
+
+    lock.report(KARI_UNLOCKS)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(ACTIVITY_ENTITY_ID).state == "kari låste opp med kode"
+    assert _sent(calls) == [("Front door", "Kari låste opp med kode")]

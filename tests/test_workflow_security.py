@@ -19,18 +19,13 @@ REPO = Path(__file__).resolve().parents[1]
 GITHUB = REPO / ".github"
 PINNED = re.compile(r"[\w./-]+@[0-9a-f]{40}")
 
-# The nightly runs follow HACS and Home Assistant on purpose, to see a stricter
-# rule before a release does. They only read, and nothing waits for them.
-FOLLOWS_UPSTREAM = {
-    "validate.yml": {"hacs/action@main"},
-    "hassfest.yml": {"home-assistant/actions/hassfest@master"},
-}
 # (workflow, job, permission) for everything above read.
 WRITES = {
     ("release.yml", "release", "contents"),
     ("release.yml", "release", "id-token"),
     ("release.yml", "release", "attestations"),
     ("codeql.yml", "analyze", "security-events"),
+    ("scorecard.yml", "analysis", "id-token"),
 }
 
 WORKFLOWS = {
@@ -42,16 +37,10 @@ def _steps(workflow: dict) -> list[dict]:
     return [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
 
 
-def unpinned(name: str, workflow: dict) -> list[str]:
+def unpinned(workflow: dict) -> list[str]:
     used = [step["uses"] for step in _steps(workflow) if "uses" in step]
     used += [job["uses"] for job in workflow["jobs"].values() if "uses" in job]
-    return [
-        action
-        for action in used
-        if not action.startswith("./")
-        and not PINNED.fullmatch(action)
-        and action not in FOLLOWS_UPSTREAM.get(name, set())
-    ]
+    return [action for action in used if not action.startswith("./") and not PINNED.fullmatch(action)]
 
 
 def keeps_the_token(workflow: dict) -> list[dict]:
@@ -81,7 +70,7 @@ def inherits_secrets(workflow: dict) -> list[str]:
 
 @pytest.mark.parametrize("name", WORKFLOWS)
 def test_every_action_is_pinned_to_a_commit(name: str) -> None:
-    assert unpinned(name, WORKFLOWS[name]) == []
+    assert unpinned(WORKFLOWS[name]) == []
 
 
 @pytest.mark.parametrize("name", WORKFLOWS)
@@ -156,9 +145,9 @@ def _job(**job: object) -> dict:
 
 
 def test_the_checks_see_a_breach() -> None:
-    assert unpinned("ci.yml", _job(steps=[{"uses": "actions/checkout@v7"}]))
-    assert unpinned("ci.yml", _job(steps=[{"uses": "hacs/action@main"}])), "the exception is for the nightly run only"
-    assert unpinned("ci.yml", _job(uses="someone/else/.github/workflows/x.yml@main"))
+    assert unpinned(_job(steps=[{"uses": "actions/checkout@v7"}]))
+    assert unpinned(_job(steps=[{"uses": "hacs/action@main"}]))
+    assert unpinned(_job(uses="someone/else/.github/workflows/x.yml@main"))
     assert keeps_the_token(_job(steps=[{"uses": "actions/checkout@v7"}]))
     assert keeps_the_token(_job(steps=[{"uses": "actions/checkout@v7", "with": {"persist-credentials": True}}]))
     assert inherits_secrets(_job(secrets="inherit"))

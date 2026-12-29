@@ -8,12 +8,12 @@ name: E2E
 # release waits for should not wait for that. It runs beside CI, so it never
 # delays anything.
 #
-# The pull_request trigger alone meant it had never run: this repository has
-# had no pull request, every commit goes straight to main, and the 1.5.0 diff
-# that changes the entity set was never loaded in a container by CI. The push
-# trigger below fixes that. It carries a path filter because a docs commit
-# cannot change what the ZIP contains, and the release commit is caught by it:
-# the manifest bump is inside custom_components.
+# Every change to main comes through a pull request, which runs it. The push
+# trigger runs it again on the merge commit, the one a release is built from.
+# It carries a path filter because a docs commit cannot change what the ZIP
+# contains, and the release commit is caught by it: the manifest bump is inside
+# custom_components. The check is not required for merging, so the filter cannot
+# leave a pull request waiting.
 
 on:
   push:

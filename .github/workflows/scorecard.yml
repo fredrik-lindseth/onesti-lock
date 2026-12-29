@@ -1,0 +1,49 @@
+name: OpenSSF Scorecard
+
+# Computes the Scorecard for the repository and publishes the result on
+# scorecard.dev, where the badge in the README gets its number. The whole result
+# is also in the job log, which is public. Not part of the release gate.
+#
+# The Scorecard API rejects the result if the workflow has env or defaults at
+# the top or in the job, write permissions at the top, `id-token: write` in
+# another job, or steps in the job other than the actions it has approved. See
+# https://github.com/ossf/scorecard-action#workflow-restrictions
+
+on:
+  push:
+    branches: [ main ]
+  schedule:
+    - cron: "15 6 * * 1" # Monday 06:15 UTC
+
+concurrency:
+  group: scorecard
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  analysis:
+    name: Scorecard
+    # Scorecard only supports the default branch.
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Proves to the Scorecard API that the result comes from this workflow.
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Scorecard
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.json
+          results_format: json
+          publish_results: true
+          # If the API rejects the result, the run turns red. Otherwise the badge
+          # would show an old number without anyone noticing.
+          fail_on_publish_error: true

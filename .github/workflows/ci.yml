@@ -44,6 +44,9 @@ permissions:
 
 jobs:
   release-gate:
+    # The ruleset for main on GitHub names this check: no pull request can be
+    # merged without a green check called exactly this. Change the ruleset at
+    # the same time as the name.
     name: Release gate
     if: always()
     needs: [test, test-ha, coverage, hacs, hassfest]

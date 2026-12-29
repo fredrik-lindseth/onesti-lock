@@ -25,8 +25,8 @@ def device_name(ieee: str, model: str) -> str:
 
     The model alone does not tell two locks of the same model apart, so
     the last four characters of the IEEE address come with it. They are
-    what ZHA's device page shows last under Zigbee info, and the same
-    four are in the config entry title.
+    what ZHA's device page shows last under Zigbee info, and the config
+    entry title ends in the same four, written with a colon between.
     """
     tail = ieee.replace(":", "")[-4:]
     return f"{model} ({tail})" if model else f"Onesti Lock ({tail})"

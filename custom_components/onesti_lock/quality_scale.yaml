@@ -17,7 +17,11 @@ rules:
     comment: |
       Every form field has a data_description in all four languages, held by
       TestFormFields in tests/test_translations_files.py.
-  config-flow-test-coverage: done
+  config-flow-test-coverage:
+    status: done
+    comment: |
+      scripts/coverage_gate.py fails when a line or branch of config_flow.py
+      is untested.
   dependency-transparency: done
   docs-actions: done
   docs-conditions:
@@ -52,9 +56,10 @@ rules:
   entity-unavailable:
     status: done
     comment: |
-      The entities follow OnestiCoordinator.available, which is false while no
-      event listener is registered. A lock that is merely asleep stays
-      available.
+      The activity sensor follows OnestiCoordinator.available, which is false
+      while no event listener is registered. A lock that is merely asleep
+      stays available. The other sensors show what Home Assistant itself has
+      stored, and stay available.
   integration-owner: done
   log-when-unavailable:
     status: done
@@ -69,7 +74,8 @@ rules:
   test-coverage:
     status: done
     comment: |
-      The coverage job in CI combines tests/ and tests_ha and fails below 95 %.
+      The coverage job in CI combines tests/ and tests_ha on both Home
+      Assistant targets and fails when one module is below 95 %.
 
   # Gold
   devices:
@@ -84,7 +90,9 @@ rules:
       A loaded integration watches the device registry and starts an
       integration_discovery flow for every Onesti lock in ZHA no entry owns.
       The first lock cannot be discovered, since Home Assistant does not load
-      a custom integration that has no entry.
+      a custom integration that has no entry. hassfest would not accept this
+      in Core: it looks for a discovery key in the manifest or a step such as
+      async_step_zeroconf, and integration_discovery is not on its list.
   discovery-update-info:
     status: exempt
     comment: |
@@ -142,4 +150,5 @@ rules:
     comment: |
       mypy --strict covers the whole component, ble/ included: `just mypy`
       reports no issues in 36 source files, and the test-ha current job in CI
-      runs it before the tests.
+      runs it before the tests. Core also lists the integration in its own
+      .strict-typing file, which custom integrations have no place in.

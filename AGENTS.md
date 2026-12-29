@@ -125,7 +125,7 @@ python3 scripts/ci_sim.py   # ruff, then tests/ with homeassistant/voluptuous/zi
 just test-ha minimum        # HA 2025.6.0, the version hacs.json promises (Python 3.13)
 just test-ha current        # newest pinned HA (Python 3.14)
 just mypy                   # mypy --strict over the whole component, 0 errors required
-just coverage               # both suites, combined branch coverage held at 95 %
+just coverage               # both suites and both HA targets, combined: 95 % per module, 100 % of config_flow.py
 uv lock --check             # uv.lock matches pyproject.toml
 ```
 

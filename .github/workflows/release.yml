@@ -186,6 +186,7 @@ jobs:
       # attestation pointing at another commit or another file.
       - name: Attest the build
         if: steps.plan.outputs.outcome == 'ready'
+        id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/onesti_lock.zip
@@ -194,6 +195,9 @@ jobs:
         if: steps.plan.outputs.outcome == 'ready'
         env:
           GH_TOKEN: ${{ github.token }}
+          # The attestation as a file. It goes on the release, so the ZIP can
+          # be checked without a GitHub login.
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
           # Empty on push, "true" only when someone asked for it in the form.
           DRY_RUN: ${{ inputs.dry_run }}
           TRIAL_RELEASE: ${{ inputs.trial_release }}
@@ -203,6 +207,7 @@ jobs:
             --sha "$GITHUB_SHA"
             --repo "$GITHUB_REPOSITORY"
             --zip dist/onesti_lock.zip
+            --bundle "$BUNDLE"
           )
           if [ "$DRY_RUN" = "true" ]; then
             command+=(--dry-run)

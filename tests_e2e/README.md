@@ -3,7 +3,10 @@
 `tests/` and `tests_ha/` test the source tree. This one tests the artifact:
 the ZIP `scripts/release_publish.py` builds, unpacked flat into
 `custom_components/onesti_lock/` the way HACS unpacks it, inside an official
-Home Assistant container.
+Home Assistant container. A green run means that what HACS installs loads,
+migrates a user's stored state without losing any of it, and that its services,
+dialogs and blueprints work. There is no Zigbee radio, so it says nothing about
+talking to a lock.
 
 ```bash
 just e2e                    # newest pinned Home Assistant
@@ -19,11 +22,10 @@ run gets its own Compose project, its own free loopback port and a temporary
 config directory, and stops itself in a `finally`.
 
 Both image tags are read from `uv.lock`, through the same chain as
-`tests/test_version_sync.py`: the `ha-minimum` and `ha-current` groups pin the
-plugin, and the plugin pins one exact Home Assistant. The container therefore
-runs the same release as `just test-ha <target>`, and moving a pin moves both.
-The tag is not pinned to a digest, because a digest would pin one CPU
-architecture and this has to run on an amd64 runner and an arm64 laptop.
+`tests/test_version_sync.py`, so the container runs the same release as
+`just test-ha <target>`. The tag is not pinned to a digest, because a digest
+would pin one CPU architecture and this has to run on an amd64 runner and an
+arm64 laptop.
 
 ## What the run proves
 
@@ -60,22 +62,16 @@ never finds.
 
 ## What it does not prove
 
-There is no Zigbee radio in the container, so ZHA has no gateway and no lock.
-Nothing here says anything about talking to a lock: no PIN write, no attribute
-report, no auto-wake, no event decoding. The sensors are therefore unavailable
-and carry no attributes, so what a slot holds is read out of the entry rather
-than off the sensor.
-
-A green run means: what HACS installs loads, migrates a user's stored state
-without losing any of it, names itself correctly, offers its services and
-dialogs, and its blueprints run. It is a test of the package, not of the lock.
+ZHA has no gateway and no lock in the container, so there is no PIN write, no
+attribute report, no auto-wake and no event decoding. The activity sensor is
+unavailable, and what a slot holds is read out of the entry rather than off the
+sensor.
 
 ## The four seeded entries
 
 The entries are seeded by the harness rather than created through the flow,
-because the flow correctly refuses to make one without a lock. Each of the
-four is a stored shape a user can start Home Assistant with, and three of them
-exist to be migrated on the way up:
+because the flow correctly refuses to make one without a lock. Each is a stored
+shape a user can start Home Assistant with:
 
 | Entry | Shape | What it proves |
 | --- | --- | --- |
@@ -86,10 +82,9 @@ exist to be migrated on the way up:
 
 The store files are written at storage version 1.1, the oldest format, so
 Home Assistant's own migrations fill in every key added since and the harness
-does not track a schema that is not ours. What is ours is the entry version
-and the registry keys. `tests_ha/test_lifecycle.py` covers the same migration
-against a mocked ZHA; this is the same code against a real registry store on
-disk, which is where the risk of a 2.3 migration actually sits.
+does not track a schema that is not ours. `tests_ha/test_lifecycle.py` covers
+the same migration against a mocked ZHA; here it runs against a real registry
+store on disk, which is where the risk of a 2.3 migration sits.
 
 ## The blueprints
 
@@ -97,24 +92,18 @@ The blueprints are repo files a user imports by hand, not part of the ZIP, so
 they are copied from the working tree. Each one is instantiated through the
 config API and then triggered: the goodnight automation by hand, since its own
 trigger is a time of day, and the other three by the state changes they listen
-for. The notifications they send are read back, two of them out of Home
-Assistant and the phone's off its push URL, so the templates and the text in
-them are covered.
+for. The activity sensor's state is written over the API, because nothing else
+can move it without a radio. `lock.e2e_stand_in`, a template lock in
+`configuration.yaml`, stands in for ZHA's lock entity. The notifications are
+read back, so the templates and the text in them are covered.
 
 `unlock_phone_notify.yaml` needs a phone, because Home Assistant validates its
 action against a device that exists. The driver registers one through the
 registration API the companion app uses, with made-up details and a push URL
 on the container's own loopback, where the driver itself listens. What arrives
 there is what Home Assistant would have handed to the push service. The way
-from that service to a real phone, and how the phone shows it, is not covered,
-and neither is the local push channel an app can use instead of the URL.
-
-What triggers them is a state, not the `onesti_lock_activity` event: none of
-the blueprints listen for the event. The activity sensor's state is written
-over the API here, because nothing else can move it without a radio.
-
-`lock.e2e_stand_in` is a template lock in `configuration.yaml`, standing in
-for the ZHA lock entity the blueprints would be pointed at on a real system.
+from that service to a real phone is not covered, and neither is the local push
+channel an app can use instead of the URL.
 
 ## Evidence
 
@@ -127,31 +116,28 @@ the lab unless `--keep` was given.
 
 ## Where it runs
 
-`.github/workflows/e2e.yml`, on pull requests and by hand, as a matrix over
-both targets. It is deliberately not part of `ci.yml` and therefore not part
-of the release gate: it needs Docker and two 600 MB image pulls, and the rest
-of CI should not wait for that. Wiring it into the gate is a decision to take
-once the run has some history behind it.
+`.github/workflows/e2e.yml`, on pull requests, on pushes to `main` that touch
+what it tests, and by hand, as a matrix over both targets. It is not part of `ci.yml`, and therefore not of the release
+gate: it needs Docker and two 600 MB image pulls, and the rest of CI should not
+wait for that.
 
 ## Checking the harness
 
-```bash
-just e2e-harness
-```
+`just e2e-harness` runs without Docker: version resolution, the four seeded
+entries and their registry rows, the log filter and its one allowance, the
+redaction and the guard that refuses to drive a Compose project this harness
+did not create. It says nothing about container cleanup; that is only shown by
+a real run.
 
-Runs without Docker: version resolution, the four seeded entries and their
-registry rows, the log filter and its one allowance, the redaction and the
-guard that refuses to drive a Compose project this harness did not create. It
-says nothing about container cleanup; that is only shown by a real run.
+After changing what a check asserts, break something and see it fail, or you
+have a test that cannot fail. These have been tried:
 
-The harness has been checked against a broken release as well: an import error
-planted in the unpacked ZIP fails `component_loaded` and lights up the log
-filter, a blueprint whose action does not validate fails
-`blueprints_instantiate` with Home Assistant's own message, and a
-`_migrate_to_entry_id_keys` that skips the entity half fails
-`migration_rewrites_registry_keys` with 18 entities where 14 belong, the four
-seeded ones still on the IEEE address and a `sensor.front_door_slot_3_2`
-beside the one the user had. `blueprint_phone_notifies` fails on a changed
-title, on a blueprint that ignores a second unlock by the same person, and on
-one that lets a lock through. Run one of those again after changing what a
-check asserts, or you have a test that cannot fail.
+- An import error planted in the unpacked ZIP fails `component_loaded` and
+  lights up the log filter.
+- A blueprint whose action does not validate fails `blueprints_instantiate`
+  with Home Assistant's own message.
+- A `_migrate_to_entry_id_keys` that skips the entity half fails
+  `migration_rewrites_registry_keys` with 18 entities where 14 belong.
+- `blueprint_phone_notifies` fails on a changed title, on a blueprint that
+  ignores a second unlock by the same person, and on one that lets a lock
+  through.

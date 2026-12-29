@@ -1,12 +1,20 @@
 # Security and verification
 
+## In short
+
+- The integration can set and clear PIN codes on your lock. It never sends an unlock command, and it does not store the codes.
+- It makes no network calls, installs no Python packages and starts no other programs.
+- Home Assistant has no sandbox. Every custom integration gets full access, so you have to trust whoever made it.
+- You can [check the code](#check-it-yourself) and [the ZIP](#verify-a-release) yourself.
+- Found a vulnerability? [Report it privately](https://github.com/fredrik-lindseth/onesti-lock/security/advisories/new).
+
 ## What you trust when you install
 
-Home Assistant runs custom integrations without a sandbox. This code can reach everything Home Assistant can: your home, your data and the lock on your door. Nothing in the Marketplace is [tested, audited or supported](https://www.home-assistant.io/integrations/marketplace/) by the Home Assistant project, and you use it at your own risk.
+Nothing in the Marketplace is [tested, audited or supported](https://www.home-assistant.io/integrations/marketplace/) by the Home Assistant project. You have to trust the maintainer, who is one person, and the GitHub account behind the repository. The attestation shows which commit a ZIP was built from, not that the code is safe. The maintainer's commits on `main` are signed from 29 December 2026. Older ones, v1.5.0 included, are not, and other contributors' commits can be unsigned.
 
 ### What it can do to the lock
 
-The integration sends two commands to the lock through ZHA: set a PIN code and clear one, never on the reserved master slots, slot 0 always included. It reads three attributes: how many codes the lock holds, and the shortest and longest it takes. It never sends an unlock command, but a PIN code opens the door, so setting one gives someone access to your home.
+The integration sends two commands to the lock through ZHA: set a PIN code and clear one, never on the reserved master slots, slot 0 always included. It reads three attributes: how many codes the lock holds, and the shortest and longest it takes. Setting a PIN code gives someone access to your home.
 
 Only administrators can use the four `onesti_lock` actions, directly or through a script they start, and automations can use them because they run without a user. An automation that calls one does so for every user who may set it off, which is everyone outside the read-only group. This does not cover ZHA's own lock code actions, such as `zha.set_lock_user_code`, which ZHA offers to every user who may control the lock.
 
@@ -19,14 +27,6 @@ A code goes to the lock and is not stored. The integration keeps the slot's name
 Home Assistant and ZHA can still write a code to disk. The `onesti_lock.set_pin` action puts it in the recorder database, and in the trace when an automation or script calls it. **Configure** does not. ZHA's diagnostics file, its last PIN code sensor (off by default) and debug logging of `zigpy` or `homeassistant.core` can also hold codes, see [the debugging guide](docs/debugging.md#pin-codes-appear-in-raw-logs-and-diagnostics).
 
 Slot names and who used the door, when and how, are in the sensors, the recorder and the log. The diagnostics file leaves out the names and the lock's address.
-
-### What it does not do
-
-It makes no network calls of its own, installs no Python packages, starts no programs and runs no text as code.
-
-### Who you trust
-
-You still have to trust the one maintainer and the GitHub account behind the repository. A push to `main` with a new version number becomes a release once the automatic tests pass. The attestation shows which commit and workflow a ZIP was built from, not that the code is safe. The maintainer's commits on `main` are signed from 29 December 2026. Older ones, v1.5.0 included, are not, and other contributors' commits can be unsigned.
 
 ### Check it yourself
 
@@ -72,6 +72,8 @@ shasum -a 256 ~/Downloads/onesti_lock.zip /tmp/onesti_lock.zip   # sha256sum on 
 ```
 
 The two sums should be equal, and from 1.5.0 on equal to the one in the release note. From 1.5.1 on, `just release-verify vX.Y.Z` checks the tag, the ZIP and the attestation in one go.
+
+Releases after 1.5.0 are [locked by GitHub](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases) when they are published: the tag and the ZIP can no longer be replaced, only the title and the notes.
 
 The tags for 1.4.0 and 1.5.0 were moved after publishing, so their attestations name an earlier commit and `just release-verify` stops on them. `gh attestation verify` and the rebuild above still hold. Releases up to 1.3.0 have no attestation: their ZIP was packed by hand, and HACS installed the tag's source tree instead.
 

@@ -188,6 +188,16 @@ dispatcher = _module("homeassistant.helpers.dispatcher")
 # Import target only: the ZHA watch that uses it runs in tests_ha.
 dispatcher.async_dispatcher_connect = lambda hass, signal, target: lambda: None
 
+service_helper = _module("homeassistant.helpers.service")
+
+
+def _async_register_admin_service(hass, domain, service, service_func, schema=None):
+    """Registers the bare handler. Who may call it is tested in tests_ha."""
+    hass.services.async_register(domain, service, service_func, schema)
+
+
+service_helper.async_register_admin_service = _async_register_admin_service
+
 # services.py resolves a device_id through it.
 device_registry = _module("homeassistant.helpers.device_registry")
 

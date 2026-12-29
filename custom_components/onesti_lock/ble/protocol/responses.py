@@ -220,7 +220,11 @@ class CurrentTime:
 
     @property
     def moment(self) -> datetime:
-        return from_lock_time(self.minutes)
+        try:
+            return from_lock_time(self.minutes)
+        except OverflowError:
+            # The field reaches past year 9999, where datetime stops.
+            raise BleProtocolError(f"Lock time of {self.minutes} minutes is past year 9999") from None
 
 
 def parse_current_time(response: Response) -> CurrentTime:

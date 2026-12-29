@@ -53,6 +53,14 @@ Known vulnerabilities in `uv.lock` are listed in `osv-scanner.toml`, which OSV-S
 
 `tests/test_security_claims.py` keeps `SECURITY.md` true: the commands sent to the lock, the Home Assistant actions called, the events fired and the attributes read are fixed lists there, and it runs the searches the page gives the reader. A red test means the code or the text is wrong, and they change together.
 
+## Fuzzing
+
+`fuzz/targets.py` feeds arbitrary bytes to the code that reads what a lock sends: Bluetooth frames in `ble/`, and Zigbee attribute reports in `events.py`. A target fails if anything but the library's own protocol and operation errors comes out, if an error or repr quotes the payload, or if attribute 0x0101, the last PIN used, reaches the log or the event bus.
+
+[Atheris](https://github.com/google/atheris) picks the bytes by which code they reach. `just fuzz ble_response 60` runs one target for a minute, in a container unless you are on Linux x86-64. `fuzz.yml` runs a minute per target on pull requests that touch this code and fifteen minutes every Saturday. It is not in the release gate.
+
+When it finds a crash, copy the input from `fuzz/crashes/` to `fuzz/corpus/<target>/` under a name that says what it is. `tests/test_fuzz_targets.py` replays the whole corpus in `just test-unit`, so the input fails until the fix is in and is checked from then on.
+
 ## Quality scale and the coverage gate
 
 `custom_components/onesti_lock/quality_scale.yaml` goes through Home Assistant's Integration Quality Scale: every rule is `done`, `todo` or `exempt` with a comment saying why. No tier is declared: `manifest.json` has no `quality_scale` key, and the test only checks a tier's rules once one is written there. hassfest does not validate the file for custom integrations (`validate_iqs_file` returns early when the integration is not core), so `tests/test_quality_scale.py` does it instead, with the same rule list and schema. Solving a rule means moving its status in the same change. When the rule list upstream grows, copy the new list into the test, bump the core commit written in its docstring and give the rule a status.

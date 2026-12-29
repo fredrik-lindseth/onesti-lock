@@ -106,6 +106,25 @@ e2e target="current" *args:
 e2e-harness:
     python3 -m unittest discover -s tests_e2e -p 'test_*.py'
 
+# Fuzz the code that reads what a lock sends, one target for a number of
+# seconds. fuzz/targets.py has the targets. A crash is written to
+# fuzz/crashes/; copy it to fuzz/corpus/<target>/ with the fix, and
+# `just test-unit` runs it from then on.
+fuzz target="ble_response" seconds="60":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p fuzz/crashes "fuzz/crashes/corpus-{{target}}"
+    # New inputs go to the first directory, the committed corpus is only read.
+    run=(uv run --locked --script fuzz/run.py "{{target}}" "fuzz/crashes/corpus-{{target}}" "fuzz/corpus/{{target}}"
+         -max_total_time={{seconds}} -max_len=600 -timeout=10 -artifact_prefix=fuzz/crashes/)
+    if [ "$(uname -sm)" = "Linux x86_64" ]; then
+        PYTHONPATH=. "${run[@]}"
+    else
+        docker run --rm --platform linux/amd64 -v "$PWD":/src -w /src \
+            -e PYTHONPATH=. -e PYTHONDONTWRITEBYTECODE=1 -e HOME=/tmp --user "$(id -u):$(id -g)" \
+            ghcr.io/astral-sh/uv:python3.14-bookworm-slim "${run[@]}"
+    fi
+
 # The same core .github/workflows/release.yml runs, that is
 # scripts/release_publish.py. None of the recipes below write anything on
 # GitHub; publishing happens in the workflow, where the attestation is made.

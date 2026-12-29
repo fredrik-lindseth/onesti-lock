@@ -49,3 +49,6 @@ tests_e2e/artifacts/
 # Texts waiting to be posted somewhere else (upstream issues and PR bodies).
 # They belong to this work, but not in a public repository until they are sent.
 drafts/
+
+# Crashes and generated inputs from `just fuzz`
+fuzz/crashes/

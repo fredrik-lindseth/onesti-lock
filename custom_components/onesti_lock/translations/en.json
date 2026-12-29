@@ -218,7 +218,7 @@
           },
           "turn_off": {
             "title": "Turn off the sensor",
-            "description": "\"{entity_name}\" is turned off and no longer shows the code. The lock works as before, and \"Last activity\" still shows who unlocked the door.",
+            "description": "\"{entity_name}\" will be turned off and no longer show the code. The lock works as before, and \"Last activity\" still shows who unlocked the door.",
             "data": {
               "delete_history": "Delete the sensor's history"
             },

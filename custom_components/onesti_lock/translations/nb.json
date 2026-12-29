@@ -93,7 +93,7 @@
       },
       "notifications": {
         "title": "Varsler",
-        "description": "Få et varsel når noen låser opp døren. Der står det hvem det var og hvordan, for eksempel «Kari låste opp med kode». Velg minst ett sted varselet skal sendes. Er ingenting valgt, sendes det ingen varsler. Har du allerede en automasjon som gjør dette, for eksempel en som er laget fra en ferdig mal (blueprint), må du slå den av, ellers får du hvert varsel to ganger.\n\n{no_channels}",
+        "description": "Få et varsel når noen låser opp døren. Der står det hvem det var og hvordan, for eksempel «Kari låste opp med kode». Velg minst ett sted varselet skal sendes. Er ingenting valgt, sendes det ingen varsler. Har du allerede en automasjon som gjør dette, for eksempel en som er laget fra en blåkopi (blueprint), må du slå den av, ellers får du hvert varsel to ganger.\n\n{no_channels}",
         "data": {
           "channels": "Send til",
           "level": "Varsle om"

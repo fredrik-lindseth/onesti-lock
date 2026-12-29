@@ -88,7 +88,7 @@ python3 scripts/release_publish.py build --sha v1.5.0 --output /tmp/onesti_lock.
 shasum -a 256 ~/Downloads/onesti_lock.zip /tmp/onesti_lock.zip   # sha256sum on Linux
 ```
 
-The two sums should be equal, and from 1.5.0 on equal to the one in the release note. From 1.5.1 on, `just release-verify vX.Y.Z` checks the tag, the ZIP and the attestation in one go.
+The two sums should be equal, and from 1.5.0 on equal to the one in the release note. From 1.6.0 on, `just release-verify vX.Y.Z` checks the tag, the ZIP and the attestation in one go.
 
 Releases after 1.5.0 are [locked by GitHub](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases) when they are published: the tag and the ZIP can no longer be replaced, only the title and the notes.
 

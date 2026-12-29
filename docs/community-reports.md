@@ -24,6 +24,14 @@ converter and quirk sources, and the vendor's product pages and app listings.
 The counts below were made from that archive and can be redone. Rerunning the
 fetch says what has arrived since.
 
+## Code Pro keypad locking (#7)
+
+A Code Pro owner gets no activity when locking with the outside `*` or the inside `#` button (**anecdote**).[^code7] The inside button is explained: it reports the same value as remote locking and auto-lock (**measured**),[^code7inside] so the activity sensor leaves it out while the event still fires. What the outside button sends is unknown. The test that would settle it is in [debugging.md](debugging.md#code-pro-keypad-locking-does-not-update-activity).
+
+[^code7]: [Issue #7](https://github.com/fredrik-lindseth/onesti-lock/issues/7), without payload or versions.
+
+[^code7inside]: `0x05010000` for all three on firmware 4.8.02, in an [upstream comment](https://github.com/zigpy/zha-device-handlers/pull/4881#issuecomment-5226901394).
+
 ## What people actually complain about
 
 A census: every archived thread read through, one count per problem,

@@ -76,7 +76,7 @@
       },
       "name_slot": {
         "title": "Navngiv bruger",
-        "description": "Giv et pladsnummer (0-999) et navn. Brug det til RFID-brikker, fingeraftryk, masterkoderne og andet, der ikke indstilles via PIN-menuen. Lad navnet stå tomt for at fjerne det.",
+        "description": "Giv et pladsnummer (0-999) et navn. Brug det til RFID-brikker, fingeraftryk, masterkoderne og andet, der ikke indstilles via PIN-menuen. En plads med navn uden for de ti på listen får sin egen sensor. Lad navnet stå tomt for at fjerne det.",
         "data": {
           "slot": "Pladsnummer",
           "name": "Navn"
@@ -226,7 +226,7 @@
     },
     "set_name": {
       "name": "Navngiv plads",
-      "description": "Indstil eller ændr navnet på en plads uden at ændre PIN-koden. Kun administratorer kan bruge handlingen.",
+      "description": "Indstil eller ændr navnet på en plads uden at ændre PIN-koden. En plads uden for de ti, der altid har en sensor, får en, så længe den har et navn eller en PIN-kode. Kun administratorer kan bruge handlingen.",
       "fields": {
         "slot": {
           "name": "Plads",

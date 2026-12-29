@@ -1,5 +1,6 @@
 # Exceptions from `just zizmor`, each with its reason. The line numbers follow
-# the file: move the line and the exception has to move with it.
+# the file. When the line moves, the exception has to be updated, or the check
+# can fail.
 rules:
   unpinned-uses:
     ignore:

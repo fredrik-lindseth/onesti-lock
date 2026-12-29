@@ -76,7 +76,7 @@
       },
       "name_slot": {
         "title": "Name a user slot",
-        "description": "Give a slot (0-999) a name. Use it for RFID tags, fingerprints, the master codes and anything else not set through the PIN menu. Leave the name empty to remove it.",
+        "description": "Give a slot (0-999) a name. Use it for RFID tags, fingerprints, the master codes and anything else not set through the PIN menu. A named slot outside the ten in the list gets a sensor of its own. Leave the name empty to remove it.",
         "data": {
           "slot": "Slot number",
           "name": "Name"
@@ -226,7 +226,7 @@
     },
     "set_name": {
       "name": "Set slot name",
-      "description": "Set or change the name for a slot without changing the PIN. Only administrators can use this action.",
+      "description": "Set or change the name for a slot without changing the PIN. A slot outside the ten that always have a sensor gets one while it has a name or a PIN. Only administrators can use this action.",
       "fields": {
         "slot": {
           "name": "Slot",

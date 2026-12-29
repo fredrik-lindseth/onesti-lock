@@ -8,7 +8,7 @@ How the test suites are set up and why they are kept apart. The suites, what eac
 
 `python3 scripts/ci_sim.py` runs the same ruff check as CI and then the suite in the unit environment (`.venv-unit` through uv, as `just test-unit`) with those modules blocked, which is the only way to catch a stray import before CI does. It runs there rather than in the Python that started it because a Python without bleak skips the bleak tests, and a run with skips is not CI's answer.
 
-`pytest tests/ -q` works in any Python with pytest and cryptography, and skips the bleak tests without bleak. `pyyaml` is only read by tests: the ones that parse the workflow files and `quality_scale.yaml` skip without it (`pytest.importorskip`), and without them nothing checks that `release.yml` still attests before it publishes.
+`pytest tests/ -q` works in any Python with pytest, pyyaml and cryptography, and skips the bleak tests without bleak. `pyyaml` is only read by tests: most of the ones that parse the workflow files and `quality_scale.yaml` skip without it (`pytest.importorskip`), and without them nothing checks that `release.yml` still attests before it publishes. `tests/test_workflow_security.py` fails instead of skipping.
 
 ## Two Home Assistant targets, one venv each
 

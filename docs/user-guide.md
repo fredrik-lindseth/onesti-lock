@@ -6,7 +6,15 @@ What the integration gives you once a lock is set up, and how to use it. Install
 
 ZHA owns the lock itself: the lock entity, the battery, and whatever sensors ZHA's quirk adds. This integration adds names, activity and PIN management. On Home Assistant 2026.8 and newer that is a device of its own, named after the model and the last four characters of the address and shown under ZHA's device for the same lock. On older releases it is also a device of its own, but not linked to ZHA's. Entities named `sensor.onesti_products_as_*` come from ZHA's quirk, not from here.
 
-Each lock gets ten slot sensors, one activity sensor and three diagnostic sensors that are off by default. The slot sensors start at the first user slot (see [Managing access](#managing-access)), so slots 3-12 by default and 1-10 on a Code Pro set to one master slot. Changing that setting moves the row and removes the sensors that fell out of it. A slot sensor shows the name on the slot, or "Vacant", with `slot_id` and `has_pin` as attributes.
+Each lock gets ten slot sensors, one activity sensor and three diagnostic sensors that are off by default. The slot sensors start at the first user slot (see [Managing access](#managing-access)), so slots 3-12 by default and 1-10 on a Code Pro set to one master slot. Changing that setting moves the row and removes the sensors that fell out of it. A slot sensor shows the name on the slot, "Slot 5" for a slot with a PIN and no name, or "Vacant", with `slot_id` and `has_pin` as attributes.
+
+A slot outside the row, up to 999 and master slots included, has a sensor as long as Home Assistant has a name or a PIN stored for it. It appears when you name the slot or set a PIN on it, and is removed when both are gone, without a restart. On a master slot `has_pin` is `null`: the code there is never set from here, so there is no telling. A code, tag or finger added on the lock or in an app gets no sensor until you name its slot under **Configure → Name a user slot**. If you do not know the number, use the code once and read `user_slot` on the activity sensor.
+
+`has_pin` says whether Home Assistant set a PIN on the slot. On a slot you named because its code was set in an app or on the keypad, it is `false` although the code works. A slot above the PIN capacity the lock reports can be named and shown, but `set_pin` refuses it ([From services](#from-services)).
+
+Emptying a slot outside the row removes its sensor. If you fill the slot again later, older Home Assistant releases have forgotten the name, area and entity ID you gave the sensor: 2025.6.0 loses them, 2026.12.4 brings them back.
+
+The integration does not go looking for those slots, on purpose. The lock sleeps and runs on batteries, and finding them would mean asking it about up to a thousand slots over Zigbee, one request each. A lock that does not answer is woken with a lock command, which locks an unlocked door ([Limitations](#limitations)).
 
 The activity sensor reads like "Kari unlocked with code" and has these attributes:
 
@@ -40,7 +48,7 @@ The PIN capacity and allowed code length are read from the lock once, the first 
 
 ## Managing access
 
-The menu under **Settings → Devices & Services → Onesti Lock → Configure** is described in the [README](../README.md#managing-access). It covers the ten slots from the first user slot; everything else goes through the actions below.
+The menu under **Settings → Devices & Services → Onesti Lock → Configure** is described in the [README](../README.md#managing-access). Set PIN code covers the ten slots from the first user slot; a PIN on any other slot goes through the actions below.
 
 The first user slot is the Settings value in that menu, 3 by default. Which slots are master on which model, and where the manuals put fingerprints and key tags, is in [slot-numbering.md](slot-numbering.md).
 
@@ -146,7 +154,7 @@ automation:
 
 With more than one lock, add `ieee` to `event_data`, see [Multiple locks](#multiple-locks).
 
-The [unlock notification](../README.md#blueprints) blueprint sends "Kari unlocked via keypad" to your phone, so while you are out you can see whether it was the cleaner, the neighbour feeding the cat or one of the family.
+Two [blueprints](../README.md#blueprints) send "Kari unlocked via keypad" without any YAML: Phone notification to one phone you pick from a list, Unlock notification to any notify service, such as a group of phones. So while you are out you can see whether it was the cleaner, the neighbour feeding the cat or one of the family.
 
 Give each child a slot with their own code or tag and trigger on the name, for a message when one of them comes home on a weekday afternoon:
 
@@ -186,7 +194,7 @@ English, Norwegian (bokmål), Swedish and Danish. Sensor states, entity names, o
 
 4. **RFID and fingerprint enrollment** only works from the keypad or the BLE app, not over Zigbee.
 
-5. **Slot state drift.** If PINs are changed on the keypad or in another app, the slot data here falls out of sync, and nothing here can show it: "View user slots" lists what Home Assistant has stored, not what is on the lock. Try the code on the keypad to find out. Setting the code again from here brings the two back in line.
+5. **Slot state drift.** If PINs are changed on the keypad or in another app, the slot data here falls out of sync, and nothing here can show it: "View user slots" lists what Home Assistant has stored, not what is on the lock, and the slot sensors show the same. Try the code on the keypad to find out. Setting the code again from here brings the two back in line.
 
 6. **No OTA firmware updates over Zigbee.** The module lists the OTA Upgrade cluster, but no firmware image for it exists in the community zigbee-OTA index, so ZHA has nothing to offer.
 

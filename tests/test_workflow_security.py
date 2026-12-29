@@ -2,7 +2,7 @@
 
 zizmor finds most of this and more, but it needs the network to install and is
 one step in ci.yml. These run with the suite, and one of them checks that the
-zizmor step is still there.
+zizmor step is still there and that the recipe behind it runs zizmor.
 """
 
 from __future__ import annotations
@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-yaml = pytest.importorskip("yaml")
+# Imported, not importorskip: without PyYAML this file has to fail, not go quiet.
+import yaml
 
 REPO = Path(__file__).resolve().parents[1]
 GITHUB = REPO / ".github"
@@ -107,6 +108,40 @@ def test_the_release_waits_for_zizmor() -> None:
         if step.get("run") == "just zizmor"
     ]
     assert "if" not in step and not step.get("continue-on-error", False)
+
+
+def recipe(justfile: str, name: str) -> list[str]:
+    """The command lines of a just recipe, comments left out."""
+    (body,) = re.findall(rf"^{name}:\n((?:[ \t]+.*\n?)+)", justfile, re.MULTILINE)
+    return [line.strip() for line in body.splitlines() if line.strip() and not line.strip().startswith("#")]
+
+
+def runs_zizmor(commands: list[str]) -> bool:
+    """One pinned zizmor over .github/, whose exit code is the recipe's."""
+    return len(commands) == 1 and bool(
+        re.fullmatch(r"uvx zizmor==\d+\.\d+\.\d+ --offline --strict-collection --min-severity medium \.github/", commands[0])
+    )
+
+
+def test_the_zizmor_recipe_runs_zizmor() -> None:
+    """A green `just zizmor` means nothing if the recipe is emptied or ignores the result."""
+    assert runs_zizmor(recipe((REPO / "justfile").read_text(encoding="utf-8"), "zizmor"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "true",
+        "echo zizmor",
+        "uvx zizmor --min-severity medium .github/",
+        "uvx zizmor==1.33.1 --min-severity high .github/",
+        "uvx zizmor==1.33.1 --min-severity medium .github/ || true",
+        "-uvx zizmor==1.33.1 --min-severity medium .github/",
+        "uvx zizmor==1.33.1 --no-exit-codes --min-severity medium .github/",
+    ],
+)
+def test_the_recipe_check_sees_a_breach(command: str) -> None:
+    assert not runs_zizmor(recipe(f"zizmor:\n    {command}\n", "zizmor"))
 
 
 def test_dependabot_keeps_the_pins_fresh() -> None:

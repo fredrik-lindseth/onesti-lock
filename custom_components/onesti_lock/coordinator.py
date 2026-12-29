@@ -11,7 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from . import pin_rules
-from .const import CONF_IEEE, DEFAULT_SLOT
+from .const import CONF_IEEE, DEFAULT_SLOT, MAX_SLOTS, NUM_USER_SLOTS
 from .zha import SendOutcome, ZhaLockTransport, is_zha_loaded
 
 if TYPE_CHECKING:
@@ -236,6 +236,32 @@ class OnestiCoordinator:
         """Lowest slot PIN writes and clears may touch on this lock."""
         return pin_rules.first_user_slot(self.entry.options)
 
+    def slot_row(self) -> range:
+        """The slots that always have a sensor, whatever they hold.
+
+        Built from the first user slot this setup started with, not the
+        current option: changing the option reloads the entry, and until
+        then the sensors are still the old row.
+        """
+        first = self.setup_first_user_slot
+        return range(first, first + NUM_USER_SLOTS)
+
+    def extra_slots(self) -> list[int]:
+        """Slots outside the row that have a name or a PIN we know of.
+
+        Read from storage only. The lock is never asked, since every
+        request costs battery, so a code set on the keypad or in an app is
+        unknown until someone names its slot.
+        """
+        row = self.slot_row()
+        return [
+            slot
+            for slot in range(MAX_SLOTS)
+            if slot not in row
+            and (data := self._slots.get(str(slot)))
+            and (data["name"] or data["has_pin"])
+        ]
+
     def _check_writable(self, slot: int) -> None:
         """Refuse PIN writes and clears on reserved master slots.
 
@@ -415,9 +441,15 @@ class OnestiCoordinator:
         self._listeners = [cb for cb in self._listeners if cb != callback]
 
     def _notify_listeners(self) -> None:
-        """Notify all listeners of data change."""
-        for callback in self._listeners:
-            callback()
+        """Notify all listeners of data change.
+
+        A listener can add or remove slot sensors, and with them their
+        listeners. A removed one must not write state for an entity that is
+        gone, and an added one has just had its first state written.
+        """
+        for callback in list(self._listeners):
+            if callback in self._listeners:
+                callback()
 
 
 # The entry's runtime_data is its coordinator. HA drops runtime_data on

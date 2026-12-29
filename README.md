@@ -27,7 +27,7 @@ ZHA alone gives you the lock entity, the battery level and whatever sensors its 
 - Codes kept out of the log: the attribute where the lock reports the last used PIN is never read, and digit runs in logged error text are masked. What this cannot cover is under [Security](#security).
 - A command that times out wakes the lock and is retried, and the answer is told apart as delivered, refused by the lock, or never reached.
 - An activity sensor that survives a restart and ignores system relocking, so "Kari unlocked with code" is not overwritten two seconds later.
-- The `onesti_lock_activity` event for every decoded operation, and three blueprints.
+- The `onesti_lock_activity` event for every decoded operation, and four blueprints.
 - Further locks offered as discoveries from ZHA, a repair issue when ZHA stops delivering events, and a diagnostics download with no PIN, no address and no slot names.
 
 The stock quirk has a last PIN code sensor of its own. It is off by default, but enabled it puts the code last typed on the door in clear text in Home Assistant's state and recorder.
@@ -98,9 +98,9 @@ Removing the integration is in the [user guide](docs/user-guide.md#removing-the-
 
 ## What you get
 
-Each lock gets ten slot sensors (the name on the slot and whether it has a PIN), an activity sensor that reads like "Kari unlocked with code" and survives a restart, and three diagnostic sensors with the lock's PIN capacity and code length, off by default. The lock entity and the battery stay with ZHA. Every decoded operation also fires `onesti_lock_activity` with slot, name, action and source, which is what automations trigger on. Nothing is polled: the lock reports on its own. Attributes, event payload and automation examples are in the [user guide](docs/user-guide.md#entities).
+Each lock gets ten slot sensors (the name on the slot and whether it has a PIN), one more for every other slot you have given a name or a PIN, an activity sensor that reads like "Kari unlocked with code" and survives a restart, and three diagnostic sensors with the lock's PIN capacity and code length, off by default. The lock entity and the battery stay with ZHA. Every decoded operation also fires `onesti_lock_activity` with slot, name, action and source, which is what automations trigger on. Nothing is polled: the lock reports on its own. Attributes, event payload and automation examples are in the [user guide](docs/user-guide.md#entities).
 
-Four actions, `onesti_lock.set_pin`, `clear_pin`, `set_name` and `clear_slot`, do from automations and scripts what the Configure menu does by hand, and reach every slot rather than the ten listed ones ([From services](docs/user-guide.md#from-services)). Only administrators and automations can use them.
+Four actions, `onesti_lock.set_pin`, `clear_pin`, `set_name` and `clear_slot`, do from automations and scripts what the Configure menu does by hand, and reach slots beyond the ten listed ones: `set_name` takes any slot from 0 to 999, `clear_pin` and `clear_slot` any user slot, and `set_pin` stops at the PIN capacity the lock reports ([From services](docs/user-guide.md#from-services)). Only administrators and automations can use them.
 
 Strings come in English, Norwegian (bokmål), Swedish and Danish, following the Home Assistant server language ([Languages](docs/user-guide.md#languages)).
 
@@ -110,11 +110,11 @@ Strings come in English, Norwegian (bokmål), Swedish and Danish, following the 
 
 - **Set PIN code**: pick a slot, enter a name and a code.
 - **Clear PIN code**: lists only the slots with a code, and removes it. The name stays.
-- **Name a user slot**: any slot from 0 to 999, master slots included, for tags, fingerprints, the master code and so on. An empty name removes it.
-- **View user slots**: the master slots and the ten user slots.
+- **Name a user slot**: any slot from 0 to 999, master slots included, for tags, fingerprints, the master code and so on. An empty name removes it. A slot outside the ten gets its own sensor while it has a name or a PIN.
+- **View user slots**: the master slots, the ten user slots, and any other slot with a name or a PIN.
 - **Settings**: how many slots from 0 up hold master codes on this lock (1-3, default 3). User slots start after them, and nothing in Home Assistant writes a PIN to them. A Code Pro has only one master slot, so set it to 1 there. Slot 0 is never written, whatever the setting.
 
-Set PIN code and View user slots cover the ten slots from the first user slot; the `set_pin` action reaches anything higher. The PIN length is whatever the lock reports, 4-8 digits until it has, and a code the lock refuses is reported as refused, not as unreachable.
+Set PIN code covers the ten slots from the first user slot; the `set_pin` action reaches higher, up to the PIN capacity the lock reports. The PIN length is whatever the lock reports, 4-8 digits until it has, and a code the lock refuses is reported as refused, not as unreachable.
 
 Names live in Home Assistant, codes on the lock. Tags and fingerprints are enrolled at the lock and named here, so events show "Fredrik" instead of "Slot 3" ([Managing access](docs/user-guide.md#managing-access) in the user guide).
 
@@ -124,8 +124,10 @@ Slot 0 is the master code on every model, and on all but the Code Pro slots 1 an
 
 The Marketplace (HACS before Home Assistant 2026.11) installs the integration but not the blueprints. Import each one from its button, or copy the link on its name and paste it under **Settings → Automations & Scenes → Blueprints → Import Blueprint**.
 
-- [**Unlock notification**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_activity_notify.yaml) tells you who unlocked and how. It reads the activity sensor, so it needs this integration.<br>
+- [**Unlock notification**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_activity_notify.yaml) tells you who unlocked and how, through any notify service you type in, a group of phones included. It reads the activity sensor, so it needs this integration.<br>
   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Funlock_activity_notify.yaml)
+- [**Phone notification**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_phone_notify.yaml) pushes "Kari unlocked via keypad @ 14:32" to one phone with the Home Assistant app, which you pick from a list. It needs this integration too.<br>
+  [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Funlock_phone_notify.yaml)
 - [**Connectivity alert**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/lock_connectivity_alert.yaml) notifies you when the lock goes offline or comes back. It uses ZHA's lock entity and works without this integration.<br>
   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Flock_connectivity_alert.yaml)
 - [**Goodnight lock**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/goodnight_lock.yaml) locks the door at a set time. Also ZHA's lock entity only.<br>

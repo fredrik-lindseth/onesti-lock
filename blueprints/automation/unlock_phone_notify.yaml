@@ -1,0 +1,75 @@
+blueprint:
+  name: "Onesti Lock: notify a phone on unlock"
+  description: >
+    Sends a push notification to a phone running the Home Assistant app when
+    someone unlocks the door. The title says what happened and the message
+    says who did it, how and when, for example "Kari unlocked via keypad
+    @ 14:32". One phone per automation. Needs the Onesti Lock integration
+    to identify the user.
+  domain: automation
+  input:
+    activity_sensor:
+      name: Activity sensor
+      description: Pick the "Last activity" sensor from the Onesti Lock integration
+      selector:
+        entity:
+          filter:
+            - integration: onesti_lock
+    phone:
+      name: Phone
+      description: The phone to notify, as listed under the Mobile App integration
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    only_unlock:
+      name: Unlock only
+      description: Notify on unlocking only, not on locking
+      default: true
+      selector:
+        boolean:
+
+# Two people through the door in quick succession are two notifications.
+mode: queued
+max: 5
+
+# Blueprint inputs are not visible to templates until bound as variables.
+variables:
+  only_unlock: !input only_unlock
+
+# No from, to or not_from here: with any of them Home Assistant ignores a
+# change in attributes alone, and the same person unlocking twice changes
+# nothing but the timestamp attribute.
+triggers:
+  - trigger: state
+    entity_id: !input activity_sensor
+
+conditions:
+  # A new activity, not the sensor going away, coming back or being renamed.
+  - condition: template
+    value_template: >
+      {% set gone = ['unknown', 'unavailable'] %}
+      {{ trigger.from_state is not none and trigger.to_state is not none
+         and trigger.from_state.state not in gone
+         and trigger.to_state.state not in gone
+         and (trigger.from_state.state != trigger.to_state.state
+              or trigger.from_state.attributes.get('timestamp')
+                 != trigger.to_state.attributes.get('timestamp')) }}
+  - condition: template
+    value_template: >
+      {{ not only_unlock or trigger.to_state.attributes.get('action') == 'unlock' }}
+
+actions:
+  # Read from the trigger: by the time a queued run starts, the sensor can
+  # already show the next activity. The time is last_updated, as last_changed
+  # stands still when the same person unlocks twice.
+  - variables:
+      user_name: "{{ trigger.to_state.attributes.get('user_name') or 'Unknown' }}"
+      source: "{{ trigger.to_state.attributes.get('source') or 'unknown' }}"
+      action: "{{ trigger.to_state.attributes.get('action') or 'unknown' }}"
+      time: "{{ trigger.to_state.last_updated | as_local | as_timestamp | timestamp_custom('%H:%M') }}"
+  - device_id: !input phone
+    domain: mobile_app
+    type: notify
+    title: "Door {{ 'unlocked' if action == 'unlock' else 'locked' }}"
+    message: "{{ user_name }} {{ 'unlocked' if action == 'unlock' else 'locked' }} via {{ source }} @ {{ time }}"

@@ -13,6 +13,7 @@ only into raw numbers.
 5. The repo is public and written in English: code, comments, docs and commit messages. Work is tracked outside the repo, so no tracker ids or tracker names in files or commits. GitHub issue numbers (#6) are fine.
 6. Vendor manuals are the source for slot rules and lock behaviour. Run `python3 scripts/fetch_manuals.py` once, then read the `.txt` extracts in `docs/manuals/`. The same script fetches the vendor's 2021 Zigbee spec, two 2021 Zigbee sniffs, a Z2M log and a ZHA diagnostics dump plus debug log from a Code Pro nobody here owns; `docs/zigbee-protocol/zigbee-captures.md` says what each of them answers. The files are gitignored, and `docs/manuals/README.md` lists what exists and where it came from. `pdftotext` drops footnotes from some of the PDFs, so render the page before concluding that a sentence is not there.
    - The same README's "Living sources" table is the archive of what other people have written: every forum thread, every GitHub issue and PR in the four upstream projects, the converter and quirk sources, and the vendor's pages and app listings. `python3 scripts/fetch_manuals.py --living` refetches them all, says which ones grew since last time, and writes the new date and size into the table, so `git diff` on that file is the answer to "what is new". `--check` reports without writing. Read the archive before searching the web again, and say in `docs/community-reports.md` what the reading found.
+7. The maintainer's commits are signed, so never commit with `--no-gpg-sign`; commits from outside contributors may be unsigned, and `SECURITY.md` says both.
 
 ## Architecture
 
@@ -35,8 +36,8 @@ Three layers, each described in full in `docs/technical.md`; the file names belo
 | `custom_components/onesti_lock/events.py`      | Operation event decoding, system-lock rule, event listener (no HA imports)                                       |
 | `custom_components/onesti_lock/config_flow.py` | Config flow (device selection, discovery, reconfigure) + Options flow (PIN management UI, reserved-slots setting) |
 | `custom_components/onesti_lock/entity.py`      | OnestiEntity and the device every entity hangs on: keys, model, serial number, link to ZHA's device              |
-| `custom_components/onesti_lock/sensor.py`      | Slot sensor row that follows `reserved_slots`, restored Activity sensor, three diagnostic capability sensors off by default |
-| `custom_components/onesti_lock/services.py`    | set_pin, clear_pin, set_name, clear_slot; lock picked by device_id or ieee; administrators only                  |
+| `custom_components/onesti_lock/sensor.py`      | Slot sensor row that follows `reserved_slots`, sensors for named or PIN-holding slots outside it, restored Activity sensor, three diagnostic capability sensors off by default |
+| `custom_components/onesti_lock/services.py`    | set_pin, clear_pin, set_name, clear_slot; lock picked by device_id or ieee; administrators only                                       |
 | `custom_components/onesti_lock/services.yaml`  | Service fields, including the device selector                                                                    |
 | `custom_components/onesti_lock/pin_rules.py`   | Slot/PIN validation, reserved slots, PIN length floor (pure logic, no HA imports)                                |
 | `custom_components/onesti_lock/redact.py`      | Masks digit runs in error text before it is logged (pure logic, no HA imports)                                   |
@@ -117,7 +118,7 @@ Short and dry, as a person would write it. Fewer words beat more; a sentence tha
 
 ```bash
 just test-unit              # tests/ in the unit group, as CI runs it
-pytest tests/ -q            # any Python with pytest and cryptography; skips the bleak tests without bleak
+pytest tests/ -q            # any Python with pytest, pyyaml and cryptography; skips the bleak tests without bleak
 just lint                   # ruff, in the release pyproject.toml pins
 just zizmor                 # security check of .github/, run it after any change there
 python3 scripts/ci_sim.py   # ruff, then tests/ with homeassistant/voluptuous/zigpy blocked, as CI sees it
@@ -143,7 +144,7 @@ Fredrik's Home Assistant is reachable as `ssh ha-local`; `scripts/ha.sh` wraps t
 3. Bump `version` in `custom_components/onesti_lock/manifest.json`, and in the same edit replace `Unreleased` in that version's CHANGELOG heading with the date, `## [X.Y.Z] - YYYY-MM-DD`. CI checks the manifest version's section for a date, so an undated heading turns the release commit red and the release never starts. The manifest is the only version that counts: `pyproject.toml` holds a `0.0.0` placeholder that nothing reads, so leave it. `python3 scripts/release_notes.py X.Y.Z --short --require-date` runs that check here, before the push.
 4. Commit as `chore: release X.Y.Z`, without `[skip ci]`. GitHub skips every workflow for a push whose head commit carries it, the release included. That happened with 1.3.0: the bump commit had `[skip ci]`, so the tag landed on the next push, a docs commit.
 5. Push to `main` and wait for the run: `gh run watch -R fredrik-lindseth/onesti-lock`.
-6. Check the result: `just release-verify vX.Y.Z`.
+6. Check the result: `just release-verify vX.Y.Z`. It stops on v1.4.0 and v1.5.0, see `SECURITY.md`.
 
 HACS installs `onesti_lock.zip` from the release (`zip_release` in `hacs.json`), not the tag's source tree, because a source tree cannot be attested. `hide_default_branch` is required alongside `zip_release`; without it, installing the default branch 404s because there is no ZIP there. Releases up to 1.3.0 predate the flow, and `FIRST_ZIP_VERSION` in `release_publish.py` says how they are treated.
 
@@ -166,7 +167,7 @@ cannot review it, so change `CHANGELOG.md` instead.
 ## Common tasks
 
 - **Add a source type**: update `SOURCE_MAP` in `events.py`, `SOURCE_*` in `const.py`, and `lock_<source>`/`unlock_<source>` in the `common` section of all four `translations/*.json` and `strings.json`.
-- **Change the slot range**: the master/user split is the `reserved_slots` option, which a user changes in Settings, not in code. In `const.py`, `SLOT_FIRST_USER` is only its default, and `RESERVED_SLOTS_MIN`/`RESERVED_SLOTS_MAX` are its bounds (keep MIN at 1 so slot 0 stays protected). `NUM_USER_SLOTS` sets the list length and `MAX_SLOTS` the absolute ceiling. Update the model table in README and `docs/slot-numbering.md` in the same change.
+- **Change the slot range**: the master/user split is the `reserved_slots` option, which a user changes in Settings, not in code. In `const.py`, `SLOT_FIRST_USER` is only its default, and `RESERVED_SLOTS_MIN`/`RESERVED_SLOTS_MAX` are its bounds (keep MIN at 1 so slot 0 stays protected). `NUM_USER_SLOTS` sets the list length (slots outside it get a sensor only while they have a name or a PIN, `extra_slots()` in `coordinator.py`) and `MAX_SLOTS` the absolute ceiling. Update the model table in README and `docs/slot-numbering.md` in the same change.
 - **Add a lock model**: add the model string to `SUPPORTED_MODELS` in `const.py` and the model table in README. The list is informational: the config flow offers any Onesti Products AS device with a Door Lock cluster and only logs a warning for an unknown model string.
 - **Change the stored shape**: keep `DEFAULT_SLOT` in `const.py` as the whole slot schema, bump `MINOR_VERSION` in `config_flow.py`, and add a step to `async_migrate_entry` with a test in `tests_ha/test_lifecycle.py`.
 - **Add a user-facing string**: add it to `strings.json`, all four `translations/*.json` (`en.json` identical to `strings.json`), and read it through `localize.py` or HA's `entity`/`exceptions`/`issues` sections.

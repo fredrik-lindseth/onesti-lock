@@ -37,11 +37,12 @@ architecture and this has to run on an amd64 runner and an arm64 laptop.
 | `config_flow_runs` | The config flow starts and aborts with `zha_not_found` |
 | `options_flow_opens` | The PIN menu opens with exactly the options the translations name |
 | `translations_load` | Every English string in the ZIP is served by `frontend/get_translations` |
-| `blueprints_parse` | Home Assistant loads all three blueprints without an error |
+| `blueprints_parse` | Home Assistant loads all four blueprints without an error |
 | `blueprints_instantiate` | An automation built from each blueprint validates and runs |
 | `blueprint_goodnight_locks` | Triggering the goodnight automation locks the stand-in lock |
 | `blueprint_connectivity_notifies` | A lock coming back from unavailable produces the blueprint's notification |
 | `blueprint_unlock_notifies` | An unlock on the activity sensor notifies who did it and how, a lock does not |
+| `blueprint_phone_notifies` | Two unlocks by the same person are two pushes to the registered phone, with the title, the text and the time, a lock is none |
 | `migration_reaches_current_version` | The 2.1 and 2.2 entries are stored at the installed version and set up |
 | `migration_2_1_strips_has_rfid` | An entry that skipped a step keeps its slot and loses `has_rfid` |
 | `migration_rewrites_registry_keys` | Entity unique ids and the device identifier are keyed on the entry id, nothing duplicated |
@@ -95,9 +96,18 @@ disk, which is where the risk of a 2.3 migration actually sits.
 The blueprints are repo files a user imports by hand, not part of the ZIP, so
 they are copied from the working tree. Each one is instantiated through the
 config API and then triggered: the goodnight automation by hand, since its own
-trigger is a time of day, and the other two by the state changes they listen
-for. The notifications they send are read back out of Home Assistant, so the
-templates and the text in them are covered.
+trigger is a time of day, and the other three by the state changes they listen
+for. The notifications they send are read back, two of them out of Home
+Assistant and the phone's off its push URL, so the templates and the text in
+them are covered.
+
+`unlock_phone_notify.yaml` needs a phone, because Home Assistant validates its
+action against a device that exists. The driver registers one through the
+registration API the companion app uses, with made-up details and a push URL
+on the container's own loopback, where the driver itself listens. What arrives
+there is what Home Assistant would have handed to the push service. The way
+from that service to a real phone, and how the phone shows it, is not covered,
+and neither is the local push channel an app can use instead of the URL.
 
 What triggers them is a state, not the `onesti_lock_activity` event: none of
 the blueprints listen for the event. The activity sensor's state is written
@@ -141,5 +151,7 @@ filter, a blueprint whose action does not validate fails
 `_migrate_to_entry_id_keys` that skips the entity half fails
 `migration_rewrites_registry_keys` with 18 entities where 14 belong, the four
 seeded ones still on the IEEE address and a `sensor.front_door_slot_3_2`
-beside the one the user had. Run one of those again after changing what a
+beside the one the user had. `blueprint_phone_notifies` fails on a changed
+title, on a blueprint that ignores a second unlock by the same person, and on
+one that lets a lock through. Run one of those again after changing what a
 check asserts, or you have a test that cannot fail.

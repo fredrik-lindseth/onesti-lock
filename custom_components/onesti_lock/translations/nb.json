@@ -76,7 +76,7 @@
       },
       "name_slot": {
         "title": "Navngi bruker",
-        "description": "Gi et slot-nummer (0-999) et navn. Bruk det for RFID-brikker, fingeravtrykk, masterkodene og annet som ikke settes via PIN-menyen. La navnet stå tomt for å fjerne det.",
+        "description": "Gi et slot-nummer (0-999) et navn. Bruk det for RFID-brikker, fingeravtrykk, masterkodene og annet som ikke settes via PIN-menyen. En slot med navn utenfor de ti i listen får sin egen sensor. La navnet stå tomt for å fjerne det.",
         "data": {
           "slot": "Slot-nummer",
           "name": "Navn"
@@ -226,7 +226,7 @@
     },
     "set_name": {
       "name": "Navngi slot",
-      "description": "Sett eller endre navnet på en slot uten å endre PIN-koden. Bare administratorer kan bruke handlingen.",
+      "description": "Sett eller endre navnet på en slot uten å endre PIN-koden. En slot utenfor de ti som alltid har en sensor, får en så lenge den har navn eller PIN-kode. Bare administratorer kan bruke handlingen.",
       "fields": {
         "slot": {
           "name": "Slot",

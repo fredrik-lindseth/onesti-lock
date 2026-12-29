@@ -76,7 +76,7 @@
       },
       "name_slot": {
         "title": "Namnge användare",
-        "description": "Ge ett platsnummer (0-999) ett namn. Använd det för RFID-taggar, fingeravtryck, masterkoderna och annat som inte ställs in via PIN-menyn. Lämna namnet tomt för att ta bort det.",
+        "description": "Ge ett platsnummer (0-999) ett namn. Använd det för RFID-taggar, fingeravtryck, masterkoderna och annat som inte ställs in via PIN-menyn. En plats med namn utanför de tio i listan får en egen sensor. Lämna namnet tomt för att ta bort det.",
         "data": {
           "slot": "Platsnummer",
           "name": "Namn"
@@ -226,7 +226,7 @@
     },
     "set_name": {
       "name": "Namnge plats",
-      "description": "Ställ in eller ändra namnet på en plats utan att ändra PIN-koden. Bara administratörer kan använda åtgärden.",
+      "description": "Ställ in eller ändra namnet på en plats utan att ändra PIN-koden. En plats utanför de tio som alltid har en sensor får en så länge den har ett namn eller en PIN-kod. Bara administratörer kan använda åtgärden.",
       "fields": {
         "slot": {
           "name": "Plats",

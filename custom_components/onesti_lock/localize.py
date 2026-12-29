@@ -115,6 +115,12 @@ def format_slot_label(strings: Mapping[str, str], slot: int, name: str) -> str:
     return strings.get("slot_label", "Slot {slot}: {name}").format(slot=slot, name=name)
 
 
+def format_unnamed_pin_row(strings: Mapping[str, str], slot: int) -> str:
+    """Render "Slot 5 (PIN active)" for a slot with a PIN and no name."""
+    label = strings.get("slot_fallback_name", "Slot {slot}").format(slot=slot)
+    return f"{label} {strings.get('slot_status_pin_active', '(PIN active)')}"
+
+
 def format_reserved_slot_row(
     strings: Mapping[str, str], slot: int, name: str
 ) -> str:

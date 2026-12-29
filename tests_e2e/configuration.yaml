@@ -16,6 +16,10 @@ frontend:
 api:
 config:
 
+# Serves the registration API the companion app uses, which is how the driver
+# gets the phone that unlock_phone_notify.yaml has to be pointed at.
+mobile_app:
+
 # The blueprints under blueprints/automation/onesti_lock/ are validated by
 # creating an automation from each one through the config API, which writes
 # here.

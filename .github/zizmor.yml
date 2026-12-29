@@ -1,0 +1,9 @@
+# Exceptions from `just zizmor`, each with its reason. The line numbers follow
+# the file: move the line and the exception has to move with it.
+rules:
+  unpinned-uses:
+    ignore:
+      # The nightly runs follow HACS and Home Assistant, so a stricter rule
+      # shows up before the next release does. ci.yml uses pinned SHAs.
+      - validate.yml:28
+      - hassfest.yml:27

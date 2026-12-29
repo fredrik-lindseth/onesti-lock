@@ -57,9 +57,10 @@ concurrency:
   group: release-${{ github.repository }}
   cancel-in-progress: false
 
-# Actions in this file are pinned to a commit, not a tag: these jobs can write
-# releases and sign attestations, and a tag can be moved. Bump the SHA and the
-# version comment together.
+# Actions are pinned to a commit, not a tag: these jobs can write releases and
+# sign attestations, and a tag can be moved. No checkout keeps the token in
+# .git/config, since nothing here pushes with git: the release script writes
+# through the API.
 permissions: {}
 
 jobs:
@@ -80,6 +81,7 @@ jobs:
       - name: Checkout the candidate SHA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ github.sha }}
 
       - name: Is the manifest version still unpublished?
@@ -110,7 +112,10 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
-    secrets: inherit
+    # The one secret CI uses, not `inherit`, which would hand it every secret in
+    # the repository.
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   release:
     name: Publish
@@ -145,6 +150,7 @@ jobs:
       - name: Checkout the candidate SHA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ github.sha }}
           # The ZIP is built from the git objects, and existing tags have to be
           # dereferenceable, so the whole history and the tags must be here.

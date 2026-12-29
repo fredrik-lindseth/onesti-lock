@@ -1,0 +1,15 @@
+# GitHub Actions only, so the SHA pins in the workflows stay fresh. The Python
+# packages are locked in uv.lock and bumped by hand with the test environments,
+# since most of them follow a Home Assistant release.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # A week leaves time to discover a hijacked release before it is proposed.
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]

@@ -17,10 +17,8 @@ import os
 import re
 import sys
 import time
-from datetime import datetime
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import aiohttp
 from aiohttp import web
@@ -526,6 +524,16 @@ class Driver:
             "triggering the goodnight automation locked the stand-in lock",
         )
 
+    async def _lock_name(self, entity_id: str) -> str:
+        """What the user calls the lock an entity belongs to."""
+        entity = await self.ws("config/entity_registry/get", entity_id=entity_id)
+        device = next(
+            row
+            for row in await self.ws("config/device_registry/list")
+            if row["id"] == entity["device_id"]
+        )
+        return str(device["name_by_user"] or device["name"])
+
     async def _state_is(self, entity_id: str, state: str) -> bool:
         return (await self.api(f"/api/states/{entity_id}"))["state"] == state
 
@@ -560,8 +568,7 @@ class Driver:
         Two writes: the first is the activity the sensor already held, since
         the blueprint ignores a change out of unknown, and it is a lock, which
         its condition filters away. The second is the unlock, and the text
-        that comes out is the blueprint's templates run over the activity
-        sensor's attributes.
+        that comes out is the activity sensor's own, under the lock's name.
         """
         for action, user in (("lock", "Ola"), ("unlock", "Kari")):
             await self._write_state(
@@ -580,15 +587,19 @@ class Driver:
             await asyncio.sleep(0.5)
         notification = await self._wait(
             "the unlock blueprint sent no notification for the unlock",
-            lambda: self._notification("Kari unlocked via keypad"),
+            lambda: self._notification("Kari unlocked with code"),
         )
-        if notification["title"] != "Door lock: unlock":
-            raise CheckFailed(f"the notification is titled {notification['title']!r}")
-        if await self._notification("Ola locked via keypad"):
+        name = await self._lock_name(activity_entity)
+        if notification["title"] != name:
+            raise CheckFailed(f"the notification is titled {notification['title']!r}, not {name!r}")
+        if notification["message"] != "Kari unlocked with code":
+            raise CheckFailed(f"the notification reads {notification['message']!r}")
+        if await self._notification("Ola locked with code"):
             raise CheckFailed("the blueprint notified about a lock, with unlock only set")
         self.record(
             "blueprint_unlock_notifies",
             "an unlock on the activity sensor notified who did it and how, and a lock did not",
+            title=notification["title"],
             message=notification["message"],
         )
 
@@ -601,37 +612,26 @@ class Driver:
         both unlock blueprints. The queue keeps the order, so once the second
         unlock has arrived, a push about the lock would have too.
         """
-        written = []
         for number, (action, user) in enumerate(
             (("lock", "Nils"), ("unlock", "Berit"), ("unlock", "Berit"))
         ):
-            written.append(
-                await self._write_state(
-                    activity_entity,
-                    f"{user} {action}ed with code",
-                    {
-                        "friendly_name": "Onesti Lock Last activity",
-                        "user_name": user,
-                        "user_slot": 4,
-                        "action": action,
-                        "source": "keypad",
-                        "timestamp": f"2026-01-01T12:00:0{number}+00:00",
-                    },
-                )
+            await self._write_state(
+                activity_entity,
+                f"{user} {action}ed with code",
+                {
+                    "friendly_name": "Onesti Lock Last activity",
+                    "user_name": user,
+                    "user_slot": 4,
+                    "action": action,
+                    "source": "keypad",
+                    "timestamp": f"2026-01-01T12:00:0{number}+00:00",
+                },
             )
         pushes = await self._wait(
             "the phone did not get one push for each of the two unlocks",
             lambda: self.phone.naming("Berit", 2),
         )
-        local = ZoneInfo((await self.api("/api/config"))["time_zone"])
-        expected = [
-            (
-                "Door unlocked",
-                "Berit unlocked via keypad @ "
-                f"{datetime.fromisoformat(state['last_updated']).astimezone(local):%H:%M}",
-            )
-            for state in written[1:]
-        ]
+        expected = [(await self._lock_name(activity_entity), "Berit unlocked with code")] * 2
         sent = [(push.get("title"), push["message"]) for push in pushes]
         if sent != expected:
             raise CheckFailed(f"the phone was sent {sent}, not {expected}")

@@ -65,6 +65,8 @@ data:
 | `onesti_lock.set_name`   | Sets the name, touches no code       | 0-999                  |
 | `onesti_lock.clear_slot` | Removes the PIN code and the name    | first user slot to 999 |
 
+Only administrators can use the actions. A script runs as the user who starts it, so it fails with "Unauthorized" when someone else does. An automation runs without a user and can always use them: to give others a button, let it press an `input_button` helper and have an automation trigger on that. Every user who may control entities can then set the automation off, by the button or with `automation.trigger`, and gets the action with the slot and code written in it. Users in the read-only group cannot.
+
 N is the number of PIN users the lock reports. NimlyPRO and NimlyCodePRO report 50[^fifty], so the highest slot `set_pin` takes there is 49; until the lock has reported, the ceiling is 999. `clear_pin` and `clear_slot` go to 999 so a slot filled before the limit was known can still be emptied.
 
 A mistake in the call itself (slot out of range, PIN of the wrong length, a lock that is not set up) gives an error where the call was made and nothing in the log. A lock that is unreachable or refuses the write gives an error with the reason, in the log as well.

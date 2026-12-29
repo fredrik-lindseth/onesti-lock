@@ -7,6 +7,7 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 ### Action required
 
 - **Import the unlock notification blueprint, "Onesti Lock: notify on unlock", again if you use it.** Updating the integration does not update imported blueprints. Import and overwrite it from [the Blueprints section](README.md#blueprints) of the README; your automations keep their settings.
+- **Scripts and dashboard buttons that call the lock's actions now need an administrator.** `set_pin`, `clear_pin`, `set_name` and `clear_slot` fail with "Unauthorized" when a user without administrator rights calls them, also through a script that user starts. Automations work as before. If someone else needs such a button, let it press an `input_button` helper and have an automation that triggers on the helper call the action. Every user who may control entities can then set that automation off, and gets the action with the slot and code written in it.
 
 ### Features
 
@@ -16,6 +17,7 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 
 ### Security
 
+- **The four actions are for administrators only.** Up to 1.5.0, any signed-in user could set or clear PIN codes with them, read-only users included. ZHA has lock code actions of its own, which every user who may control the lock can still call. <!--short-->
 - **SECURITY.md says what you trust when you install.** It covers what the integration can do to the lock, how PIN codes are handled, how to check both yourself, and where to report a vulnerability in private.
 
 ### Bug fixes

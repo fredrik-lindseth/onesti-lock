@@ -28,7 +28,12 @@ from .const import (
     RESERVED_SLOTS_MIN,
     SUPPORTED_MODELS,
 )
-from .localize import async_get_strings, format_reserved_slot_row, format_slot_label
+from .localize import (
+    async_get_strings,
+    format_reserved_slot_row,
+    format_slot_label,
+    format_unnamed_pin_row,
+)
 from .redact import redact_digits
 from .zha import (
     Delivery,
@@ -386,8 +391,13 @@ class OnestiLockOptionsFlow(OptionsFlow):
         first = self._coordinator().first_user_slot()
         slot_options = {}
         for i in range(first, first + NUM_USER_SLOTS):
-            name = slots.get(str(i), {}).get("name", "")
-            slot_options[str(i)] = format_slot_label(strings, i, name or vacant)
+            slot_data = slots.get(str(i), {})
+            name = slot_data.get("name", "")
+            if not name and slot_data.get("has_pin"):
+                # Not vacant: picking it replaces a code that opens the door.
+                slot_options[str(i)] = format_unnamed_pin_row(strings, i)
+            else:
+                slot_options[str(i)] = format_slot_label(strings, i, name or vacant)
 
         schema = vol.Schema(
             {
@@ -735,7 +745,10 @@ class OnestiLockOptionsFlow(OptionsFlow):
         for i in range(first):
             name = slots.get(str(i), {}).get("name", "")
             lines.append(format_reserved_slot_row(strings, i, name))
-        for i in range(first, first + NUM_USER_SLOTS):
+        # Then the ten user slots, and the slots further out that have a sensor
+        # of their own.
+        further_out = [i for i in self._coordinator().extra_slots() if i > first]
+        for i in [*range(first, first + NUM_USER_SLOTS), *further_out]:
             slot_data = slots.get(str(i), {})
             name = slot_data.get("name", "")
             has_pin = slot_data.get("has_pin", False)
@@ -745,20 +758,10 @@ class OnestiLockOptionsFlow(OptionsFlow):
             elif name:
                 line = format_slot_label(strings, i, name)
                 lines.append(f"{line} {no_pin}")
+            elif has_pin:
+                lines.append(format_unnamed_pin_row(strings, i))
             else:
                 lines.append(format_slot_label(strings, i, vacant))
-        # Then the slots further out that have a sensor of their own.
-        for i in self._coordinator().extra_slots():
-            if i < first:
-                continue
-            slot_data = self._coordinator().get_slot(i)
-            status = pin_active if slot_data["has_pin"] else no_pin
-            if name := slot_data["name"]:
-                shown = f"**{name}**" if slot_data["has_pin"] else name
-                label = format_slot_label(strings, i, shown)
-            else:
-                label = strings.get("slot_fallback_name", "Slot {slot}").format(slot=i)
-            lines.append(f"{label} {status}")
 
         # Return to menu
         if user_input is not None:

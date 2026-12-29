@@ -15,6 +15,7 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 
 ### Bug fixes
 
+- **A slot with a PIN and no name is no longer called "Vacant".** Its code opens the door, so the sensor now reads "Slot 5", and Set PIN code and View user slots say it has a PIN. An automation that compares the sensor with "Vacant" no longer matches such a slot. <!--short-->
 - **Lock events survive "Reconfigure device" in ZHA.** From Home Assistant 2026.7 that button replaces the lock inside ZHA, and the activity sensor and the `onesti_lock_activity` event went quiet afterwards, without a word, until a restart. The integration now follows the lock over. <!--short-->
 - **An ignored repair issue stays ignored.** "Lock events are not being received" came back every time the integration was reloaded, even after you had chosen Ignore. <!--short-->
 - **The unlock notification blueprint notifies every time.** The same person unlocking twice in a row gave one notification, and with "Unlock only" off you got "Unknown locked via unknown" when the sensor became unavailable. Import the blueprint again to get the fix. <!--short-->

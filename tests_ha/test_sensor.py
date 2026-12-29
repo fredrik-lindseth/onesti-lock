@@ -722,6 +722,24 @@ async def test_a_slot_with_only_a_pin_is_not_called_vacant(hass: HomeAssistant, 
     assert hass.states.get(_entity_id(hass, "slot-666")).state == "Slot 666"
 
 
+@pytest.mark.parametrize(("language", "with_pin", "vacant"), [("en", "Slot 5", "Vacant"), ("sv", "Plats 5", "Ledig")])
+async def test_a_slot_in_the_row_with_only_a_pin_is_not_called_vacant(
+    hass: HomeAssistant, mock_zha, zha_commands, language: str, with_pin: str, vacant: str
+) -> None:
+    """The code opens the door, whether or not anyone named the slot."""
+    hass.config.language = language
+    entry = await _setup_entry(hass, slots={"5": {"name": "", "has_pin": True}})
+    entity_id = _entity_id(hass, "slot-5")
+
+    state = hass.states.get(entity_id)
+    assert state.state == with_pin
+    assert state.attributes["has_pin"] is True
+
+    assert await _coordinator(hass, entry).clear_pin(5)
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == vacant
+
+
 async def test_emptying_a_slot_in_the_row_keeps_its_sensor(
     hass: HomeAssistant, mock_zha, zha_commands
 ) -> None:

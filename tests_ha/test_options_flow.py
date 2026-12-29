@@ -662,6 +662,24 @@ async def test_view_slots_follows_reserved_slots(hass: HomeAssistant, entry: Moc
     assert len(lines) == 11
 
 
+PIN_WITHOUT_A_NAME = {"slots": {"4": {"name": "", "has_pin": True}}}
+
+
+@pytest.mark.parametrize("entry_options", [PIN_WITHOUT_A_NAME])
+async def test_a_pin_without_a_name_is_not_listed_as_vacant(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """In View user slots, and in Set PIN, where it would invite overwriting a live code."""
+    result = await _open_step(hass, entry, "view_slots")
+    lines = result["description_placeholders"]["slot_status"].split("\n")
+    assert lines[3:6] == ["Slot 3: Vacant", "Slot 4 (PIN active)", "Slot 5: Vacant"]
+
+    result = await _open_step(hass, entry, "set_pin")
+    choices = _slot_choices(result)
+    assert choices["3"] == "Slot 3: Vacant"
+    assert choices["4"] == "Slot 4 (PIN active)"
+
+
 KNOWN_OUTSIDE_THE_ROW = {
     "slots": {
         "1": {"name": "Kari", "has_pin": False},

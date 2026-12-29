@@ -128,12 +128,12 @@ class OnestiSlotSensor(OnestiEntity, SensorEntity):
     @property
     def native_value(self) -> str:
         coordinator = self._coordinator
-        if self._slot not in coordinator.slot_row():
-            # Here because it has a name or a PIN, so never vacant: a PIN
-            # without a name reads "Slot 666".
-            return coordinator.get_slot_name(self._slot)
         slot_data = coordinator.get_slot(self._slot)
-        return slot_data.get("name") or coordinator.strings.get("slot_vacant", "Vacant")
+        if slot_data["name"] or slot_data["has_pin"]:
+            # A PIN without a name reads "Slot 5", never vacant: the code
+            # opens the door.
+            return coordinator.get_slot_name(self._slot)
+        return coordinator.strings.get("slot_vacant", "Vacant")
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

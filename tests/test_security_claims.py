@@ -143,6 +143,7 @@ FILE_TYPES = frozenset({".py", ".json", ".yaml", ".png"})
 LOCK_COMMANDS = [("clear_pin", "0x7"), ("clear_slot", "0x7"), ("set_pin", "0x5")]
 SERVICE_CALLS = {
     "notifier.py": [("_async_send", "notify.*"), ("_async_send", "notify.send_message")],
+    "repairs.py": [("async_step_turn_off", "recorder.purge_entities")],
     "zha.py": [("wake", "lock.lock")],
 }
 EVENTS = ["onesti_lock_activity"]
@@ -349,7 +350,7 @@ def test_the_commands_have_one_way_to_the_lock() -> None:
         assert sum(_mentions(source, method) for source in packed_sources().values()) == 1
 
 
-def test_the_only_actions_called_lock_the_door_and_notify() -> None:
+def test_the_only_actions_called_lock_the_door_notify_and_delete_history() -> None:
     assert _across(service_calls) == SERVICE_CALLS
 
 
@@ -428,13 +429,15 @@ def test_the_second_search_shows_what_the_text_says() -> None:
     assert len(groups) == promised_hits(SECURITY)
     by_file = {
         name: [group for group in groups if group.startswith(f"custom_components/onesti_lock/{name}:")]
-        for name in ("coordinator.py", "notifier.py", "zha.py")
+        for name in ("coordinator.py", "notifier.py", "repairs.py", "zha.py")
     }
     assert [re.findall(r"0x\w{4}", group) for group in by_file["coordinator.py"]] == [["0x0005"], ["0x0007"], ["0x0007"]]
     assert sum(map(len, by_file.values())) == len(groups), "a hit in a file the text does not name"
     entity, action = by_file["notifier.py"]
     assert '"notify", "send_message"' in entity
     assert '"notify", channel.channel_id' in action
+    (purge,) = by_file["repairs.py"]
+    assert '"recorder", "purge_entities"' in purge
     wake, send, read = by_file["zha.py"]
     assert '"lock", "lock"' in wake
     assert "cluster.command(command" in send

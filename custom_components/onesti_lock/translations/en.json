@@ -9,7 +9,7 @@
           "device": "Lock"
         },
         "data_description": {
-          "device": "Every Onesti lock paired with ZHA that is not set up yet, by model and IEEE address."
+          "device": "Every Onesti lock paired with Zigbee Home Automation (ZHA) that is not set up yet, by model and IEEE address."
         }
       },
       "reconfigure": {
@@ -19,7 +19,7 @@
           "device": "Lock"
         },
         "data_description": {
-          "device": "The Connect Module the lock has now, by model and IEEE address. Pair a new module with ZHA before you pick it here."
+          "device": "The Connect Module the lock has now, by model and IEEE address. Pair a new module with Zigbee Home Automation (ZHA) before you pick it here."
         }
       },
       "discovery_confirm": {
@@ -28,11 +28,11 @@
       }
     },
     "error": {
-      "device_gone": "That lock is no longer in ZHA. It may have gone to sleep, or ZHA may have restarted. Pick from the list again."
+      "device_gone": "That lock is no longer among the Zigbee devices in Home Assistant. It may have gone to sleep, or Zigbee may have restarted. Pick from the list again."
     },
     "abort": {
-      "zha_not_found": "ZHA is not installed or not set up. This integration needs ZHA to decode the lock's custom Zigbee attribute reports, which tell who used the lock. Zigbee2MQTT does not expose these events in the same way.",
-      "no_devices_found": "No Onesti locks found in ZHA.",
+      "zha_not_found": "Zigbee Home Automation (ZHA) is not installed or not set up. Onesti Lock needs ZHA to decode the lock's custom Zigbee attribute reports, which tell who used the lock. Zigbee2MQTT does not expose these events in the same way.",
+      "no_devices_found": "No Onesti locks found in Zigbee Home Automation (ZHA).",
       "already_configured": "This lock is already configured.",
       "already_in_progress": "This lock is already being set up.",
       "reconfigure_successful": "The lock now uses the new Connect Module."
@@ -41,7 +41,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Onesti Lock: PIN management",
+        "title": "Onesti Lock: users and notifications",
         "menu_options": {
           "set_pin": "Set PIN code",
           "clear_pin": "Clear PIN code",
@@ -129,7 +129,7 @@
     },
     "abort": {
       "no_active_slots": "No active PIN codes to remove",
-      "lock_not_loaded": "This lock is not running right now, so its PIN codes cannot be managed. The integration page says why. A lock that is missing from ZHA is waited for, and setup is retried until it is back."
+      "lock_not_loaded": "This lock is not running right now, so users, PIN codes, notifications and settings cannot be changed. The integration page says why. If Home Assistant cannot find the lock among its Zigbee devices, setup is retried until it is back."
     }
   },
   "selector": {
@@ -192,17 +192,48 @@
       "message": "Unexpected error writing to slot {slot}. See the log for details."
     },
     "lock_not_in_zha": {
-      "message": "The lock {ieee} is not among ZHA's devices. If it was removed or its Zigbee module replaced, pair it in ZHA again. Setup is retried until the lock is back."
+      "message": "The lock {ieee} is not among the devices in Zigbee Home Automation (ZHA). If it was removed or its Zigbee module replaced, pair it there again. Setup is retried until the lock is back."
     }
   },
   "issues": {
     "zha_internals": {
       "title": "Lock events are not being received",
-      "description": "Onesti Lock could not find a part of ZHA it depends on: {detail}. Setting PIN codes may still work, but the activity sensor and the onesti_lock_activity event stay silent until this is fixed. If ZHA is running and the lock is paired, a Home Assistant update has most likely changed ZHA's internals. Please open an issue on the integration's GitHub page with your Home Assistant version and this message. When ZHA starts again with the lock, the integration reconnects by itself."
+      "description": "Onesti Lock could not find a part of Zigbee Home Automation (ZHA) it depends on: {detail}. Setting PIN codes may still work, but the activity sensor and the onesti_lock_activity event stay silent until this is fixed. If ZHA is running and the lock is paired, a Home Assistant update has most likely changed ZHA's internals. Please open an issue on the integration's GitHub page with your Home Assistant version and this message. When ZHA starts again with the lock, the integration reconnects by itself."
     },
     "notify_channel_missing": {
       "title": "A notification channel is missing",
       "description": "{lock} is set to notify {channels}, which Home Assistant does not have right now. Notifications there are not sent. The channel may have been renamed or removed, or the integration behind it is not running. To choose again, open Configure for the lock in Onesti Lock and go to Notifications. If the channel comes back by itself, this message goes away."
+    },
+    "pin_sensor_enabled": {
+      "title": "Your door code is shown in plain text",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Your door code is shown in plain text",
+            "description": "The door lock has a standard Zigbee sensor that shows the last PIN code used. It is turned on now (\"{entity_name}\"). Everyone who is logged in to Home Assistant can see the code, and it is stored in the history. You do not need the sensor to see who unlocked the door. \"Last activity\" shows that.",
+            "menu_options": {
+              "turn_off": "Turn off the sensor",
+              "ignore": "Ignore"
+            }
+          },
+          "turn_off": {
+            "title": "Turn off the sensor",
+            "description": "\"{entity_name}\" is turned off and no longer shows the code. The lock works as before, and \"Last activity\" still shows who unlocked the door.",
+            "data": {
+              "delete_history": "Delete the sensor's history"
+            },
+            "data_description": {
+              "delete_history": "Otherwise the codes already stored stay there until Home Assistant clears them out. Only the history of this sensor is deleted, and it cannot be undone."
+            },
+            "submit": "Turn off the sensor"
+          }
+        },
+        "abort": {
+          "issue_ignored": "The warning is ignored. The sensor is still on and shows the door code.",
+          "sensor_gone": "The sensor is no longer turned on, so there is nothing to do.",
+          "history_not_deleted": "The sensor is turned off, but its history was not deleted. To try again, run the action recorder.purge_entities for {entity_ids}."
+        }
+      }
     }
   },
   "services": {

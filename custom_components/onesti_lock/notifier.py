@@ -12,7 +12,6 @@ integration's notify platform.
 from __future__ import annotations
 
 import asyncio
-import inspect
 import logging
 from collections import Counter
 from collections.abc import Callable, Mapping
@@ -28,6 +27,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import DOMAIN
+from .issues import entry_link
 from .localize import format_activity
 from .notify_rules import (
     CHANNEL_PREFIX,
@@ -259,10 +259,6 @@ def update_channel_issue(hass: HomeAssistant, entry: ConfigEntry) -> list[Channe
     if not missing:
         delete_channel_issue(hass, entry)
         return missing
-    # From HA 2026.11 an issue can name the entry it belongs to.
-    link: dict[str, Any] = {}
-    if "config_entry_id" in inspect.signature(ir.async_create_issue).parameters:
-        link["config_entry_id"] = entry.entry_id
     ir.async_create_issue(
         hass,
         DOMAIN,
@@ -275,7 +271,7 @@ def update_channel_issue(hass: HomeAssistant, entry: ConfigEntry) -> list[Channe
             "lock": _lock_name(hass, entry),
             "channels": ", ".join(dict.fromkeys(channel.channel_id for channel in missing)),
         },
-        **link,
+        **entry_link(entry),
     )
     _watch_channels(hass, entry, missing)
     return missing

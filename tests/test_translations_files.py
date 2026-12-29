@@ -63,6 +63,16 @@ def _key_paths(data, prefix=""):
     return paths
 
 
+def _leaves(data, prefix=""):
+    """Every string in a file, as (key path, text)."""
+    for key, value in data.items():
+        path = f"{prefix}.{key}" if prefix else key
+        if isinstance(value, dict):
+            yield from _leaves(value, path)
+        else:
+            yield path, value
+
+
 def _placeholders(text):
     return set(PLACEHOLDER_RE.findall(text))
 
@@ -173,6 +183,36 @@ class TestNotifications:
 
         same = [text for text in texts(_load(filename)) if text in texts(_load("strings.json"))]
         assert not same, f"{filename} still has the English {same}"
+
+
+class TestOptionsMenu:
+    """Notifications are behind the same menu as the PIN codes."""
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_the_menu_is_named_for_all_it_holds(self, filename):
+        options = _load(filename)["options"]
+        entry = options["step"]["init"]["menu_options"]["notifications"].casefold()
+        assert entry in options["step"]["init"]["title"].casefold()
+        assert entry in options["abort"]["lock_not_loaded"].casefold()
+
+
+class TestZigbeeNames:
+    """Few people know what ZHA is, so the first mention has the full name."""
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_zha_is_spelled_out_first(self, filename):
+        data = _load(filename)
+        # The action fields are for scripts, and may be terse.
+        texts = {
+            path: value
+            for path, value in _leaves(data)
+            if not path.startswith("services.") and "ZHA" in value
+        }
+        assert texts, "no text names ZHA, so this checks nothing"
+        unexplained = [
+            path for path, value in texts.items() if "ZHA" in value.partition("Zigbee Home Automation (ZHA)")[0]
+        ]
+        assert not unexplained, f"{filename} says ZHA with no explanation in {unexplained}"
 
 
 class TestExceptions:

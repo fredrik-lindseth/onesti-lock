@@ -9,7 +9,7 @@
           "device": "Lås"
         },
         "data_description": {
-          "device": "Alla Onesti-lås som är parkopplade med ZHA och inte har konfigurerats än, med modell och IEEE-adress."
+          "device": "Alla Onesti-lås som är parkopplade med Zigbee Home Automation (ZHA) och inte har konfigurerats än, med modell och IEEE-adress."
         }
       },
       "reconfigure": {
@@ -19,7 +19,7 @@
           "device": "Lås"
         },
         "data_description": {
-          "device": "Connect-modulen som låset har nu, med modell och IEEE-adress. Parkoppla en ny modul med ZHA innan du väljer den här."
+          "device": "Connect-modulen som låset har nu, med modell och IEEE-adress. Parkoppla en ny modul med Zigbee Home Automation (ZHA) innan du väljer den här."
         }
       },
       "discovery_confirm": {
@@ -28,11 +28,11 @@
       }
     },
     "error": {
-      "device_gone": "Låset finns inte längre i ZHA. Det kan ha somnat, eller så kan ZHA ha startat om. Välj från listan igen."
+      "device_gone": "Låset finns inte längre bland Zigbee-enheterna i Home Assistant. Det kan ha somnat, eller så kan Zigbee ha startat om. Välj från listan igen."
     },
     "abort": {
-      "zha_not_found": "ZHA hittades inte eller är inte konfigurerat. Den här integrationen behöver ZHA för att avkoda låsets egna Zigbee-attributrapporter, som visar vem som använde låset. Zigbee2MQTT gör inte dessa händelser tillgängliga på samma sätt.",
-      "no_devices_found": "Inga Onesti-lås hittades i ZHA.",
+      "zha_not_found": "Zigbee Home Automation (ZHA) hittades inte eller är inte konfigurerat. Onesti Lock behöver ZHA för att avkoda låsets egna Zigbee-attributrapporter, som visar vem som använde låset. Zigbee2MQTT gör inte dessa händelser tillgängliga på samma sätt.",
+      "no_devices_found": "Inga Onesti-lås hittades i Zigbee Home Automation (ZHA).",
       "already_configured": "Det här låset är redan konfigurerat.",
       "already_in_progress": "Det här låset håller redan på att konfigureras.",
       "reconfigure_successful": "Låset använder nu den nya Connect-modulen."
@@ -41,7 +41,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Onesti Lock: PIN-hantering",
+        "title": "Onesti Lock: användare och aviseringar",
         "menu_options": {
           "set_pin": "Ställ in PIN-kod",
           "clear_pin": "Ta bort PIN-kod",
@@ -129,7 +129,7 @@
     },
     "abort": {
       "no_active_slots": "Inga aktiva PIN-koder att ta bort",
-      "lock_not_loaded": "Det här låset körs inte just nu, så dess PIN-koder kan inte hanteras. Integrationssidan visar varför. Saknas låset i ZHA väntar Home Assistant in det, och konfigurationen görs om tills det är tillbaka."
+      "lock_not_loaded": "Det här låset körs inte just nu, så användare, PIN-koder, aviseringar och inställningar kan inte ändras. Integrationssidan visar varför. Om Home Assistant inte hittar låset bland sina Zigbee-enheter görs konfigurationen om tills det är tillbaka."
     }
   },
   "selector": {
@@ -192,17 +192,48 @@
       "message": "Oväntat fel vid skrivning till plats {slot}. Se loggen för detaljer."
     },
     "lock_not_in_zha": {
-      "message": "Låset {ieee} finns inte bland enheterna i ZHA. Om det har tagits bort eller fått en ny Zigbee-modul, para det i ZHA igen. Konfigurationen försöks igen tills låset är tillbaka."
+      "message": "Låset {ieee} finns inte bland enheterna i Zigbee Home Automation (ZHA). Om det har tagits bort eller fått en ny Zigbee-modul, para det där igen. Konfigurationen försöks igen tills låset är tillbaka."
     }
   },
   "issues": {
     "zha_internals": {
       "title": "Låshändelser tas inte emot",
-      "description": "Onesti Lock hittade inte en del av ZHA som integrationen är beroende av: {detail}. Att ställa in PIN-koder kan fortfarande fungera, men aktivitetssensorn och händelsen onesti_lock_activity förblir tysta tills detta är åtgärdat. Om ZHA körs och låset är parkopplat har troligen en uppdatering av Home Assistant ändrat ZHA:s interna delar. Skapa ett ärende på integrationens GitHub-sida med din Home Assistant-version och detta meddelande. När ZHA startar igen med låset ansluter integrationen på nytt av sig själv."
+      "description": "Onesti Lock hittade inte en del av Zigbee Home Automation (ZHA) som integrationen är beroende av: {detail}. Att ställa in PIN-koder kan fortfarande fungera, men aktivitetssensorn och händelsen onesti_lock_activity förblir tysta tills detta är åtgärdat. Om ZHA körs och låset är parkopplat har troligen en uppdatering av Home Assistant ändrat ZHA:s interna delar. Skapa ett ärende på integrationens GitHub-sida med din Home Assistant-version och detta meddelande. När ZHA startar igen med låset ansluter integrationen på nytt av sig själv."
     },
     "notify_channel_missing": {
       "title": "En aviseringskanal saknas",
       "description": "{lock} är inställt på att avisera {channels}, som Home Assistant inte har just nu. Aviseringar dit skickas inte. Kanalen kan ha bytt namn eller tagits bort, eller så körs inte integrationen bakom den. Vill du välja på nytt öppnar du Konfigurera för låset i Onesti Lock och går till Aviseringar. Om kanalen kommer tillbaka av sig själv försvinner det här meddelandet."
+    },
+    "pin_sensor_enabled": {
+      "title": "Din dörrkod visas i klartext",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Din dörrkod visas i klartext",
+            "description": "Dörrlåset har en vanlig Zigbee-sensor som visar den senaste PIN-koden som användes. Den är påslagen nu (”{entity_name}”). Alla som är inloggade i Home Assistant kan se koden, och den sparas i historiken. Du behöver inte sensorn för att se vem som låste upp, det visar ”Senaste aktivitet”.",
+            "menu_options": {
+              "turn_off": "Stäng av sensorn",
+              "ignore": "Ignorera"
+            }
+          },
+          "turn_off": {
+            "title": "Stäng av sensorn",
+            "description": "”{entity_name}” stängs av och visar inte längre koden. Låset fungerar som förut, och ”Senaste aktivitet” visar fortfarande vem som låste upp.",
+            "data": {
+              "delete_history": "Radera sensorns historik"
+            },
+            "data_description": {
+              "delete_history": "Annars ligger koderna som redan har sparats kvar tills Home Assistant rensar bort dem. Bara den här sensorns historik raderas, och det går inte att ångra."
+            },
+            "submit": "Stäng av sensorn"
+          }
+        },
+        "abort": {
+          "issue_ignored": "Varningen ignoreras. Sensorn är fortfarande på och visar dörrkoden.",
+          "sensor_gone": "Sensorn är inte påslagen längre, så det finns inget att göra.",
+          "history_not_deleted": "Sensorn är avstängd, men historiken raderades inte. Vill du försöka igen kör du åtgärden recorder.purge_entities för {entity_ids}."
+        }
+      }
     }
   },
   "services": {

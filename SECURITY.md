@@ -53,7 +53,7 @@ This search for network access, other programs and text run as code should find 
 grep -rnwE "aiohttp|httpx|requests|urllib|urllib3|socket|subprocess|async_get_clientsession|eval|exec|__import__|importlib|pickle" --include="*.py" --exclude-dir=ble --exclude=bluetooth.py custom_components/onesti_lock
 ```
 
-This one shows every place that sends something to the lock or calls an action. It should find eight: `0x0005` (set PIN) once and `0x0007` (clear PIN) twice in `coordinator.py`, the two ways to send a notification in `notifier.py`, and in `zha.py` the `lock.lock` action, the line that passes the command on and the attribute read.
+This one shows every place that sends something to the lock or calls an action. It should find nine: `0x0005` (set PIN) once and `0x0007` (clear PIN) twice in `coordinator.py`, the two ways to send a notification in `notifier.py`, the `recorder.purge_entities` action in `repairs.py`, and in `zha.py` the `lock.lock` action, the line that passes the command on and the attribute read.
 
 ```bash
 grep -rnE -A1 "\.command\(|\.async_call\(|\._send\(|\.read_attributes\(" --include="*.py" --exclude-dir=ble --exclude=bluetooth.py custom_components/onesti_lock

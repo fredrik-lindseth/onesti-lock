@@ -6,12 +6,13 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 
 ### Action required
 
-- **Import the unlock notification blueprint again if you use it.** Updating the integration does not update imported blueprints. Import and overwrite it from [the Blueprints section](README.md#blueprints) of the README; your automations keep their settings.
+- **Import the unlock notification blueprint, "Onesti Lock: notify on unlock", again if you use it.** Updating the integration does not update imported blueprints. Import and overwrite it from [the Blueprints section](README.md#blueprints) of the README; your automations keep their settings.
 
 ### Features
 
 - **Every field in the forms has a help text.** It says what goes in the field and whether it is stored on the lock or in Home Assistant, in all four languages. <!--short-->
 - **Slots outside the ten get a sensor when they have a name or a PIN.** Name slot 666, or a master slot, and its sensor appears at once; remove the name and the PIN and it goes away. View user slots lists them too. The lock is not asked which slots are in use: it sleeps and runs on batteries, and going through a thousand slots would be a thousand requests to it. A code set on the keypad or in an app therefore shows up once you name its slot; if you do not know the number, use the code once and read `user_slot` on the activity sensor. (#10) <!--short-->
+- **A blueprint for phone notifications.** "Onesti Lock: notify a phone on unlock" pushes "Kari unlocked via keypad @ 14:32" to a phone running the Home Assistant app. You pick the phone from a list, with no notify service to type. Import it from [the Blueprints section](README.md#blueprints) of the README. Contributed by @csholmq. (#9) <!--short-->
 
 ### Bug fixes
 

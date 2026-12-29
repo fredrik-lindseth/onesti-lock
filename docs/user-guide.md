@@ -10,6 +10,8 @@ Each lock gets ten slot sensors, one activity sensor and three diagnostic sensor
 
 A slot outside the row, up to 999 and master slots included, has a sensor as long as Home Assistant has a name or a PIN stored for it. It appears when you name the slot or set a PIN on it, and is removed when both are gone, without a restart. With a PIN and no name it reads "Slot 666". On a master slot `has_pin` is `null`: the code there is never set from here, so there is no telling. A code, tag or finger added on the lock or in an app gets no sensor until you name its slot under **Configure → Name a user slot**. If you do not know the number, use the code once and read `user_slot` on the activity sensor.
 
+The integration does not go looking for those slots, on purpose. The lock sleeps and runs on batteries, and finding them would mean asking it about up to a thousand slots over Zigbee, one request each. A lock that does not answer is woken with a lock command, which locks an unlocked door ([Limitations](#limitations)).
+
 The activity sensor reads like "Kari unlocked with code" and has these attributes:
 
 | Attribute   | Value                                                                                              |

@@ -54,13 +54,30 @@ class ServiceCall:
     """Type-hint target only. Tests pass their own fake call objects."""
 
 
+class Event:
+    """Type-hint target only."""
+
+
 def callback(func):
     return func
 
 
 core.HomeAssistant = HomeAssistant
 core.ServiceCall = ServiceCall
+core.Event = Event
 core.callback = callback
+# notifier.py holds a notification while Home Assistant starts, in tests_ha.
+core.CoreState = types.SimpleNamespace(not_running="NOT_RUNNING", starting="STARTING")
+
+
+const = _module("homeassistant.const")
+# notifier.py listens for it while a channel is missing, in tests_ha.
+const.EVENT_SERVICE_REGISTERED = "service_registered"
+
+
+# notifier.py puts the time of the event on a held notification, in tests_ha.
+util = _module("homeassistant.util")
+util.dt = _module("homeassistant.util.dt")
 
 
 exceptions = _module("homeassistant.exceptions")
@@ -220,6 +237,39 @@ device_registry.async_get = _device_registry_async_get
 device_registry.async_entries_for_config_entry = _device_registry_entries_for_config_entry
 # zha.py finds the ZHA device behind a lock by this connection type.
 device_registry.CONNECTION_ZIGBEE = "zigbee"
+
+# notifier.py raises a repair issue through it. The issues land in a dict on
+# the fake hass; tests_ha has the real registry.
+issue_registry = _module("homeassistant.helpers.issue_registry")
+
+
+class IssueSeverity(enum.StrEnum):
+    ERROR = "error"
+    WARNING = "warning"
+
+
+issue_registry.IssueSeverity = IssueSeverity
+issue_registry.async_create_issue = lambda hass, domain, issue_id, **kwargs: hass.issues.update({issue_id: kwargs})
+issue_registry.async_delete_issue = lambda hass, domain, issue_id: hass.issues.pop(issue_id, None)
+
+# Import target only, like the dispatcher.
+event_helpers = _module("homeassistant.helpers.event")
+event_helpers.async_track_state_change_event = lambda hass, entity_ids, action: lambda: None
+
+# The notifications form in config_flow.py is driven in tests_ha, where the
+# real selectors validate it.
+selector = _module("homeassistant.helpers.selector")
+
+
+class SelectSelector:
+    def __init__(self, config):
+        self.config = config
+
+
+selector.SelectSelector = SelectSelector
+# TypedDicts in Home Assistant, so dicts at runtime.
+selector.SelectSelectorConfig = dict
+selector.SelectOptionDict = dict
 
 
 _module("homeassistant.components", package=True)

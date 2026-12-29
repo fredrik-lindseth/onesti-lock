@@ -148,3 +148,33 @@ class TestDiscovery:
         )
         assert result["type"] == "abort"
         assert result["reason"] == "no_devices_found"
+
+
+class TestReplacedAddress:
+    """The old module's address comes off our own device and no other.
+
+    Before HA 2026.8 our device and ZHA's could be one shared row, which
+    current Home Assistant cannot build. tests_ha has it on minimum.
+    """
+
+    OLD, NEW = ("zigbee", "aa:01"), ("zigbee", "aa:02")
+
+    def _drop(self, config_entries):
+        updates = {}
+        device = types.SimpleNamespace(
+            id="device", config_entries=config_entries, connections={self.OLD, self.NEW}
+        )
+        registry = types.SimpleNamespace(
+            devices=[device],
+            async_update_device=lambda device_id, **changes: updates.update({device_id: changes}),
+        )
+        flow = config_flow.OnestiLockConfigFlow()
+        flow.hass = types.SimpleNamespace(device_registry=registry)
+        flow._drop_replaced_address(types.SimpleNamespace(entry_id="ours"), "AA:02")
+        return updates
+
+    def test_our_own_device_loses_the_old_address(self):
+        assert self._drop({"ours"}) == {"device": {"new_connections": {self.NEW}}}
+
+    def test_a_row_shared_with_zha_is_left_alone(self):
+        assert self._drop({"ours", "zha"}) == {}

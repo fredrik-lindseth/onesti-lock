@@ -30,19 +30,19 @@ from __future__ import annotations
 from importlib.metadata import version
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import zigpy.types as t
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import issue_registry as ir
 from zigpy.zcl import Cluster, foundation
 from zigpy.zcl.clusters.closures import DoorLock
 
 from custom_components.onesti_lock.const import CONF_IEEE, DOMAIN
 from tests_ha.conftest import DEVICE_SLUG, LOCK_IEEE, lock_cluster
-from tests_ha.plugin import MockConfigEntry
+from tests_ha.plugin import MockConfigEntry, async_capture_events
 
 ACTIVITY_ENTITY_ID = f"sensor.{DEVICE_SLUG}_last_activity"
 
@@ -114,7 +114,9 @@ async def _report(hass: HomeAssistant, cluster: DoorLock, attrid: int, value: in
     await hass.async_block_till_done()
 
 
-async def _setup(hass: HomeAssistant, slots: dict | None = None) -> MockConfigEntry:
+async def _setup(
+    hass: HomeAssistant, slots: dict | None = None, notify: dict | None = None
+) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         version=2,
@@ -122,7 +124,7 @@ async def _setup(hass: HomeAssistant, slots: dict | None = None) -> MockConfigEn
         unique_id=LOCK_IEEE,
         title="Onesti Lock (11:22:33:44)",
         data={CONF_IEEE: LOCK_IEEE},
-        options={"slots": slots or {}},
+        options={"slots": slots or {}, **({"notify": notify} if notify else {})},
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -219,3 +221,69 @@ async def test_unload_stops_the_real_listener(hass: HomeAssistant, mock_zha) -> 
 
     await _report(hass, cluster, 0x0100, KARI_UNLOCKS_WITH_CODE)
     assert len(fired) == 1
+
+
+NOTIFY = {"entities": [], "services": ["notify.phone"], "level": "unlock"}
+
+
+def _phone(hass: HomeAssistant) -> list[str]:
+    messages: list[str] = []
+
+    async def _handle(call: ServiceCall) -> None:
+        messages.append(call.data["message"])
+
+    hass.services.async_register("notify", "phone", _handle)
+    return messages
+
+
+async def test_a_real_report_is_notified(hass: HomeAssistant, mock_zha) -> None:
+    messages = _phone(hass)
+    await _setup(hass, slots={"5": {"name": "Kari", "has_pin": True}}, notify=NOTIFY)
+
+    await _report(hass, lock_cluster(mock_zha), 0x0100, KARI_UNLOCKS_WITH_CODE)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert messages == ["Kari unlocked with code"]
+
+
+async def test_a_read_of_the_event_attribute_is_an_event_only_before_zigpy_0_91(
+    hass: HomeAssistant, mock_zha
+) -> None:
+    """What happens if anything ever reads 0x0100 from the lock.
+
+    The answer carries the last event, not a new one. zigpy 0.91 and newer
+    tell the two apart. On older ones, HA 2025.6 through 2026.1, both arrive
+    as attribute_updated, and an old unlock is shown, fired and notified
+    again. We never read it; whether ZHA does on those releases is not known.
+    """
+    messages = _phone(hass)
+    await _setup(hass, slots={"5": {"name": "Kari", "has_pin": True}}, notify=NOTIFY)
+    fired = async_capture_events(hass, "onesti_lock_activity")
+    cluster = lock_cluster(mock_zha)
+    record = foundation.ReadAttributeRecord(
+        attrid=0x0100,
+        status=foundation.Status.SUCCESS,
+        value=foundation.TypeValue(type=0x1B, value=t.bitmap32(KARI_UNLOCKS_WITH_CODE)),
+    )
+    cluster._read_attributes = AsyncMock(return_value=([record],))
+
+    if _ZIGPY >= _ON_EVENT_FROM:
+        # Newer zigpy reads only defined attributes, and DoorLock has no
+        # 0x0100. A quirk for the lock would define it; set on the instance,
+        # for the reason make_real_cluster gives.
+        definition = foundation.ZCLAttributeDef(id=0x0100, name="operation_event", type=t.bitmap32, access="r")
+        cluster.find_attribute = lambda *args, **kwargs: definition
+    # The class's own method: the instance's is the stub make_real_cluster set.
+    success, failure = await DoorLock.read_attributes(cluster, [0x0100])
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    # The read itself went through zigpy and was answered.
+    assert (success, failure) == ({0x0100: KARI_UNLOCKS_WITH_CODE}, {})
+    expected = 0 if _ZIGPY >= _ON_EVENT_FROM else 1
+    assert len(fired) == expected
+    assert messages == ["Kari unlocked with code"] * expected
+
+    # The listener is on this cluster all the while.
+    await _report(hass, cluster, 0x0100, KARI_UNLOCKS_WITH_CODE)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(messages) == expected + 1

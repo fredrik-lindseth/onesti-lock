@@ -10,7 +10,7 @@ from weakref import WeakSet
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from . import pin_rules
+from . import notifier, pin_rules
 from .const import CONF_IEEE, DEFAULT_SLOT, MAX_SLOTS, NUM_USER_SLOTS
 from .zha import SendOutcome, ZhaLockTransport, is_zha_loaded
 
@@ -306,6 +306,10 @@ class OnestiCoordinator:
         """Update the activity sensor."""
         if self._activity_sensor:
             self._activity_sensor.update_activity(user_slot, action, source)
+
+    def notify_activity(self, decoded: Mapping[str, Any], *, system_lock: bool) -> None:
+        """Tell the channels the user chose. Returns at once and never raises."""
+        notifier.notify_activity(self.hass, self.entry, self.strings, decoded, system_lock=system_lock)
 
     def wake_echo_pending(self) -> bool:
         """Whether a Zigbee lock event now may be our own auto-wake's echo."""

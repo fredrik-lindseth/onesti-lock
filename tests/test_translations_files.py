@@ -72,6 +72,16 @@ def _key_paths(data, prefix=""):
     return paths
 
 
+def _leaves(data, prefix=""):
+    """Every string in a file, as (key path, text)."""
+    for key, value in data.items():
+        path = f"{prefix}.{key}" if prefix else key
+        if isinstance(value, dict):
+            yield from _leaves(value, path)
+        else:
+            yield path, value
+
+
 def _placeholders(text):
     return set(PLACEHOLDER_RE.findall(text))
 
@@ -142,6 +152,76 @@ class TestFormFields:
             for field, text in step.get("data_description", {}).items():
                 actual = _placeholders(steps[name]["data_description"][field])
                 assert actual == _placeholders(text), f"{filename} {section}.step.{name}.{field}"
+
+
+class TestNotifications:
+    """The notifications form, and the repair issue that sends people there."""
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_every_level_has_a_name(self, filename):
+        options = _load(filename)["selector"]["notify_level"]["options"]
+        assert set(options) == set(_load_const()["NOTIFY_LEVELS"])
+        assert len(set(options.values())) == len(options)
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_the_form_can_say_that_the_list_is_empty(self, filename):
+        step = _load(filename)["options"]["step"]["notifications"]
+        assert _placeholders(step["description"]) == {"no_channels"}
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_the_repair_issue_names_the_menu_entry(self, filename):
+        data = _load(filename)
+        entry = data["options"]["step"]["init"]["menu_options"]["notifications"]
+        # The title and the sentence before use the word too, so the name is
+        # looked for where it stands as the place to go.
+        way_there = data["issues"]["notify_channel_missing"]["description"].partition("Onesti Lock")[2]
+        assert entry in way_there
+
+    @pytest.mark.parametrize("filename", LANGUAGE_FILES[1:])
+    def test_the_texts_are_translated(self, filename):
+        def texts(data):
+            step = data["options"]["step"]["notifications"]
+            return [
+                step["title"],
+                step["description"],
+                *step["data"].values(),
+                *step["data_description"].values(),
+                *data["selector"]["notify_level"]["options"].values(),
+                data["common"]["notify_no_channels"],
+            ]
+
+        same = [text for text in texts(_load(filename)) if text in texts(_load("strings.json"))]
+        assert not same, f"{filename} still has the English {same}"
+
+
+class TestOptionsMenu:
+    """Notifications are behind the same menu as the PIN codes."""
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_the_menu_is_named_for_all_it_holds(self, filename):
+        options = _load(filename)["options"]
+        entry = options["step"]["init"]["menu_options"]["notifications"].casefold()
+        assert entry in options["step"]["init"]["title"].casefold()
+        assert entry in options["abort"]["lock_not_loaded"].casefold()
+
+
+class TestZigbeeNames:
+    """Few people know what ZHA is, so the first mention has the full name."""
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_zha_is_spelled_out_first(self, filename):
+        data = _load(filename)
+        # The action fields are for scripts, and may be terse.
+        texts = {
+            path: value
+            for path, value in _leaves(data)
+            if not path.startswith("services.") and "ZHA" in value
+        }
+        assert texts, "no text names ZHA, so this checks nothing"
+        unexplained = [
+            path for path, value in texts.items() if "ZHA" in value.partition("Zigbee Home Automation (ZHA)")[0]
+        ]
+        assert not unexplained, f"{filename} says ZHA with no explanation in {unexplained}"
 
 
 class TestExceptions:
@@ -251,7 +331,15 @@ def _keys_used_in_code():
     the `{action}_{source}` keys format_activity builds at runtime.
     """
     keys = set()
-    for module in ("sensor.py", "config_flow.py", "coordinator.py", "services.py", "localize.py"):
+    for module in (
+        "sensor.py",
+        "config_flow.py",
+        "coordinator.py",
+        "services.py",
+        "localize.py",
+        "notifier.py",
+        "notify_rules.py",
+    ):
         with open(_component_path(module)) as f:
             tree = ast.parse(f.read())
         for node in ast.walk(tree):
@@ -329,6 +417,8 @@ class TestRuntimeKeysUsedInCode:
         assert "slot_vacant" in keys
         assert "slot_label" in keys
         assert "slot_fallback_name" in keys
+        assert "notification_with_lock" in keys
+        assert "notify_no_channels" in keys
 
     @pytest.mark.parametrize("filename", FILES)
     def test_all_used_keys_exist(self, filename):

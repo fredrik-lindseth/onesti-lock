@@ -83,6 +83,11 @@ _SET_PIN_STATUS_MEMORY_FULL = 0x02
 _SET_PIN_STATUS_DUPLICATE_CODE = 0x03
 
 
+# How the unique id of ZHA's sensor for the last PIN code ends. The suffix is
+# set in zhaquirks/nimly/lock.py.
+_PIN_SENSOR_SUFFIX = "last_pin_code"
+
+
 class Delivery(enum.Enum):
     """What became of one ZCL command sent to the lock."""
 
@@ -385,6 +390,29 @@ def find_lock_entity_id(hass: HomeAssistant, ieee: str) -> str | None:
         if entity.domain == "lock" and entity.platform == ZHA_DOMAIN:
             return entity.entity_id
     return None
+
+
+def is_pin_sensor(entity: er.RegistryEntry) -> bool:
+    """Whether this is ZHA's sensor for the last PIN code used, on any lock."""
+    return (
+        entity.platform == ZHA_DOMAIN
+        and entity.domain == "sensor"
+        and entity.unique_id.endswith(_PIN_SENSOR_SUFFIX)
+    )
+
+
+def find_pin_sensors(hass: HomeAssistant, ieee: str) -> list[er.RegistryEntry]:
+    """ZHA's sensors for the last PIN code used on this lock, turned off ones too.
+
+    ZHA makes one. Read from the registries alone, so ZHA need not be running.
+    """
+    device = find_zha_device(hass, ieee)
+    if device is None:
+        return []
+    entities = er.async_entries_for_device(
+        er.async_get(hass), device.id, include_disabled_entities=True
+    )
+    return [entity for entity in entities if is_pin_sensor(entity)]
 
 
 def model_in_zha(hass: HomeAssistant, ieee: str) -> str:

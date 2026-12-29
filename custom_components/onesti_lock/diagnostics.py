@@ -1,7 +1,7 @@
 """Diagnostics for Onesti Lock: what a bug report needs, and no one's names.
 
 Nothing in the integration stores a PIN, so there is none to redact here;
-tests_ha/test_pin_canary.py proves that for this output too. Two things are
+tests_ha/test_pin_canary.py proves that for this output too. Three things are
 personal and are left out of what a user attaches to a public issue:
 
 - The lock's IEEE address, which HA's own ZHA diagnostics already carries
@@ -10,6 +10,8 @@ personal and are left out of what a user attaches to a public issue:
   slots turns on whether a slot is named, not on what the name is, so each
   name becomes "named" or "unnamed". A plain redaction would hide exactly
   that difference.
+- Notification channels, which carry the name of someone's phone. They
+  become counts.
 
 Only the known slot fields are copied, so a field added to storage later
 does not reach a public issue until someone decides it should.
@@ -27,8 +29,10 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.loader import async_get_integration
 
 from . import ISSUE_ZHA_INTERNALS
-from .const import CONF_IEEE, DOMAIN, ZHA_DOMAIN
+from .const import CONF_IEEE, CONF_NOTIFY, DOMAIN, ZHA_DOMAIN
 from .coordinator import OnestiConfigEntry, OnestiCoordinator
+from .notifier import channel_issue_id, missing_channels
+from .notify_rules import parse_settings
 from .zha import (
     device_metadata,
     find_lock_entity_id,
@@ -61,7 +65,20 @@ def _slots(stored: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
 def _options(options: Mapping[str, Any]) -> dict[str, Any]:
     result = dict(options)
     result["slots"] = _slots(options.get("slots", {}))
+    # Summed up in _notifications instead.
+    result.pop(CONF_NOTIFY, None)
     return result
+
+
+def _notifications(hass: HomeAssistant, entry: OnestiConfigEntry) -> dict[str, Any]:
+    settings = parse_settings(entry.options)
+    return {
+        "entities": len(settings.entities),
+        "services": len(settings.services),
+        "level": settings.level,
+        "missing": len(missing_channels(hass, settings)),
+        "repair_issue": ir.async_get(hass).async_get_issue(DOMAIN, channel_issue_id(entry)) is not None,
+    }
 
 
 def _zha(hass: HomeAssistant, coordinator: OnestiCoordinator) -> dict[str, Any]:
@@ -154,6 +171,7 @@ async def async_get_config_entry_diagnostics(
         "lock_capabilities": dict(coordinator.lock_capabilities),
         "zha": _zha(hass, coordinator),
         "listener": _listener(coordinator, hass, entry),
+        "notifications": _notifications(hass, entry),
         "wake_echo_pending": coordinator.wake_echo_pending(),
         "last_activity": _last_activity(hass, coordinator),
     }

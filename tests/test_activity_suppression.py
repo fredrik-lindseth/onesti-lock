@@ -115,6 +115,9 @@ class FakeCoordinator:
     def update_activity(self, user_slot, action, source):
         self.activity_calls.append((user_slot, action, source))
 
+    def notify_activity(self, decoded, *, system_lock):
+        """What is notified is tested in tests_ha/test_notify.py."""
+
     def schedule_capability_refresh(self):
         self.capability_refreshes += 1
 

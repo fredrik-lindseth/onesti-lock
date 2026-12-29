@@ -3,7 +3,8 @@
 ## In short
 
 - The integration can set and clear PIN codes on your lock. It never sends an unlock command, and it does not store the codes.
-- It makes no network calls, installs no Python packages and starts no other programs.
+- It makes no network calls of its own, installs no Python packages and starts no other programs.
+- It can have Home Assistant send [notifications](#notifications) about who used the door. That is off until you turn it on.
 - Home Assistant has no sandbox. Every custom integration gets full access, so you have to trust whoever made it.
 - You can [check the code](#check-it-yourself) and [the ZIP](#verify-a-release) yourself.
 - Found a vulnerability? [Report it privately](https://github.com/fredrik-lindseth/onesti-lock/security/advisories/new).
@@ -18,15 +19,25 @@ The integration sends two commands to the lock through ZHA: set a PIN code and c
 
 Only administrators can use the four `onesti_lock` actions, directly or through a script they start, and automations can use them because they run without a user. An automation that calls one does so for every user who may set it off, which is everyone outside the read-only group. This does not cover ZHA's own lock code actions, such as `zha.set_lock_user_code`, which ZHA offers to every user who may control the lock.
 
-A lock that does not answer is woken with Home Assistant's own `lock.lock` action, the only one the integration calls. That moves the bolt: an unlocked door gets locked.
+A lock that does not answer is woken with Home Assistant's own `lock.lock` action, the only one the integration calls on the lock. That moves the bolt: an unlocked door gets locked. It calls two other kinds of action: Home Assistant's `notify` ones, only for the channels you have chosen, and `recorder.purge_entities`, only when an administrator has ticked the box that deletes the history of the [last PIN code sensor](#how-pin-codes-are-handled).
 
 ### How PIN codes are handled
 
 A code goes to the lock and is not stored. The integration keeps the slot's name and whether it has a code. Its sensors, events, diagnostics file and log lines leave the code out, with runs of four or more digits in error text masked. It ignores the attribute where the lock reports the last used PIN.
 
-Home Assistant and ZHA can still write a code to disk. The `onesti_lock.set_pin` action puts it in the recorder database, and in the trace when an automation or script calls it. **Configure** does not. ZHA's diagnostics file, its last PIN code sensor (off by default) and debug logging of `zigpy` or `homeassistant.core` can also hold codes, see [the debugging guide](docs/debugging.md#pin-codes-appear-in-raw-logs-and-diagnostics).
+Home Assistant and ZHA can still write a code to disk. The `onesti_lock.set_pin` action puts it in the recorder database, and in the trace when an automation or script calls it. **Configure** does not. ZHA's diagnostics file and debug logging of `zigpy` or `homeassistant.core` can also hold codes, see [the debugging guide](docs/debugging.md#pin-codes-appear-in-raw-logs-and-diagnostics).
+
+ZHA also has a sensor for the last PIN code used, off by default. While it is on, everyone who is logged in can read the code, and the recorder stores each one. The integration then raises a repair issue, where an administrator can turn the sensor off and, by ticking a box, delete its history. It goes by whether the sensor is on and never reads the code. Deleting the history leaves copies behind: the last code can stay in `.storage/core.restore_state` for up to seven days, and zigpy's `zigbee.db` and backups are not touched.[^copies] Change the code on the lock if someone else may have seen it.
 
 Slot names and who used the door, when and how, are in the sensors, the recorder and the log. The diagnostics file leaves out the names and the lock's address.
+
+### Notifications
+
+Off until you choose a channel under **Configure → Notifications**. After that, each message holds the name of the lock and the activity sensor's sentence, such as "Kari unlocked with code", with the time if it had to wait for Home Assistant to start, and goes to the channels you chose and nowhere else. A PIN code is never in it, unless you have used one as the name of a slot or the lock.
+
+Home Assistant does the sending, and where the text ends up depends on the channel. With the Home Assistant app it goes through the app's push service and Google, who can read it, unless the phone is connected for local push.[^push] It can also show on the lock screen. A group, a chat service or e-mail passes it on to whoever is behind it.
+
+The diagnostics file says how many channels are chosen, not which. A missing or failing channel is named in the repair issue or the log, and that name can be the name of a phone.
 
 ### Check it yourself
 
@@ -44,7 +55,7 @@ This search for network access, other programs and text run as code should find 
 grep -rnwE "aiohttp|httpx|requests|urllib|urllib3|socket|subprocess|async_get_clientsession|eval|exec|__import__|importlib|pickle" --include="*.py" --exclude-dir=ble --exclude=bluetooth.py custom_components/onesti_lock
 ```
 
-This one shows every place that sends something to the lock or calls an action. It should find six: `0x0005` (set PIN) once and `0x0007` (clear PIN) twice in `coordinator.py`, and in `zha.py` the `lock.lock` action, the line that passes the command on and the attribute read.
+This one shows every place that sends something to the lock or calls an action. It should find nine: `0x0005` (set PIN) once and `0x0007` (clear PIN) twice in `coordinator.py`, the two ways to send a notification in `notifier.py`, the `recorder.purge_entities` action in `repairs.py`, and in `zha.py` the `lock.lock` action, the line that passes the command on and the attribute read.
 
 ```bash
 grep -rnE -A1 "\.command\(|\.async_call\(|\._send\(|\.read_attributes\(" --include="*.py" --exclude-dir=ble --exclude=bluetooth.py custom_components/onesti_lock
@@ -92,3 +103,7 @@ The tags for 1.4.0 and 1.5.0 were moved after publishing, so their attestations 
 Report a vulnerability [privately on GitHub](https://github.com/fredrik-lindseth/onesti-lock/security/advisories/new), not in a public issue: access someone should not have, a PIN code that ends up where this page says it does not, or a release with something in it that is not in the repository. Leave real PIN codes out of the report.
 
 Ordinary bugs go to the [issue tracker](https://github.com/fredrik-lindseth/onesti-lock/issues).
+
+[^copies]: Read in the source of Home Assistant 2025.6.0 and 2026.12.4, not tried: `STATE_EXPIRATION` in [`helpers/restore_state.py`](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/helpers/restore_state.py), and [`recorder/services.py`](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/components/recorder/services.py), where the action clears the recorder database alone.
+
+[^push]: The app's documentation says notifications go through [Google's Firebase](https://companion.home-assistant.io/docs/notifications/notification-details/), that their contents are not encrypted there and that no content is stored on the app's own servers. [Local push](https://companion.home-assistant.io/docs/notifications/notification-local/) goes straight to the phone. Home Assistant falls back to the other way when the phone is not connected or does not confirm ([`mobile_app`](https://github.com/home-assistant/core/tree/2026.12.4/homeassistant/components/mobile_app)). All read 2026-12-29.

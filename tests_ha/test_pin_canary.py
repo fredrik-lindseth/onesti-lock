@@ -16,6 +16,7 @@ Afterwards the canary must not be found in:
 - any event fired on the bus,
 - any repair issue,
 - the exception that reaches whoever called,
+- the unlock notification (test_a_notification_never_carries_the_pin),
 - the config entry's Download diagnostics, which users attach to public
   issues (test_diagnostics_never_carry_the_pin).
 
@@ -49,7 +50,7 @@ from typing import Any
 
 import pytest
 from homeassistant.const import EVENT_CALL_SERVICE, MATCH_ALL
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
@@ -369,3 +370,29 @@ async def test_diagnostics_never_carry_the_pin(
     diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, entry)
 
     assert CANARY not in json.dumps(diagnostics)
+
+
+@pytest.mark.parametrize("scenario", SCENARIOS)
+async def test_a_notification_never_carries_the_pin(
+    hass, entry, mock_zha, zha_service, bus_events, caplog, scenario
+) -> None:
+    effects, _ = SCENARIOS[scenario]
+    zha_service.effects[:] = effects
+    sent: list[dict[str, Any]] = []
+
+    async def _notify(call: ServiceCall) -> None:
+        sent.append(dict(call.data))
+
+    hass.services.async_register("notify", "phone", _notify)
+    notify = {"entities": [], "services": ["notify.phone"], "level": "unlock_and_lock"}
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "notify": notify})
+
+    await _service_set_pin(hass, CANARY)
+    await _after_the_write(hass, mock_zha)
+
+    assert _pin_sent(zha_service)
+    # One for the unlock, and none for the attribute that carries the digits.
+    assert len(sent) == 1
+    assert set(sent[0]) == {"title", "message"}
+    assert CANARY not in repr(sent)
+    assert_no_canary(hass, entry, caplog, bus_events)

@@ -1,9 +1,10 @@
 blueprint:
   name: "Onesti Lock: notify on unlock"
   description: >
-    Sends a notification when someone unlocks the door, showing who did it
-    and how (PIN, fingerprint, RFID, Zigbee). Needs the Onesti Lock
-    integration to identify the user.
+    Sends a notification when someone unlocks the door, for example "Kari
+    unlocked with code", in the language Home Assistant is set to. The title
+    is the name of the lock. Needs the Onesti Lock integration to identify
+    the user.
   domain: automation
   input:
     activity_sensor:
@@ -57,13 +58,12 @@ conditions:
       {{ not only_unlock or trigger.to_state.attributes.get('action') == 'unlock' }}
 
 actions:
-  # Read from the trigger: by the time a queued run starts, the sensor can
-  # already show the next activity.
-  - variables:
-      user_name: "{{ trigger.to_state.attributes.get('user_name') or 'Unknown' }}"
-      source: "{{ trigger.to_state.attributes.get('source') or 'unknown' }}"
-      action: "{{ trigger.to_state.attributes.get('action') or 'unknown' }}"
+  # The sensor's own sentence, in the language Home Assistant is set to. Read
+  # from the trigger: by the time a queued run starts, the sensor can already
+  # show the next activity.
   - action: "{{ notify_service }}"
     data:
-      title: "Door lock: {{ action }}"
-      message: "{{ user_name }} {{ 'unlocked' if action == 'unlock' else 'locked' }} via {{ source }}"
+      title: >-
+        {{ device_attr(trigger.entity_id, 'name_by_user')
+           or device_attr(trigger.entity_id, 'name') or 'Onesti Lock' }}
+      message: "{{ trigger.to_state.state[:1] | upper }}{{ trigger.to_state.state[1:] }}"

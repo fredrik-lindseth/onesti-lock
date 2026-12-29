@@ -27,7 +27,7 @@ ZHA alone gives you the lock entity, the battery level and whatever sensors its 
 - Codes kept out of the log: the attribute where the lock reports the last used PIN is never read, and digit runs in logged error text are masked. What this cannot cover is under [Security](#security).
 - A command that times out wakes the lock and is retried, and the answer is told apart as delivered, refused by the lock, or never reached.
 - An activity sensor that survives a restart and ignores system relocking, so "Kari unlocked with code" is not overwritten two seconds later.
-- The `onesti_lock_activity` event for every decoded operation, and three blueprints.
+- The `onesti_lock_activity` event for every decoded operation, and four blueprints.
 - Further locks offered as discoveries from ZHA, a repair issue when ZHA stops delivering events, and a diagnostics download with no PIN, no address and no slot names.
 
 The stock quirk has a last PIN code sensor of its own. It is off by default, but enabled it puts the code last typed on the door in clear text in Home Assistant's state and recorder.
@@ -124,9 +124,9 @@ Slot 0 is the master code on every model, and on all but the Code Pro slots 1 an
 
 The Marketplace (HACS before Home Assistant 2026.11) installs the integration but not the blueprints. Import each one from its button, or copy the link on its name and paste it under **Settings → Automations & Scenes → Blueprints → Import Blueprint**.
 
-- [**Unlock notification**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_activity_notify.yaml) tells you who unlocked and how. It reads the activity sensor, so it needs this integration.<br>
+- [**Unlock notification**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_activity_notify.yaml) tells you who unlocked and how, through any notify service you type in, a group of phones included. It reads the activity sensor, so it needs this integration.<br>
   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Funlock_activity_notify.yaml)
-- [**Phone notification**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_phone_notify.yaml) pushes "Kari unlocked via keypad @ 14:32" to a phone with the Home Assistant app. You pick the phone from a list instead of typing a notify service.<br>
+- [**Phone notification**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_phone_notify.yaml) pushes "Kari unlocked via keypad @ 14:32" to one phone with the Home Assistant app, which you pick from a list. It needs this integration too.<br>
   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Funlock_phone_notify.yaml)
 - [**Connectivity alert**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/lock_connectivity_alert.yaml) notifies you when the lock goes offline or comes back. It uses ZHA's lock entity and works without this integration.<br>
   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Flock_connectivity_alert.yaml)

@@ -144,7 +144,7 @@ automation:
 
 With more than one lock, add `ieee` to `event_data`, see [Multiple locks](#multiple-locks).
 
-The [unlock notification](../README.md#blueprints) blueprint sends "Kari unlocked via keypad" to your phone, so while you are out you can see whether it was the cleaner, the neighbour feeding the cat or one of the family.
+Two [blueprints](../README.md#blueprints) send "Kari unlocked via keypad" without any YAML: Phone notification to one phone you pick from a list, Unlock notification to any notify service, such as a group of phones. So while you are out you can see whether it was the cleaner, the neighbour feeding the cat or one of the family.
 
 Give each child a slot with their own code or tag and trigger on the name, for a message when one of them comes home on a weekday afternoon:
 

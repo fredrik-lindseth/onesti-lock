@@ -6,7 +6,7 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 
 ### Action required
 
-- **Import the unlock notification blueprint again if you use it.** Updating the integration does not update imported blueprints. Import and overwrite it from [the Blueprints section](README.md#blueprints) of the README; your automations keep their settings.
+- **Import the unlock notification blueprint, "Onesti Lock: notify on unlock", again if you use it.** Updating the integration does not update imported blueprints. Import and overwrite it from [the Blueprints section](README.md#blueprints) of the README; your automations keep their settings.
 
 ### Features
 

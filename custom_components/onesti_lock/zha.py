@@ -336,7 +336,7 @@ def device_config_entry_ids(device: dr.DeviceEntry) -> set[str]:
 
     Only 2026.10 and up say whether a row is composite, through
     is_composite_device, and skip the warning for one. Before that the
-    composite exists too (2026.9 keeps it in a private field), but
+    composite exists too (2026.8 and 2026.9 keep it in a private field), but
     config_entries warns about nothing and already returns the union, so
     it is read as it is.
     """

@@ -136,13 +136,22 @@ ATTRIBUTES_READ = [0x0012, 0x0017, 0x0018]
 
 
 def packed_files() -> list[str]:
-    """Component-relative paths of what the ZIP installs, from the build's own rule."""
+    """Component-relative paths of what the ZIP installs, from the build's own rule.
+
+    Git lists them, since the ZIP is packed from git: caches and .DS_Store in
+    the directory never reach it. New files count before they are committed.
+    """
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=COMPONENT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
     return [
         name
-        for path in sorted(COMPONENT.rglob("*"))
-        if path.is_file()
-        and "__pycache__" not in path.parts
-        and not release_publish.is_excluded(name := path.relative_to(COMPONENT).as_posix())
+        for name in sorted(filter(None, listed.split("\0")))
+        if (COMPONENT / name).is_file() and not release_publish.is_excluded(name)
     ]
 
 

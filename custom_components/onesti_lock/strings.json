@@ -41,7 +41,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Onesti Lock: PIN management",
+        "title": "Onesti Lock: users and notifications",
         "menu_options": {
           "set_pin": "Set PIN code",
           "clear_pin": "Clear PIN code",
@@ -129,7 +129,7 @@
     },
     "abort": {
       "no_active_slots": "No active PIN codes to remove",
-      "lock_not_loaded": "This lock is not running right now, so its PIN codes cannot be managed. The integration page says why. If Home Assistant cannot find the lock among its Zigbee devices, setup is retried until it is back."
+      "lock_not_loaded": "This lock is not running right now, so users, PIN codes, notifications and settings cannot be changed. The integration page says why. If Home Assistant cannot find the lock among its Zigbee devices, setup is retried until it is back."
     }
   },
   "selector": {

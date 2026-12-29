@@ -185,6 +185,17 @@ class TestNotifications:
         assert not same, f"{filename} still has the English {same}"
 
 
+class TestOptionsMenu:
+    """Notifications are behind the same menu as the PIN codes."""
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_the_menu_is_named_for_all_it_holds(self, filename):
+        options = _load(filename)["options"]
+        entry = options["step"]["init"]["menu_options"]["notifications"].casefold()
+        assert entry in options["step"]["init"]["title"].casefold()
+        assert entry in options["abort"]["lock_not_loaded"].casefold()
+
+
 class TestZigbeeNames:
     """Few people know what ZHA is, so the first mention has the full name."""
 

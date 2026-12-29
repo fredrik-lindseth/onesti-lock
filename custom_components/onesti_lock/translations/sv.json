@@ -41,7 +41,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Onesti Lock: PIN-hantering",
+        "title": "Onesti Lock: användare och aviseringar",
         "menu_options": {
           "set_pin": "Ställ in PIN-kod",
           "clear_pin": "Ta bort PIN-kod",
@@ -129,7 +129,7 @@
     },
     "abort": {
       "no_active_slots": "Inga aktiva PIN-koder att ta bort",
-      "lock_not_loaded": "Det här låset körs inte just nu, så dess PIN-koder kan inte hanteras. Integrationssidan visar varför. Om Home Assistant inte hittar låset bland sina Zigbee-enheter görs konfigurationen om tills det är tillbaka."
+      "lock_not_loaded": "Det här låset körs inte just nu, så användare, PIN-koder, aviseringar och inställningar kan inte ändras. Integrationssidan visar varför. Om Home Assistant inte hittar låset bland sina Zigbee-enheter görs konfigurationen om tills det är tillbaka."
     }
   },
   "selector": {

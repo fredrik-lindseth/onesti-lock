@@ -12,6 +12,7 @@ as HACS installed it: the unpacked ZIP under /config/custom_components.
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import os
 import re
@@ -83,6 +84,20 @@ def entry_version() -> tuple[int, int]:
     if len(found) != 2:
         raise CheckFailed("config_flow.py in the ZIP has no VERSION/MINOR_VERSION")
     return found["VERSION"], found["MINOR_VERSION"]
+
+
+def phones_have_entities() -> bool:
+    """Whether this Home Assistant gives a phone a notify entity.
+
+    The oldest one the integration supports has only the
+    notify.mobile_app_<name> action. Read out of mobile_app itself, so moving
+    either target needs no version number here.
+    """
+    spec = importlib.util.find_spec("homeassistant")
+    if spec is None or spec.origin is None:
+        raise CheckFailed("Home Assistant's own source is not where the driver runs")
+    source = Path(spec.origin).parent / "components/mobile_app/notify.py"
+    return "NotifyEntity" in source.read_text(encoding="utf-8")
 
 
 class PushReceiver:
@@ -382,7 +397,7 @@ class Driver:
         as an empty dialog in front of a user.
         """
         seen = {}
-        for category in ("config", "options", "entity", "exceptions"):
+        for category in ("config", "options", "entity", "exceptions", "selector", "issues"):
             resources = await self.ws(
                 "frontend/get_translations",
                 language="en",
@@ -646,6 +661,80 @@ class Driver:
             message=sent[0][1],
         )
 
+    # -- the notifications form --
+
+    async def _open_notifications(self) -> tuple[str, dict[str, dict]]:
+        """The form under Configure, as the frontend gets it: flow id and fields."""
+        flow = "/api/config/config_entries/options/flow"
+        menu = await self.api(flow, {"handler": self.entry_id})
+        form = await self.api(f"{flow}/{menu['flow_id']}", {"next_step_id": "notifications"})
+        if form.get("type") != "form" or form.get("step_id") != "notifications":
+            raise CheckFailed(f"Notifications opened as {form.get('type')}/{form.get('step_id')}")
+        return form["flow_id"], {field["name"]: field for field in form["data_schema"]}
+
+    async def check_notifications_offer_the_phone(self) -> None:
+        """The registered phone can be picked for unlock notifications, and is kept.
+
+        The one place the list meets the real mobile_app: tests_ha cannot
+        import it. The phone is there once, as an entity where Home Assistant
+        gives it one and as its old action where not. The dialog is opened
+        again until it shows up, since mobile_app adds it in the background.
+        """
+        flow = "/api/config/config_entries/options/flow"
+        action = "notify.mobile_app_" + PHONE["device_name"].lower().replace(" ", "_")
+        as_entity = phones_have_entities()
+
+        async def offered() -> tuple[str, dict[str, str]] | None:
+            flow_id, fields = await self._open_notifications()
+            options = fields["channels"]["selector"]["select"]["options"]
+            phones = {
+                row["value"]: row["label"]
+                for row in options
+                if row["label"] in (PHONE["device_name"], action)
+            }
+            if any(value.startswith("entity:") is as_entity for value in phones):
+                return flow_id, phones
+            await self.api(f"{flow}/{flow_id}", method="DELETE")
+            return None
+
+        flow_id, phones = await self._wait("the phone never turned up under Notifications", offered)
+        if len(phones) != 1:
+            raise CheckFailed(f"one phone is listed as {phones}")
+        ((value, label),) = phones.items()
+        if label != (PHONE["device_name"] if as_entity else action):
+            raise CheckFailed(f"the phone is listed as {label!r}")
+        saved = await self.api(f"{flow}/{flow_id}", {"channels": [value], "level": "credential"})
+        if saved.get("type") != "create_entry":
+            raise CheckFailed(f"saving Notifications answered {saved.get('type')}: {saved.get('errors')}")
+
+        channel = value.partition(":")[2]
+        expected = {
+            "entities": [channel] if as_entity else [],
+            "services": [] if as_entity else [channel],
+            "level": "credential",
+        }
+
+        async def stored() -> dict | None:
+            rows = json.loads(ENTRY_STORE.read_text(encoding="utf-8"))["data"]["entries"]
+            row = next(row for row in rows if row["entry_id"] == self.entry_id)
+            return row["options"].get("notify")
+
+        notify = await self._wait("the choice under Notifications never reached the store", stored)
+        if notify != expected:
+            raise CheckFailed(f"Notifications stored {notify}, not {expected}")
+        flow_id, fields = await self._open_notifications()
+        await self.api(f"{flow}/{flow_id}", method="DELETE")
+        chosen = fields["channels"]["description"]["suggested_value"]
+        if chosen != [value] or fields["level"]["default"] != "credential":
+            raise CheckFailed(f"opened again, Notifications shows {chosen} and {fields['level']['default']}")
+        self.record(
+            "notifications_offer_the_phone",
+            f"the registered phone is listed once, as {'an entity' if as_entity else 'an action'}, "
+            "and the choice is stored and shown again",
+            value=value,
+            label=label,
+        )
+
     # -- the migration --
 
     async def stored_entries(self) -> dict[str, dict]:
@@ -865,6 +954,7 @@ class Driver:
         await self.check_blueprint_notifies_on_return()
         await self.check_blueprint_notifies_on_unlock(activity)
         await self.check_blueprint_notifies_the_phone(activity)
+        await self.check_notifications_offer_the_phone()
         # The migration ran at startup, long before any of this. What it left
         # behind is read at the end, so a failure here is about the migration
         # and not about a check that has not run yet.

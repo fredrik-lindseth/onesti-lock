@@ -1,8 +1,12 @@
 # If you're buying a new lock
 
-The list we measure against: a lock on a Scandinavian door[^scandi] that Home Assistant can run completely. Lock state, who unlocked and how (code, tag, fingerprint), PIN management, no cloud, no vendor app, no extra hub, setup included. Against that list the Onesti/Nimly locks do one rare thing: with this integration they are, as of September 2026, the only lock we know of that attributes all three credential types per user into Home Assistant, fully locally.
+If you own a Nimly/Onesti lock, keep it. This integration is the most complete way to run it, fully local, and a cheap Zigbee door contact covers the one thing the lock cannot tell you, whether the door is open.
 
-The rest of the design speaks against them, and none of it is ZHA's doing:
+If you are choosing one: with this integration, these are as of September 2026 the only locks we know of that tell Home Assistant who used a code, a tag or a fingerprint, fully locally, on a Scandinavian door[^scandi]. The rest of the design speaks against them, see the next section. You need the lock, the Connect Module and a mains-powered Zigbee device near the door. You do not need the vendor's hub.
+
+## What speaks against them
+
+None of this is ZHA's doing:
 
 - The firmware reports the last used PIN in plaintext on a Zigbee attribute, so a diagnostics dump or debug log contains real door codes.
 - The only wake mechanism that works is physically throwing the bolt. Setting a PIN can lock your door.
@@ -11,31 +15,19 @@ The rest of the design speaks against them, and none of it is ZHA's doing:
 - The Zigbee module is a separate purchase and sometimes reports the wrong model string.
 - No firmware updates over Zigbee, and no documentation of the event protocol. The only vendor Zigbee spec anyone has found is from 2021 and does not mention the event attribute.
 - The lock does not know whether the door is open, only where the bolt is.
-- The module has a Bluetooth radio too, which the vendor's app uses for fingerprint and tag enrollment, but whether a given module advertises is undocumented ("newer versions" only, says the guide), and nothing local can use it yet.
+- The module has a Bluetooth radio too, which the vendor's app uses to enroll fingerprints and tags, but the guide says it is on "newer versions" only, and nothing local can use it yet.
 
-All of that is firmware. Onesti could report a credential id instead of the PIN, answer reads without moving the bolt, keep reporting configured across battery changes, publish the attribute documentation and ship OTA over Zigbee without new hardware: the radio is a Nordic part with Zigbee and Bluetooth on one die, and the module already asks for OTA images nobody publishes.
-
-One thing is not firmware and cannot be fixed. The radio sits inside a metal lock body at the outermost point of the house, with no antenna sticking out. The signal is weak, the lock cannot relay for anything, and it lives off whatever mains-powered device is nearest. Budget for one of those near the door on the inside, and for an afternoon of moving things around. Without it the lock is unreliable or will not pair at all, and a battery-powered repeater does not count. [debugging.md](debugging.md#signal-issues) has the measurements and what to do, [community-reports.md](community-reports.md#range-and-coverage) what other owners went through.
-
-No alternative passes the same list. Matter over Thread comes closest on paper, and Home Assistant manages users, PINs and RFID on Matter locks since 2026.4 (the Aqara U200 works with it), but Matter tells you how the door was operated, not by whom, and per-user attribution is still an open feature discussion. The Nuki Ultra Nordics reports user IDs over local MQTT, but its keypad and fingerprint users can only be managed in Nuki's app with an account. The ID Lock 202 Multi is fully local with per-user attribution for code and RFID over Z-Wave, but has no fingerprint reader. Tedee, Yale Doorman L3, Danalock and SwitchBot fail earlier: bridge required, cloud app, no reader to attribute, or users managed in an app.
-
-If you already own a Nimly/Onesti lock, keep it. This integration is the most complete way to run it, fully local on stable ZHA, and a cheap Zigbee door contact covers the one thing the lock cannot tell you.
+Onesti could fix nearly all of that in firmware, without new hardware. The radio is another matter. It sits inside a metal lock body at the outermost point of the house, with no antenna sticking out, and lives off whatever mains-powered device is nearest. Budget for one of those near the door on the inside, and for an afternoon of moving things around. Without it the lock is unreliable or will not pair at all, and a battery-powered repeater does not count. [debugging.md](debugging.md#signal-issues) has the measurements and what to do, [community-reports.md](community-reports.md#range-and-coverage) what other owners went through.
 
 ## Skip the vendor's hub
 
-The lock is run either through Home Assistant or through Nimly's own hub and app. It talks to one system at a time, and this integration exists for the first. If you are buying for Home Assistant, you do not need the hub.
+The lock talks to one system at a time, either Home Assistant or Nimly's own hub and app. Home Assistant cannot talk to the hub: there is no local connection of any kind, and everything goes out to Nimly's servers and back.
 
-It only does locks. The box is a general-purpose smart home hub built by someone else, with radios for far more, but Nimly's software on it is set up for their own locks: the newest version is capped at two locks and three smart plugs and shows nothing from another brand.
-
-Home Assistant cannot talk to it. There is no local connection of any kind, no setting, no address, no port that answers. Everything goes out to Nimly's servers and back, so with the hub you get their app and nothing else. Two people asked on the Home Assistant forum whether it could be integrated, in 2023 and in 2024, and nobody answered.
-
-There are two hubs. The older one, which the app calls the PRO Gateway and which time-limited access needs, could do more and is discontinued. The plug-in one that replaced it does less. If a seller points you at the better hub, that is the old one, and it is only available second hand.
-
-Owners who do use the hub complain about the same thing as everyone else, range, and several moved their locks onto Home Assistant for that reason alone.
+There are two hubs. The older one, which the app calls the PRO Gateway and which time-limited access needs, is discontinued and only available second hand or as old stock. The plug-in one that replaced it does less: the newest version is capped at two locks and three smart plugs and shows nothing from another brand. Owners who use the hub complain about range like everyone else, and several moved their locks onto Home Assistant for that reason alone.
 
 ## The field, checked September 2026
 
-Every lock we evaluated, so the next round does not start over. "Who in HA" means per-user attribution reaching Home Assistant events, fully locally.
+What we measure against: a lock on a Scandinavian door that Home Assistant can run completely. Lock state, who unlocked and how, PIN management, no cloud, no vendor app, no extra hub, setup included. No lock passes the whole list. "Who in HA" means per-user attribution reaching Home Assistant events, fully locally.
 
 | Lock                              | Local without cloud/app/hub  | Who in HA                       | Code / tag / finger         | Fails the list on                                                            |
 | --------------------------------- | ---------------------------- | ------------------------------- | --------------------------- | ---------------------------------------------------------------------------- |
@@ -50,11 +42,11 @@ Every lock we evaluated, so the next round does not start over. "Who in HA" mean
 | Ultraloq U-Bolt Pro Z-Wave        | Yes, Z-Wave                  | Codes yes, finger unproven      | Code, finger                | No RFID, US deadbolt doors only                                              |
 | Yale Assure Lock 2 Touch (Z-Wave) | Yes, Z-Wave                  | Codes yes, finger unproven      | Code, finger                | No RFID, US deadbolt doors only                                              |
 
-Matter in general: Home Assistant manages users, PINs and RFID on Matter locks since 2026.4 and shows how the door was operated since 2025.9, but not by whom. Per-user attribution over Matter is an open feature discussion with one rejected PR as of early 2026.
+Matter over Thread comes closest on paper. Home Assistant manages users, PINs and RFID on Matter locks since 2026.4 and shows how the door was operated since 2025.9, but not by whom. Per-user attribution over Matter is an open feature discussion with one rejected PR as of early 2026.
 
-What owners report, on the Norwegian home-automation forum and in the long Home Assistant thread: the pain is in the radio add-on modules, not the locks. Nimly's Connect Module has a battery-drain history that ended with Nimly shipping a revised module, and modules that drop off the network until re-paired match this repo's debugging guide. ID Lock's Z-Wave module has years of battery-drain threads of its own, some ended by a firmware update. Nimly on ZHA is reported working by several owners, and the angriest reviews are about the vendor's gateway and app, which this integration does not touch.
+Owners on the Norwegian home-automation forum and in the long Home Assistant thread mostly have trouble with the radio modules, not the locks. Nimly's Connect Module has a battery-drain history that ended with Nimly shipping a revised module, and ID Lock's Z-Wave module has years of battery-drain threads of its own, some ended by a firmware update. Nimly on ZHA is reported working by several owners, and the angriest reviews are about the vendor's gateway and app, which this integration does not touch.
 
-[^scandi]: Scandinavian front doors take a modular mortise lock case (Norwegian: modullåskasse) cut to the Scandinavian standard, with the Scandinavian oval cylinder where a key cylinder is used, not the continental euro profile (DIN) cylinder. The Nimly locks replace the whole lock: their own mortise case goes into the existing recess, which the manuals require to follow SS 817375:2018 with a 225 x 22 mm faceplate, plus an outside keypad unit and an inside unit bolted through the door. So check the lock case in your door, not the cylinder; a Nimly has no cylinder beyond the emergency keyhole on some models. Retrofit locks like Nuki, Tedee and Aqara grip a cylinder instead, which is why they need Nordics variants or adapters here. Off the Scandinavian profile the answer does not improve: US Z-Wave deadbolts attribute keypad codes per user locally, but the two with a fingerprint reader (Ultraloq U-Bolt Pro Z-Wave, Yale Assure Lock 2 Touch) have no RFID, and owners have not confirmed fingerprint attribution in Home Assistant. Tuya and Aqara Zigbee locks for Asian markets carry all three credential types but hang off a vendor hub and app. No lock passes the full list on any door profile.
+[^scandi]: Scandinavian front doors take a modular mortise lock case (Norwegian: modullåskasse), with the Scandinavian oval cylinder where a key cylinder is used, not the continental euro profile (DIN) cylinder. The Nimly locks replace the whole lock: their own mortise case goes into the existing recess, which the manuals require to follow SS 817375:2018 with a 225 x 22 mm faceplate, plus an outside keypad unit and an inside unit bolted through the door. So check the lock case in your door, not the cylinder; a Nimly has no cylinder beyond the emergency keyhole on some models. Retrofit locks like Nuki, Tedee and Aqara grip a cylinder instead, which is why they need Nordics variants or adapters here. Tuya and Aqara Zigbee locks for Asian markets carry all three credential types but hang off a vendor hub and app.
 
 [^nuki]: Verified for the Ultra's MQTT API; assumed identical on the Nordics variant, same electronics.
 
@@ -62,20 +54,7 @@ What owners report, on the Norwegian home-automation forum and in the long Home 
 
 ## Where to buy, checked 2026-09-20
 
-Norway only. Nimly's [own retailer page](https://nimly.no/forhandlere/) names eighteen
-shops (OBS Bygg, OBS Byggmix, Megaflis, Power, Elektroimportøren, Gausdal
-Landhandleri, Maxbo, Mekk, Byggmakker, Elkjøp, Byggern, Eldirekte, Gla Pris,
-Modern Home, R. Bergersen, Jernia, Clas Ohlson, Komplett) and twenty locksmiths
-as installers, among them Tekam, which also rents the same cloud platform under
-its own app. Kjell & Company sells the range too without being on that list.
-Dustin, Ahlsell, Staypro and Copiax blocked or returned nothing for the search,
-so we do not know either way. Sweden and Denmark have vendor sites
-([nimly.se](https://nimly.se/), [nimly.dk](https://nimly.dk/)) but no retailer
-we could confirm. Nothing in the UK: `keyfree.co.uk`, the Safe4 brand in the
-tenant roster, is a parked domain for sale.
-
-Prices are what the shop showed on the day. The module you need for Home
-Assistant is the Connect Module, and it fits every lock in the range.
+The module you need for Home Assistant is the Connect Module, and it fits every lock in the range. Prices are in Norwegian kroner, as the shop showed them on the day.
 
 | What | Elektroimportøren | Kjell & Company | EAN |
 | --- | --- | --- | --- |
@@ -96,18 +75,26 @@ Every EAN we found starts `5704571`, a GS1 Denmark prefix, whatever the brand
 on the box. Elektroimportøren also prints the vendor's own article number: 74
 for the module, 86 for the bridge.
 
-Going out of the range: the Connect Gateway, the older hub, is gone from
-nimly.no, from Elektroimportøren and from Megaflis, and only Kjell still lists
-it. Vendor manuals printed in 2025 still tell you to buy one. If a shop offers
-it, you are buying the discontinued hub, and neither hub matters for Home
-Assistant anyway.
+Nimly's [own retailer page](https://nimly.no/forhandlere/) names eighteen
+shops (OBS Bygg, OBS Byggmix, Megaflis, Power, Elektroimportøren, Gausdal
+Landhandleri, Maxbo, Mekk, Byggmakker, Elkjøp, Byggern, Eldirekte, Gla Pris,
+Modern Home, R. Bergersen, Jernia, Clas Ohlson, Komplett) and twenty locksmiths
+as installers. Kjell & Company sells the range too without being on that list.
+Dustin, Ahlsell, Staypro and Copiax blocked or returned nothing for the search,
+so we do not know either way. Sweden and Denmark have vendor sites
+([nimly.se](https://nimly.se/), [nimly.dk](https://nimly.dk/)) but no retailer
+we could confirm, and we found nothing in the UK.
 
-Not in a shop at all: the **Keybox**, a wall-mounted key safe with the same
-keypad and the same Connect Module socket as the locks. The vendor publishes a
+The Connect Gateway in the table is the discontinued hub. Vendor manuals printed
+in 2025 still tell you to buy one, but it is gone from nimly.no,
+Elektroimportøren and Megaflis, and only Kjell still lists it.
+
+The **Keybox**, a wall-mounted key safe with the same keypad and the same
+Connect Module socket as the locks, was in no shop we checked. The vendor
+publishes a
 [product guide](https://nimly.se/wp-content/uploads/2025/04/Keybox-produktoversikt-250425.pdf)
-and an [installation guide](https://nimly.se/wp-content/uploads/2025/04/EN-Keybox-Installation-Guide-291124.pdf)
-with an EAN, so it exists, but no retailer we checked carries it. Whether this
-integration can drive one is untested; see
+and an [installation guide](https://nimly.se/wp-content/uploads/2025/04/EN-Keybox-Installation-Guide-291124.pdf).
+Whether this integration can drive one is untested; see
 [hardware-generations.md](hardware-generations.md#the-keybox-takes-the-same-module).
 
 EasyAccess, the same hardware under the other Norwegian brand, sells its

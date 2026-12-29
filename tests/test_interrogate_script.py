@@ -28,6 +28,7 @@ DOORLOCK = 257
 # Door Lock commands that change something on the lock. Get PIN Code (0x06) is
 # the only one this script is allowed to send.
 WRITING_COMMANDS = {0x00, 0x01, 0x05, 0x07}
+LOCK_IEEE = "00:0d:6f:00:11:22:33:44"
 
 
 @pytest.fixture(scope="module")
@@ -48,7 +49,7 @@ def run_script(stub_path: tuple[str, Path], *args: str) -> list[str]:
         capture_output=True,
         text=True,
         cwd=REPO,
-        env={**os.environ, "PATH": path},
+        env={**os.environ, "PATH": path, "LOCK_IEEE": LOCK_IEEE},
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
@@ -91,6 +92,28 @@ def test_usage_without_a_command(stub_path: tuple[str, Path]) -> None:
     )
     assert proc.returncode == 1
     assert "interrogate_lock.sh check" in proc.stdout
+
+
+@pytest.mark.parametrize("block", ["basic", "bindings", "discover", "doorlock", "pins"])
+def test_a_block_stops_without_the_locks_address(stub_path: tuple[str, Path], block: str) -> None:
+    path, marker = stub_path
+    env = {key: value for key, value in os.environ.items() if key != "LOCK_IEEE"}
+    proc = subprocess.run(
+        ["bash", str(SCRIPT), block],
+        capture_output=True,
+        text=True,
+        cwd=REPO,
+        env={**env, "PATH": path},
+        check=False,
+    )
+    assert proc.returncode == 2
+    assert "LOCK_IEEE" in proc.stderr
+    assert not marker.exists(), "it reached the network anyway"
+
+
+def test_every_call_goes_to_the_address_given(stub_path: tuple[str, Path]) -> None:
+    addressed = [data["ieee"] for _, data in all_blocks(stub_path) if "ieee" in data]
+    assert addressed and set(addressed) == {LOCK_IEEE}
 
 
 def test_nothing_is_ever_written_to_the_lock(stub_path: tuple[str, Path]) -> None:

@@ -267,8 +267,8 @@ The lock's EUI64 is not a credential. 802.15.4 carries it in the clear in every 
 
 - What the repo generates for someone else to read redacts it. `TO_REDACT` in `diagnostics.py` covers the address, the entry title and the unique id, the same as ZHA's own diagnostics, because a diagnostics file is made to be attached to a public issue.
 - What a user sees about their own lock shows it. The device page carries it as the serial number, the entry title carries the last four characters, and ZHA has shown the full address all along. A screenshot is the user's own call, as it already was with ZHA.
-- Addresses in the docs are evidence and stay. The OUI table in [hardware-generations.md](hardware-generations.md) and the capture logs need real addresses, Fredrik's own lock included, published knowingly.
-- A script takes the address from the environment. `scripts/interrogate_lock.sh` requires `LOCK_IEEE` instead of defaulting to a real lock, so it never runs against the wrong one and never carries an address into the repo.
+- The docs quote addresses other people have published, as evidence. The maintainer's own locks stand with a made-up tail, `00:00:00:00:01` and `00:00:00:00:02`: the OUI table in [hardware-generations.md](hardware-generations.md) needs only the first three bytes, which name the radio maker.
+- A script takes the address from the environment. `scripts/interrogate_lock.sh` stops without `LOCK_IEEE`, so it never runs against the wrong device and never carries an address into the repo.
 
 ## Community references
 

@@ -9,6 +9,7 @@ import homeassistant.helpers.config_validation as cv
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.service import async_register_admin_service
 
 from . import pin_rules
 from .const import DOMAIN, MAX_SLOTS
@@ -185,6 +186,9 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     and removing them with the last one raced: while one lock was unloaded
     and another was still setting up, neither counted as loaded, so the
     services went away under the lock that was about to arrive.
+
+    All four are for administrators, as the Configure menu is. A call without
+    a user, such as one from an automation, is let through.
     """
 
     async def handle_set_pin(call: ServiceCall) -> None:
@@ -247,7 +251,8 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 
         await _write("clearing slot", slot, coordinator.clear_slot(slot))
 
-    hass.services.async_register(
+    async_register_admin_service(
+        hass,
         DOMAIN,
         "set_pin",
         handle_set_pin,
@@ -262,7 +267,8 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         ),
     )
 
-    hass.services.async_register(
+    async_register_admin_service(
+        hass,
         DOMAIN,
         "clear_pin",
         handle_clear_pin,
@@ -275,7 +281,8 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         ),
     )
 
-    hass.services.async_register(
+    async_register_admin_service(
+        hass,
         DOMAIN,
         "set_name",
         handle_set_name,
@@ -289,7 +296,8 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         ),
     )
 
-    hass.services.async_register(
+    async_register_admin_service(
+        hass,
         DOMAIN,
         "clear_slot",
         handle_clear_slot,

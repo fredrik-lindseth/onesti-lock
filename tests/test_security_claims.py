@@ -124,6 +124,13 @@ OTHER_WAYS_TO_THE_LOCK = frozenset(
         "issue_cluster_command",
     }
 )
+OPEN_REGISTRATIONS = frozenset(
+    {
+        "async_register",
+        "async_register_entity_service",
+        "async_register_platform_entity_service",
+    }
+)
 FILE_TYPES = frozenset({".py", ".json", ".yaml", ".png"})
 
 # What SECURITY.md says the integration sends. A new row here is a new thing
@@ -131,6 +138,7 @@ FILE_TYPES = frozenset({".py", ".json", ".yaml", ".png"})
 LOCK_COMMANDS = [("clear_pin", "0x7"), ("clear_slot", "0x7"), ("set_pin", "0x5")]
 SERVICE_CALLS = [("wake", "lock.lock")]
 EVENTS = ["onesti_lock_activity"]
+ADMIN_ACTIONS = ["clear_pin", "clear_slot", "set_name", "set_pin"]
 # NumberOfPINUsersSupported, MaxPINCodeLength, MinPINCodeLength.
 ATTRIBUTES_READ = [0x0012, 0x0017, 0x0018]
 
@@ -236,6 +244,29 @@ def events(source: str) -> list[object]:
     return found + [None] * (_mentions(source, "async_fire") - len(found) + _mentions(source, "async_fire_internal"))
 
 
+def open_actions(source: str) -> list[str]:
+    """Every use of a Home Assistant helper that registers an action for all users."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Attribute):
+            names = [node.attr]
+        elif isinstance(node, ast.ImportFrom):
+            names = [alias.name for alias in node.names]
+        else:
+            continue
+        found += [f"{node.lineno}: {name}" for name in names if name in OPEN_REGISTRATIONS]
+    return found
+
+
+def admin_actions(source: str) -> list[object]:
+    """The name of each action registered for administrators. None is one that is not a literal."""
+    return [
+        _literal(node.args[2] if len(node.args) > 2 else None)
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call) and ast.unparse(node.func).split(".")[-1] == "async_register_admin_service"
+    ]
+
+
 def searches(text: str) -> list[str]:
     """The grep commands in SECURITY.md's code blocks, in order."""
     blocks = re.findall(r"^```bash\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
@@ -289,6 +320,13 @@ def test_the_only_action_called_locks_the_door() -> None:
 
 def test_the_only_event_fired_is_the_activity_event() -> None:
     assert _across(events) == {"events.py": EVENTS}
+
+
+def test_the_actions_are_for_administrators() -> None:
+    """That Home Assistant then refuses other users is tested in tests_ha/test_services_access.py."""
+    assert "Only administrators can use the four `onesti_lock` actions" in SECURITY
+    assert _across(open_actions) == {}
+    assert {name: sorted(found) for name, found in _across(admin_actions).items()} == {"services.py": ADMIN_ACTIONS}
 
 
 def test_the_attributes_read_say_nothing_about_a_pin() -> None:
@@ -359,6 +397,10 @@ def test_vulnerabilities_are_reported_in_private() -> None:
         (forbidden_names, "entity.async_unlock()"),
         (forbidden_names, "cluster.request(False, 1, None)"),
         (forbidden_names, "cluster.write_attributes({})"),
+        (open_actions, "hass.services.async_register(DOMAIN, 'set_pin', f)"),
+        (open_actions, "register = hass.services.async_register"),
+        (open_actions, "platform.async_register_entity_service('set_pin', None, 'f')"),
+        (open_actions, "from homeassistant.helpers.service import async_register_platform_entity_service as r"),
     ],
 )
 def test_the_guards_stop_a_breach(guard, source: str) -> None:
@@ -381,6 +423,8 @@ def test_compiling_a_pattern_is_not_a_breach() -> None:
         (events, "hass.bus.async_fire('other', {})", ["other"]),
         (events, "hass.bus.async_fire(name)", [None]),
         (events, "hass.bus.async_fire_internal('x')", [None]),
+        (admin_actions, "async_register_admin_service(hass, DOMAIN, 'unlock', f)", ["unlock"]),
+        (admin_actions, "service.async_register_admin_service(hass, DOMAIN, name, f)", [None]),
     ],
 )
 def test_the_lists_show_a_new_entry(guard, source: str, expected: list) -> None:

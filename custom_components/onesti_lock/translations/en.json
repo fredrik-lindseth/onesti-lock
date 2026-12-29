@@ -182,7 +182,7 @@
   "services": {
     "set_pin": {
       "name": "Set PIN code",
-      "description": "Set a PIN code for a lock slot. If the lock answers that it refused the code, the action fails and says why. Which answers Nimly locks send has not been checked on a real lock, so try the new code on the keypad.",
+      "description": "Set a PIN code for a lock slot. If the lock answers that it refused the code, the action fails and says why. Which answers Nimly locks send has not been checked on a real lock, so try the new code on the keypad. Only administrators can use this action.",
       "fields": {
         "slot": {
           "name": "Slot",
@@ -208,7 +208,7 @@
     },
     "clear_pin": {
       "name": "Clear PIN code",
-      "description": "Remove the PIN code from a lock slot. The slot keeps its name in Home Assistant.",
+      "description": "Remove the PIN code from a lock slot. The slot keeps its name in Home Assistant. Only administrators can use this action.",
       "fields": {
         "slot": {
           "name": "Slot",
@@ -226,7 +226,7 @@
     },
     "set_name": {
       "name": "Set slot name",
-      "description": "Set or change the name for a slot without changing the PIN.",
+      "description": "Set or change the name for a slot without changing the PIN. Only administrators can use this action.",
       "fields": {
         "slot": {
           "name": "Slot",
@@ -248,7 +248,7 @@
     },
     "clear_slot": {
       "name": "Clear slot",
-      "description": "Remove the PIN code from a lock slot, like Clear PIN code, and also remove the slot's name from Home Assistant.",
+      "description": "Remove the PIN code from a lock slot, like Clear PIN code, and also remove the slot's name from Home Assistant. Only administrators can use this action.",
       "fields": {
         "slot": {
           "name": "Slot",

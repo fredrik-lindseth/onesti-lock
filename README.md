@@ -100,7 +100,7 @@ Removing the integration is in the [user guide](docs/user-guide.md#removing-the-
 
 Each lock gets ten slot sensors (the name on the slot and whether it has a PIN), an activity sensor that reads like "Kari unlocked with code" and survives a restart, and three diagnostic sensors with the lock's PIN capacity and code length, off by default. The lock entity and the battery stay with ZHA. Every decoded operation also fires `onesti_lock_activity` with slot, name, action and source, which is what automations trigger on. Nothing is polled: the lock reports on its own. Attributes, event payload and automation examples are in the [user guide](docs/user-guide.md#entities).
 
-Four actions, `onesti_lock.set_pin`, `clear_pin`, `set_name` and `clear_slot`, do from automations and scripts what the Configure menu does by hand, and reach every slot rather than the ten listed ones ([From services](docs/user-guide.md#from-services)).
+Four actions, `onesti_lock.set_pin`, `clear_pin`, `set_name` and `clear_slot`, do from automations and scripts what the Configure menu does by hand, and reach every slot rather than the ten listed ones ([From services](docs/user-guide.md#from-services)). Only administrators and automations can use them.
 
 Strings come in English, Norwegian (bokmål), Swedish and Danish, following the Home Assistant server language ([Languages](docs/user-guide.md#languages)).
 

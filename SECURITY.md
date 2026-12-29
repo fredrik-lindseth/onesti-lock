@@ -8,6 +8,8 @@ Home Assistant runs custom integrations without a sandbox. This code has the sam
 
 The integration sends two commands to the lock over Zigbee: set a PIN code and clear a PIN code. It refuses both on the reserved master slots, and slot 0 is always one of them. It never sends an unlock command, but a PIN code opens the door, so setting one gives someone access to your home.
 
+Only administrators can use the four `onesti_lock` actions, directly or through a script they start, and automations can use them because they run without a user. This does not cover ZHA's own lock code actions, such as `zha.set_lock_user_code`, which ZHA offers to every user who may control the lock.
+
 A lock that does not answer is woken with Home Assistant's own `lock.lock` action before the command is sent again. That moves the bolt: an unlocked door gets locked. No other Home Assistant action is called.
 
 ### How PIN codes are handled

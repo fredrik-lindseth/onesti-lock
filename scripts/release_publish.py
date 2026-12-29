@@ -18,7 +18,8 @@ All three ends are bound to it, and the binding can be checked afterwards:
 * The tag is created explicitly on that SHA. If it already exists it is
   dereferenced (annotated or lightweight) and compared. It is never moved.
 * The attestation is verified against repo, source SHA, signer workflow and the
-  sha256 of the ZIP *before* anything is published.
+  sha256 of the ZIP *before* anything is published. The same attestation goes
+  on the release as a file, so it can be checked without a GitHub login.
 * The candidate has to be on the main branch. A run from anywhere else stops,
   so what reaches users cannot come from somewhere that has never been on main.
   The exception is a trial release of version 0.0.0, see require_main_branch.
@@ -73,6 +74,10 @@ import release_notes  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parent.parent
 COMPONENT = "custom_components/onesti_lock"
 ASSET_NAME = "onesti_lock.zip"
+# The attestation as a file next to the ZIP: one Sigstore bundle per line, the
+# way `gh attestation verify --bundle` reads it. The suffix is in-toto's for
+# signed statements in JSON Lines, and `gh` requires .json or .jsonl.
+BUNDLE_NAME = f"{ASSET_NAME}.intoto.jsonl"
 
 # Tracked component paths that are deliberately left out of the ZIP. Nothing
 # Home Assistant loads imports the BLE stack yet, and `ble/client` carries the
@@ -157,6 +162,9 @@ class Git:
         if result.returncode != 0:
             raise Failure(f"git {' '.join(argv)} failed: {result.stderr.decode(errors='replace').strip()}")
         return result.stdout
+
+    def succeeds(self, *argv: str) -> bool:
+        return self._run(list(argv)).returncode == 0
 
 
 def full_sha(git: Git, ref: str) -> str:
@@ -309,6 +317,7 @@ class Gh:
         method: str = "GET",
         data: dict[str, Any] | None = None,
         file: Path | None = None,
+        file_type: str = "application/zip",
         accept: str | None = None,
         paginate: bool = False,
         allow_404: bool = False,
@@ -326,7 +335,7 @@ class Gh:
             argv += ["--input", "-"]
             stdin = json.dumps(data).encode()
         if file is not None:
-            argv += ["--input", str(file), "-H", "Content-Type: application/zip"]
+            argv += ["--input", str(file), "-H", f"Content-Type: {file_type}"]
         argv.append(path)
 
         result = self._run(argv, stdin=stdin)
@@ -465,14 +474,20 @@ def require_main_branch(gh: Gh, candidate: Candidate, *, trial: bool) -> None:
 # --------------------------------------------------------------------------
 
 
-def verify_attestation(gh: Gh, candidate: Candidate, zip_path: Path, digest: str) -> None:
+def verify_attestation(
+    gh: Gh, candidate: Candidate, zip_path: Path, digest: str, *, bundle: Path | None = None
+) -> None:
     """Require the attestation to cover this file, built from this SHA, here.
 
     `gh` does the cryptographic work. The flags bind it to repo, source SHA and
     signer workflow, and we read the subject digest out of the answer on top of
     that. The last part is not redundant: the flags say who signed, not that it
     was *this* ZIP they signed.
+
+    Without `bundle` the attestation is fetched from GitHub. With it, it is read
+    from the file under the same requirements, so the file users get is tested.
     """
+    source = ["--bundle", str(bundle)] if bundle is not None else []
     answer = gh.attestation(
         [
             "verify",
@@ -484,6 +499,7 @@ def verify_attestation(gh: Gh, candidate: Candidate, zip_path: Path, digest: str
             "--signer-workflow",
             f"{candidate.repo}/{SIGNER_WORKFLOW}",
             "--deny-self-hosted-runners",
+            *source,
             "--format",
             "json",
         ]
@@ -767,6 +783,53 @@ def ensure_asset(
     return "uploaded and read back"
 
 
+def ensure_bundle(
+    gh: Gh,
+    candidate: Candidate,
+    release: dict[str, Any],
+    bundle: Path,
+    zip_path: Path,
+    digest: str,
+    workdir: Path,
+) -> str:
+    """The attestation file is on the release and covers the ZIP afterwards, or we stop.
+
+    A new run on the same SHA attests again and gets a different bundle for the
+    same ZIP. So a file from an earlier attempt cannot be compared byte for
+    byte. It is tested against the ZIP instead, and stays if it holds.
+    """
+    existing = [a for a in release.get("assets", []) if a.get("name") == BUNDLE_NAME]
+    if len(existing) > 1:
+        raise Stop(f"{candidate.tag} has several files called {BUNDLE_NAME}. Clean up by hand.")
+    loaded = workdir / f"readback-{BUNDLE_NAME}"
+    if existing:
+        download_asset(gh, candidate, existing[0], loaded)
+        try:
+            verify_attestation(gh, candidate, zip_path, digest, bundle=loaded)
+        except Stop as err:
+            raise Stop(
+                f"{BUNDLE_NAME} on {candidate.tag} does not cover the ZIP. The file is not swapped "
+                f"automatically. Delete it deliberately and run again.\n{err}"
+            ) from err
+        return "already in place, covers the ZIP"
+
+    url = f"https://uploads.github.com/repos/{candidate.repo}/releases/{release['id']}/assets?name={BUNDLE_NAME}"
+    try:
+        gh.api(url, method="POST", file=bundle, file_type="application/jsonl")
+    except Failure as err:
+        print(f"! The upload failed ({err}). Reading back to see whether it arrived.", file=sys.stderr)
+
+    updated = gh.api(f"repos/{candidate.repo}/releases/{release['id']}")
+    after = [a for a in updated.get("assets", []) if a.get("name") == BUNDLE_NAME]
+    if len(after) != 1:
+        raise Failure(f"{BUNDLE_NAME} was not uploaded to {candidate.tag}")
+    # The bundle was verified against the ZIP before the upload, so an equal
+    # sha256 is enough.
+    if download_asset(gh, candidate, after[0], loaded) != sha256_of(bundle):
+        raise Stop(f"{BUNDLE_NAME} changed during the upload. Do not publish this.")
+    return "uploaded and read back"
+
+
 @dataclass(frozen=True)
 class Check:
     """One link in the proof that a published release hangs together."""
@@ -882,6 +945,21 @@ def check_published(
         checks.append(Check("attestation", False, str(err).replace("\n", " ")))
     else:
         checks.append(Check("attestation", True, f"covers the ZIP and source commit {sha[:12]}"))
+
+    bundles = [a for a in release.get("assets", []) if a.get("name") == BUNDLE_NAME]
+    if bundles:
+        loaded = workdir / f"published-{BUNDLE_NAME}"
+        download_asset(gh, candidate, bundles[0], loaded)
+        try:
+            verify_attestation(gh, of_the_tag, published, actual_digest, bundle=loaded)
+        except Stop as err:
+            checks.append(Check("attestation file", False, str(err).replace("\n", " ")))
+        else:
+            checks.append(Check("attestation file", True, f"{BUNDLE_NAME} covers the ZIP"))
+    elif git.succeeds("grep", "-q", "BUNDLE_NAME", sha, "--", "scripts/release_publish.py"):
+        checks.append(Check("attestation file", False, f"the release is missing {BUNDLE_NAME}"))
+    else:
+        print("- The release was made before the attestation was added as a file")
     return checks
 
 
@@ -897,6 +975,7 @@ def run(
     require_attestation: bool,
     strict: bool = False,
     trial: bool = False,
+    bundle: Path | None = None,
 ) -> int:
     """The state machine itself. Publishing is the last call, always."""
     print(f"Candidate: {candidate}")
@@ -954,6 +1033,19 @@ def run(
     else:
         print("- Skipping the attestation check: `plan` runs before the ZIP is attested.")
 
+    if bundle is not None:
+        # The copy gets the name users download. `gh` picks its reader from the
+        # suffix, so what is verified here is what goes out.
+        if not bundle.is_file():
+            raise Stop(f"the attestation file {bundle} does not exist")
+        named = workdir / BUNDLE_NAME
+        named.write_bytes(bundle.read_bytes())
+        bundle = named
+        verify_attestation(gh, candidate, zip_path, digest, bundle=bundle)
+        print(f"OK {BUNDLE_NAME} covers this ZIP")
+    elif not plan_only:
+        raise Stop("the attestation file is missing: pass --bundle with the bundle from the attest step")
+
     body = build_body(git, candidate, digest, repo_root)
     latest = should_be_latest(gh, candidate)
 
@@ -962,6 +1054,7 @@ def run(
         print(f"Draft: {'reused' if release else 'created'}")
         assets = [a.get("name") for a in (release or {}).get("assets", [])]
         print(f"Asset: {'already there' if ASSET_NAME in assets else 'uploaded'}")
+        print(f"Attestation file: {'already there' if BUNDLE_NAME in assets else 'uploaded'}")
         print(f"make_latest: {str(latest).lower()}")
         print("Dry run: nothing was written.")
         return EXIT_OK
@@ -971,6 +1064,8 @@ def run(
     print(f"Draft: {what}")
     assert release is not None
     print(f"Asset: {ensure_asset(gh, candidate, release, zip_path, digest, workdir)}")
+    assert bundle is not None
+    print(f"Attestation file: {ensure_bundle(gh, candidate, release, bundle, zip_path, digest, workdir)}")
 
     gh.api(
         f"repos/{candidate.repo}/releases/{release['id']}",
@@ -1034,6 +1129,9 @@ def make_parser() -> argparse.ArgumentParser:
             )
         if name == "publish":
             command.add_argument("--dry-run", action="store_true", help="like plan: reads, does not write")
+            command.add_argument(
+                "--bundle", type=Path, default=None, help="the attestation bundle that goes next to the ZIP"
+            )
     return parser
 
 
@@ -1066,6 +1164,7 @@ def main(argv: list[str] | None = None) -> int:
             require_attestation=require_attestation,
             strict=args.command == "verify",
             trial=getattr(args, "trial_release", False),
+            bundle=getattr(args, "bundle", None),
         )
     except Stop as err:
         print(f"STOP: {err}", file=sys.stderr)

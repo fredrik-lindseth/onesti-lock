@@ -114,7 +114,7 @@ class FakeGitHub:
     def asset_content(self, tag: str = TAG) -> bytes:
         release = self.release(tag)
         assert release is not None
-        (asset,) = release["assets"]
+        asset = next(a for a in release["assets"] if a["name"] == release_publish.ASSET_NAME)
         return bytes.fromhex(self.read()["assets"][asset["id"]])
 
     def tag(self, tag: str = TAG) -> dict | None:
@@ -178,8 +178,39 @@ def run(repo: Path, *argv: str) -> int:
     return release_publish.main(["--repo-root", str(repo), *argv])
 
 
+def make_bundle(
+    path: Path,
+    digest: str,
+    sha: str,
+    *,
+    workflow: str | None = None,
+    repo_name: str = REPO_NAME,
+    attempt: str = "1",
+) -> Path:
+    """The attestation as a file, in the shape fake_gh.py reads."""
+    path.write_text(
+        json.dumps(
+            {
+                "digest": digest,
+                "sha": sha,
+                "repo": repo_name,
+                "workflow": workflow or f"{REPO_NAME}/{release_publish.SIGNER_WORKFLOW}",
+                "attempt": attempt,
+            }
+        )
+        + "\n"
+    )
+    return path
+
+
+def default_bundle(repo: Path, sha: str) -> Path:
+    digest = build(repo, sha, repo.parent / "bundle-source.zip")
+    return make_bundle(repo.parent / "default-attestation.json", digest, sha)
+
+
 def publish(repo: Path, sha: str, *extra: str) -> int:
-    return run(repo, "publish", "--sha", sha, "--repo", REPO_NAME, *extra)
+    bundle = ("--bundle", str(default_bundle(repo, sha)))
+    return run(repo, "publish", "--sha", sha, "--repo", REPO_NAME, *bundle, *extra)
 
 
 def build(repo: Path, sha: str, target: Path) -> str:
@@ -370,7 +401,8 @@ def test_resume_after_a_broken_upload_does_not_swap_the_right_asset(
 
     halfway = github.release()
     assert halfway is not None and halfway["draft"] is True, "no public release after a break"
-    (asset,) = halfway["assets"]
+    assets = halfway["assets"]
+    assert len(assets) == 2
 
     monkeypatch.delenv("GH_FAILURES")
     uploads_before = len(github.calls("uploads.github.com"))
@@ -379,7 +411,7 @@ def test_resume_after_a_broken_upload_does_not_swap_the_right_asset(
     done = github.release()
     assert done is not None
     assert done["draft"] is False
-    assert [a["id"] for a in done["assets"]] == [asset["id"]], "the correct asset was swapped"
+    assert done["assets"] == assets, "a correct asset was swapped"
     assert len(github.calls("uploads.github.com")) == uploads_before, "uploaded again for nothing"
     assert hashlib.sha256(github.asset_content()).hexdigest() == attested
 
@@ -505,7 +537,7 @@ def test_a_published_zip_with_the_wrong_content_stops(
 ) -> None:
     publish(repo, sha)
     state = github.read()
-    (asset,) = state["releases"][0]["assets"]
+    asset = next(a for a in state["releases"][0]["assets"] if a["name"] == release_publish.ASSET_NAME)
     state["assets"][asset["id"]] = _other_zip().hex()
     github.write(state)
     assert publish(repo, sha) == release_publish.EXIT_STOP
@@ -823,6 +855,163 @@ def test_a_handwritten_draft_is_still_reused(
 
 
 # --------------------------------------------------------------------------
+# The attestation as a file
+# --------------------------------------------------------------------------
+
+
+def _bundle_asset(github: FakeGitHub) -> dict:
+    release = github.release()
+    assert release is not None
+    (asset,) = [a for a in release["assets"] if a["name"] == release_publish.BUNDLE_NAME]
+    return asset
+
+
+def test_the_attestation_file_is_read_back_before_publishing(
+    repo: Path, sha: str, github: FakeGitHub, attested: str, tmp_path: Path
+) -> None:
+    bundle = make_bundle(tmp_path / "attestation.json", attested, sha)
+    assert publish(repo, sha, "--bundle", str(bundle)) == release_publish.EXIT_OK
+
+    asset = _bundle_asset(github)
+    assert bytes.fromhex(github.read()["assets"][asset["id"]]) == bundle.read_bytes()
+    calls = github.read()["calls"]
+    uploaded = next(i for i, c in enumerate(calls) if c.endswith(f"name={release_publish.BUNDLE_NAME}"))
+    read_back = next(i for i, c in enumerate(calls) if c.endswith(f"/releases/assets/{asset['id']}"))
+    published = next(i for i, c in enumerate(calls) if c.startswith("PATCH "))
+    assert uploaded < read_back < published
+
+
+@pytest.mark.parametrize("fault", ["zip", "commit", "workflow", "repo", "not json"])
+@pytest.mark.parametrize("extra", [(), ("--dry-run",)])
+def test_a_bundle_that_does_not_cover_the_zip_stops_before_any_write(
+    repo: Path,
+    sha: str,
+    github: FakeGitHub,
+    attested: str,
+    tmp_path: Path,
+    fault: str,
+    extra: tuple[str, ...],
+) -> None:
+    """GitHub holds a valid attestation. The file is what is wrong, and the file reaches users."""
+    bundle = tmp_path / "attestation.json"
+    if fault == "not json":
+        bundle.write_text("<html>\n")
+    else:
+        make_bundle(
+            bundle,
+            "f" * 64 if fault == "zip" else attested,
+            "0" * 40 if fault == "commit" else sha,
+            workflow=f"{REPO_NAME}/.github/workflows/other.yml" if fault == "workflow" else None,
+            repo_name="someone/else" if fault == "repo" else REPO_NAME,
+        )
+    assert publish(repo, sha, "--bundle", str(bundle), *extra) == release_publish.EXIT_STOP
+    assert github.releases == []
+    assert github.tag() is None
+
+
+def test_without_a_bundle_nothing_is_published(
+    repo: Path, sha: str, github: FakeGitHub, attested: str, tmp_path: Path
+) -> None:
+    assert publish(repo, sha, "--bundle", str(tmp_path / "missing.json")) == release_publish.EXIT_STOP
+    assert run(repo, "publish", "--sha", sha, "--repo", REPO_NAME) == release_publish.EXIT_STOP
+    assert github.releases == []
+    assert github.tag() is None
+
+
+def test_resume_keeps_a_valid_bundle_from_the_previous_attempt(
+    repo: Path, sha: str, github: FakeGitHub, attested: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A new run attests again. The file on the draft is another one, and just as valid."""
+    first = make_bundle(tmp_path / "first.json", attested, sha, attempt="1")
+    second = make_bundle(tmp_path / "second.json", attested, sha, attempt="2")
+    monkeypatch.setenv("GH_FAILURES", "publish")
+    assert publish(repo, sha, "--bundle", str(first)) == release_publish.EXIT_FAILURE
+    asset = _bundle_asset(github)
+
+    monkeypatch.delenv("GH_FAILURES")
+    assert publish(repo, sha, "--bundle", str(second)) == release_publish.EXIT_OK
+    assert _bundle_asset(github)["id"] == asset["id"]
+    assert bytes.fromhex(github.read()["assets"][asset["id"]]) == first.read_bytes()
+
+
+def test_an_invalid_bundle_on_the_draft_is_not_swapped_automatically(
+    repo: Path, sha: str, github: FakeGitHub, attested: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GH_FAILURES", "publish")
+    publish(repo, sha)
+    state = github.read()
+    asset = _bundle_asset(github)
+    state["assets"][asset["id"]] = b"something else".hex()
+    github.write(state)
+
+    monkeypatch.delenv("GH_FAILURES")
+    assert publish(repo, sha) == release_publish.EXIT_STOP
+    assert github.release()["draft"] is True
+    assert bytes.fromhex(github.read()["assets"][asset["id"]]) == b"something else"
+
+
+def test_a_bundle_that_changes_during_the_upload_stops(
+    repo: Path, sha: str, github: FakeGitHub, attested: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GH_FAILURES", "bundle_corrupt")
+    assert publish(repo, sha) == release_publish.EXIT_STOP
+    assert github.release()["draft"] is True
+
+
+@pytest.mark.parametrize("fault", ["missing", "invalid"])
+def test_verify_fails_a_published_release_without_a_valid_bundle(
+    repo: Path, github: FakeGitHub, tmp_path: Path, fault: str
+) -> None:
+    """A locked release cannot be repaired, so main does not go red. `verify` says so."""
+    (repo / "scripts").mkdir()
+    (repo / "scripts" / "release_publish.py").write_text("BUNDLE_NAME = 'x'\n")
+    _git(repo, "add", "scripts")
+    _git(repo, "commit", "-qm", "the flow adds the bundle")
+    sha = _git(repo, "rev-parse", "HEAD")
+    github.attest(build(repo, sha, tmp_path / "attest.zip"), sha)
+    assert publish(repo, sha) == release_publish.EXIT_OK
+    assert run(repo, "verify", "--sha", sha, "--repo", REPO_NAME) == release_publish.EXIT_OK
+
+    state = github.read()
+    asset = _bundle_asset(github)
+    if fault == "missing":
+        release = state["releases"][0]
+        release["assets"] = [a for a in release["assets"] if a["id"] != asset["id"]]
+    else:
+        state["assets"][asset["id"]] = b"something else".hex()
+    github.write(state)
+    assert run(repo, "plan", "--sha", sha, "--repo", REPO_NAME) == release_publish.EXIT_OK
+    assert run(repo, "verify", "--sha", sha, "--repo", REPO_NAME) == release_publish.EXIT_STOP
+
+
+def test_verify_does_not_ask_older_releases_for_a_bundle(
+    repo: Path, sha: str, github: FakeGitHub, attested: str
+) -> None:
+    publish(repo, sha)
+    state = github.read()
+    release = state["releases"][0]
+    release["assets"] = [a for a in release["assets"] if a["name"] != release_publish.BUNDLE_NAME]
+    github.write(state)
+    assert run(repo, "verify", "--sha", sha, "--repo", REPO_NAME) == release_publish.EXIT_OK
+
+
+def test_the_workflow_passes_the_bundle_from_the_attest_step() -> None:
+    steps = _workflow("release.yml")["jobs"]["release"]["steps"]
+    attest = next(s for s in steps if "attest-build-provenance@" in s.get("uses", ""))
+    publishing = next(s for s in steps if s.get("name") == "Verify and publish")
+    assert publishing["env"]["BUNDLE"] == f"${{{{ steps.{attest['id']}.outputs.bundle-path }}}}"
+    assert '--bundle "$BUNDLE"' in publishing["run"]
+
+
+def test_hacs_picks_the_zip_and_not_the_attestation_file() -> None:
+    """HACS downloads the file with exactly this name, whatever else is there."""
+    hacs = json.loads((REPO / "hacs.json").read_text())
+    assert hacs["filename"] == release_publish.ASSET_NAME
+    assert hacs["filename"] != release_publish.BUNDLE_NAME
+    assert not release_publish.BUNDLE_NAME.endswith(".zip")
+
+
+# --------------------------------------------------------------------------
 # Workflows, hacs.json and the justfile
 # --------------------------------------------------------------------------
 
@@ -965,6 +1154,19 @@ def test_the_version_gate_script(
     )
     assert completed.returncode == 0, completed.stderr
     assert output.read_text(encoding="utf-8").strip() == f"proceed={proceed}"
+
+
+def test_the_check_the_ruleset_requires_reports_on_every_pull_request() -> None:
+    """The ruleset for main on GitHub requires a check called exactly this.
+
+    If the job is renamed, or the workflow is filtered away on a pull request,
+    the check is never reported and nothing can be merged. Change the ruleset
+    first.
+    """
+    ci = _workflow("ci.yml")
+    assert [job for job, fields in ci["jobs"].items() if fields.get("name") == "Release gate"] == ["release-gate"]
+    # PyYAML reads the bare key `on` as True.
+    assert ci[True]["pull_request"] == {"branches": ["main"]}, "no path filters or other limits"
 
 
 def test_the_release_job_has_a_ref_guard() -> None:

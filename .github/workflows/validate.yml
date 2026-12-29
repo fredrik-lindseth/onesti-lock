@@ -1,10 +1,14 @@
 name: HACS (nightly)
 
 # The same validation runs in ci.yml for every pull request and every release
-# candidate. This runs it again every night, because `hacs/action@main` and
-# HACS' own rules can get stricter without anything in this repository
-# changing. The brands check was tightened that way on 28 February 2026. We
-# want to know before the next release, not during it.
+# candidate. This runs it again every night, because HACS can tighten
+# its rules without anything in this repository changing. The brands check was
+# tightened that way on 28 February 2026. We want to know before the next
+# release, not during it.
+#
+# The pin only locks the action itself. The rules are in the container image
+# `ghcr.io/hacs/action:main`, which the action pulls every time, so a new rule
+# shows up with a pinned SHA too.
 
 on:
   schedule:
@@ -25,6 +29,6 @@ jobs:
           persist-credentials: false
 
       - name: HACS validation
-        uses: hacs/action@main
+        uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
         with:
           category: integration

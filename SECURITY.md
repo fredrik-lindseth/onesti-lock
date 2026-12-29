@@ -75,6 +75,12 @@ Download `onesti_lock.zip` from [the release](https://github.com/fredrik-lindset
 gh attestation verify onesti_lock.zip --repo fredrik-lindseth/onesti-lock
 ```
 
+That command needs a GitHub login. If the release has `onesti_lock.zip.intoto.jsonl`, download it too and check without one. It is the same attestation as a file.
+
+```bash
+gh attestation verify onesti_lock.zip --bundle onesti_lock.zip.intoto.jsonl --repo fredrik-lindseth/onesti-lock
+```
+
 To build the file yourself, use Python 3.12 or newer in the clone. The ZIP is packed from git with fixed timestamps and permissions, so the same content gives the same file:
 
 ```bash

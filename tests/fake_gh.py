@@ -11,6 +11,7 @@ Failures are injected with `GH_FAILURES`, a comma-separated list:
 
     upload_after_store   the file is accepted, then the answer dies (the classic)
     upload_corrupt       the file is accepted, but something else is stored
+    bundle_corrupt       as above, but only for the attestation file
     publish              PATCH to draft=false fails
     attest               attestation verification fails
 
@@ -103,7 +104,7 @@ def api(argv: list[str]) -> None:
         release = find_release_id(state, parts[parts.index("releases") + 1])
         name = path.split("name=")[1]
         content = Path(given).read_bytes() if given else b""
-        if failure_active("upload_corrupt"):
+        if failure_active("upload_corrupt") or (failure_active("bundle_corrupt") and name.endswith(".intoto.jsonl")):
             content = b"something else entirely"
         asset_id = str(state["next_id"])
         state["next_id"] += 1
@@ -228,6 +229,18 @@ def find_release_id(state: dict, release_id: str) -> dict:
     http_error(404, "Not Found")
 
 
+def read_bundle(path: Path) -> list[dict]:
+    """Like `gh`: only .json and .jsonl are read, and unreadable content is an error."""
+    if path.suffix not in {".json", ".jsonl"}:
+        print("Error: bundle file extension not supported, must be json or jsonl", file=sys.stderr)
+        sys.exit(1)
+    try:
+        return [json.loads(line) for line in path.read_text().splitlines()]
+    except json.JSONDecodeError:
+        print("Error: failed to parse bundle", file=sys.stderr)
+        sys.exit(1)
+
+
 def attestation(argv: list[str]) -> None:
     state = read()
     state["calls"].append("attestation verify")
@@ -240,7 +253,10 @@ def attestation(argv: list[str]) -> None:
     flags = {argv[i]: argv[i + 1] for i in range(len(argv)) if argv[i].startswith("--") and i + 1 < len(argv)}
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
 
-    hits = [a for a in state["attestations"] if a["digest"] == digest and a["repo"] == flags.get("--repo")]
+    candidates = state["attestations"]
+    if "--bundle" in flags:
+        candidates = read_bundle(Path(flags["--bundle"]))
+    hits = [a for a in candidates if a["digest"] == digest and a["repo"] == flags.get("--repo")]
     if not hits:
         print(f"Error: no attestations found for {digest}", file=sys.stderr)
         sys.exit(1)

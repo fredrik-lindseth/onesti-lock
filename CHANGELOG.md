@@ -7,7 +7,7 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 ### Action required
 
 - **Import the unlock notification blueprint again if you use it.** Updating the integration does not update imported blueprints. Import and overwrite it from [the Blueprints section](README.md#blueprints) of the README; your automations keep their settings.
-- **Scripts and dashboard buttons that call the lock's actions now need an administrator.** `set_pin`, `clear_pin`, `set_name` and `clear_slot` fail with "Unauthorized" when a user without administrator rights calls them, also through a script that user starts. Automations work as before. If someone else needs such a button, let it press an `input_button` helper and have an automation that triggers on the helper call the action.
+- **Scripts and dashboard buttons that call the lock's actions now need an administrator.** `set_pin`, `clear_pin`, `set_name` and `clear_slot` fail with "Unauthorized" when a user without administrator rights calls them, also through a script that user starts. Automations work as before. If someone else needs such a button, let it press an `input_button` helper and have an automation that triggers on the helper call the action. Every user who may control entities can then set that automation off, and gets the action with the slot and code written in it.
 
 ### Features
 

@@ -25,8 +25,8 @@ def device_name(ieee: str, model: str) -> str:
 
     The model alone does not tell two locks of the same model apart, so
     the last four characters of the IEEE address come with it. They are
-    what ZHA's device page shows last under Zigbee info, and the same
-    four are in the config entry title.
+    what ZHA's device page shows last under Zigbee info, and the config
+    entry title ends in the same four, written with a colon between.
     """
     tail = ieee.replace(":", "")[-4:]
     return f"{model} ({tail})" if model else f"Onesti Lock ({tail})"
@@ -124,6 +124,17 @@ class OnestiEntity(Entity):
     async def async_will_remove_from_hass(self) -> None:
         self._coordinator.remove_listener(self._handle_coordinator_update)
         await super().async_will_remove_from_hass()
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Nothing to move: the coordinator holds the entity, not its id.
+
+        Defining this is what lets Home Assistant from 2026.12 rename the
+        entity in place instead of removing and adding it again. It has to
+        stand in every class that defines async_added_to_hass or
+        async_will_remove_from_hass, so the sensors repeat it. Older releases
+        never call it, and their Entity has no method to pass it on to.
+        """
 
     @callback
     def _handle_coordinator_update(self) -> None:

@@ -139,3 +139,22 @@ def test_every_supported_model_is_in_the_readme_table():
         f"SUPPORTED_MODELS in const.py has {missing}, but the model table in README.md has no row "
         f"for them. The table is where a user looks up whether their lock is known."
     )
+
+
+def _workflow_code(name: str) -> str:
+    """A workflow without its comment lines, which mention other workflows."""
+    text = (REPO / ".github" / "workflows" / name).read_text(encoding="utf-8")
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+
+def test_the_docker_lab_stays_outside_the_release_gate():
+    """AGENTS.md says the release does not wait for Docker and an image pull."""
+    assert "workflow_call" not in _workflow_code("e2e.yml"), "e2e.yml can be called from the release graph"
+    assert "workflows/ci.yml" in _workflow_code("release.yml"), "the release no longer runs ci.yml"
+    for name in ("ci.yml", "release.yml"):
+        code = _workflow_code(name)
+        for trace in ("e2e.yml", "tests_e2e", "just e2e"):
+            assert trace not in code, (
+                f"{name} runs {trace!r}, so the release now waits for the Docker lab. If that is "
+                f"meant, change this test and gotcha 5 in AGENTS.md with it."
+            )

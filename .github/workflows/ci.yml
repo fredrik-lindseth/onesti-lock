@@ -31,8 +31,9 @@ permissions:
 #
 # Coverage: tests/ and tests_ha on current each upload their own report to
 # Codecov under a flag (unit, ha), and Codecov merges them per commit. The
-# quality scale's 95 % is enforced here, in the coverage job, which combines
-# the raw data from both and fails below it. Codecov is for reading the
+# quality scale's floors, 95 % per module and all of config_flow.py, are
+# enforced here, in the coverage job, which combines the raw data from tests/
+# and both HA targets. Codecov is for reading the
 # numbers; it never decides whether CI is green.
 #
 # Every action is pinned to a full commit SHA with the version in a comment,
@@ -200,12 +201,6 @@ jobs:
         # minimum is the version hacs.json promises. If it fails, fix the
         # compatibility or raise the minimum on purpose, never silently.
         target: [minimum, current]
-        # Coverage is measured on current only; see coverage-ha in the justfile.
-        include:
-          - target: minimum
-            recipe: test-ha minimum
-          - target: current
-            recipe: coverage-ha
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -230,7 +225,7 @@ jobs:
         run: just mypy
 
       - name: Run real-HA tests
-        run: just ${{ matrix.recipe }}
+        run: just coverage-ha ${{ matrix.target }}
 
       - name: Upload coverage to Codecov
         if: matrix.target == 'current'
@@ -238,23 +233,22 @@ jobs:
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./coverage-ha.xml
+          files: ./coverage-ha-current.xml
           disable_search: true
           flags: ha
           fail_ci_if_error: false
 
       - name: Keep coverage data for the combined gate
-        if: matrix.target == 'current'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-data-ha
-          path: .coverage.ha
+          name: coverage-data-ha-${{ matrix.target }}
+          path: .coverage.ha-${{ matrix.target }}
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
 
   coverage:
-    name: Coverage (combined, at least 95 %)
+    name: Coverage (combined, at least 95 % per module)
     needs: [test, test-ha]
     runs-on: ubuntu-latest
     steps:
@@ -274,13 +268,13 @@ jobs:
         with:
           just-version: "1.59.0"
 
-      - name: Fetch coverage data from both suites
+      - name: Fetch coverage data from all three runs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-data-*
           merge-multiple: true
 
-      - name: Combine and enforce 95 %
+      - name: Combine and enforce the floors
         run: just coverage-gate
 
   # The pin locks the action, not the check: both start a container image under

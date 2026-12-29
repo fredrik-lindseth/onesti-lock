@@ -8,7 +8,7 @@ Nothing here writes to the lock. No Set PIN Code, no Clear PIN Code, no lock or 
 
 ## What it needs first
 
-The lock has to answer at all. Unsolicited reports from the lock have not worked since the re-pairing; every Door Lock report in the log arrived as a side effect of a command from Home Assistant. That does not block this run, which is all commands from Home Assistant, but a lock that is off the network blocks it completely. `scripts/interrogate_lock.sh check` is the first step.
+The lock has to answer at all. Unsolicited reports from the lock have not worked since the re-pairing; every Door Lock report in the log arrived as a side effect of a command from Home Assistant. That does not block this run, which is all commands from Home Assistant, but a lock that is off the network blocks it completely. `scripts/interrogate_lock.sh check` is the first step. The blocks after it need the lock's address: `export LOCK_IEEE=<address>`, as ZHA's device page shows it.
 
 ZHA Toolkit. ZHA itself cannot send a Discover Attributes request, and its device dialog only offers the attributes the quirk declares, which is the guessing this run is meant to replace. [mdeweerd/zha-toolkit](https://github.com/mdeweerd/zha-toolkit) has it, as `zha_toolkit.scan_device`, along with `attr_read`, `zcl_cmd`, `binds_get` and `conf_report_read`. It is a HACS custom repository and a restart on the production Home Assistant, so installing it is a decision. Without it, only a small part of block B is possible by hand through ZHA's own dialog, and blocks A, C and D are not possible at all.
 

@@ -110,4 +110,6 @@ User id, PIN, local time and data are all documented as 0x00, so even where the 
 
 ## OTA (0x0019)
 
-"The module implementation supports the OTA Upgrade cluster for FW update." The client cluster is in our interview too. No image has ever been published, so this stays a capability with nothing to feed it.
+"The module implementation supports the OTA Upgrade cluster for FW update." The client cluster is in our interview too. That sentence is all the document has: no image format, no version field, no attribute list.[^ota] No image has ever been published, so this stays a capability with nothing to feed it.
+
+[^ota]: Read again 2026-12-29 together with the cloud side. In Nimly Connect 1.27.84 `firmwareVersion`, `firmwareUpdate` and `firmwareTargetVersion` are states of the two gateways only, no lock has them, and no string in the app points at an image. No endpoint in [iotiliti-api-spec.yaml](../nimly-connect-app/iotiliti-api-spec.yaml) returns one either. Whether the hub gets module firmware over MQTT is not known, since that traffic has not been read.

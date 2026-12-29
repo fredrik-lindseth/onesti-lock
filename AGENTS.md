@@ -100,7 +100,7 @@ Three layers, each described in full in `docs/technical.md`; the file names belo
 | `docs/nimly-ble-app/ble-library.md`             | The `ble/` library: layers, API, transports, Enrollment storage, errors, vector provenance, verified vs lock-only |
 | `tools/esphome/README.md`                       | The BLE debug proxy: board and output power, secrets, USB-first flashing, core dumps, NVS counters, Active scanning |
 | `docs/nimly-ble-app/unloc-app.md`               | The unloc app: same ekey BLE SDK, guest half only, how it scans and where its keys come from   |
-| `docs/connect-bridge/hardware-gateway.md`       | Connect Bridge hardware, network stack, firmware                                              |
+| `docs/connect-bridge/hardware-gateway.md`       | The vendor's older hub, the Connect Gateway: hardware, network stack, firmware                |
 | `docs/hardware-generations.md`                  | Per-report log of model string, IEEE OUI, module name and firmware fields, one row per observed lock |
 | `docs/community-reports.md`                     | Forum sweep: what owners measured, relayed or claimed about Bluetooth, firmware, battery and pairing |
 | `docs/slot-numbering.md`                        | Slot numbering across Zigbee, BLE and cloud, verified and unverified                          |
@@ -134,7 +134,7 @@ python3 scripts/ci_sim.py   # ruff, then tests/ with homeassistant/voluptuous/zi
 just test-ha minimum        # HA 2025.6.0, the version hacs.json promises (Python 3.13)
 just test-ha current        # newest pinned HA (Python 3.14)
 just mypy                   # mypy --strict over the whole component, 0 errors required
-just coverage               # both suites, combined branch coverage held at 95 %
+just coverage               # both suites and both HA targets, combined: 95 % per module, 100 % of config_flow.py
 uv lock --check             # uv.lock matches pyproject.toml
 ```
 

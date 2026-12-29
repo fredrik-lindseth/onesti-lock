@@ -62,29 +62,33 @@ mypy *args:
 ble *args:
     UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.14 --group unit python scripts/ble_cli.py "$@"
 
-# Combined branch coverage of tests/ and tests_ha on current, held to the
-# 95 % the quality scale's test-coverage rule demands. CI runs the same three
-# recipes: one per suite in their own jobs, then the gate in a job after both.
-coverage: (coverage-unit "-q") (coverage-ha "-q") coverage-gate
+# Combined branch coverage of tests/ and tests_ha on both targets, held to the
+# quality scale: 95 % for every module and all of config_flow.py. CI runs the
+# same recipes: one per suite in their own jobs, then the gate in a job after.
+coverage: (coverage-unit "-q") (coverage-ha "minimum" "-q") (coverage-ha "current" "-q") coverage-gate
 
 # tests/ with coverage, into .coverage.unit and coverage-unit.xml.
 coverage-unit *args:
     COVERAGE_FILE=.coverage.unit just test-unit {{cov_args}} --cov-report=xml:coverage-unit.xml {{args}}
 
-# tests_ha on current with coverage, into .coverage.ha and coverage-ha.xml.
-# Minimum is left out: it runs the same tests against an older HA, so the
-# rule is measured once, on the release users install today.
-coverage-ha *args:
-    COVERAGE_FILE=.coverage.ha just test-ha current {{cov_args}} --cov-report=xml:coverage-ha.xml {{args}}
+# tests_ha on one target with coverage, into .coverage.ha-<target> and
+# coverage-ha-<target>.xml. Both targets count, because some code only runs on
+# the older Home Assistant.
+coverage-ha target *args:
+    COVERAGE_FILE=.coverage.ha-{{target}} just test-ha {{target}} {{cov_args}} --cov-report=xml:coverage-ha-{{target}}.xml {{args}}
 
-# Merges .coverage.unit and .coverage.ha, prints the missing lines and fails
-# under 95 %. Only the combined number counts: each suite alone leaves code
-# the other covers, and neither is meant to stand on its own.
+# Merges the three data files, prints the missing lines and fails when a
+# module is under its floor (scripts/coverage_gate.py). Only the combined
+# number counts: each suite alone leaves code the others cover, and none is
+# meant to stand on its own.
 coverage-gate:
     UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.14 --group unit \
-        coverage combine --data-file=.coverage .coverage.unit .coverage.ha
+        coverage combine --data-file=.coverage .coverage.unit .coverage.ha-minimum .coverage.ha-current
     UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.14 --group unit \
-        coverage report --data-file=.coverage --show-missing --fail-under=95
+        coverage report --data-file=.coverage --show-missing
+    UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.14 --group unit \
+        coverage json --data-file=.coverage -o coverage.json
+    python3 scripts/coverage_gate.py coverage.json
 
 # The release ZIP in a real Home Assistant container, installed the way HACS
 # installs it. Needs Docker. target=minimum is the release hacs.json promises,

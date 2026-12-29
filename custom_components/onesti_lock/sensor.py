@@ -153,6 +153,10 @@ class OnestiSlotSensor(OnestiEntity, SensorEntity):
         self._coordinator.remove_listener(self._handle_update)
 
     @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Rename in place; see OnestiEntity."""
+
+    @callback
     def _handle_update(self) -> None:
         self.async_write_ha_state()
 
@@ -274,6 +278,10 @@ class OnestiActivitySensor(OnestiEntity, SensorEntity, RestoreEntity):
         # between would write state for an entity that is gone.
         self._coordinator.set_activity_sensor(None)
         await super().async_will_remove_from_hass()
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Rename in place; see OnestiEntity."""
 
     def update_activity(
         self,

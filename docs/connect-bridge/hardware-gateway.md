@@ -1,4 +1,4 @@
-# EasyAccess Connect Bridge: hardware and network reference
+# Connect Gateway: hardware and network reference
 
 The vendor's gateway between the locks and iotiliti.cloud, written up so
 nobody has to buy one to understand the system.
@@ -6,6 +6,8 @@ nobody has to buy one to understand the system.
 ## Two hubs, and this file is about the older one
 
 Onesti has sold two gateways, and "bridge" has meant both at different times.
+In these docs "Connect Gateway" is the older Ethernet box, "Connect Bridge" the
+wall plug, and "vendor hub" either of them.
 Everything below this section describes the first one.
 
 | | Connect Gateway | Connect Bridge |
@@ -22,9 +24,8 @@ network snapshot and the SSH behaviour below were read while it was on the
 bench and cannot be re-measured. The Connect Gateway page on nimly.se is the
 one that says discontinued (read 2026-09-20). The Connect Bridge page has the
 wall plug, the two-lock limit and the green/red backlight, and its
-installation guide is dated 17 June 2026
-(`https://nimly.se/wp-content/uploads/2026/06/SE-Connect-Bridge-Installation-Guide-17062026-online.pdf`,
-not yet in the `docs/manuals/` source table). The Connect Module guide writes
+installation guide, one page dated 17 June 2026, is in the
+[source table](../manuals/README.md#sources). The Connect Module guide writes
 "Connect Gateway/Bridge" and leaves it there.
 
 The Nimly Connect app knows both as `develco-gateway` and `nimly-gateway`,
@@ -201,7 +202,7 @@ bytes for a six-digit PIN, so it is on the newer side.
 | ----------- | ------------------------- | ---------------------------- |
 | Ethernet    | `00:15:BC:27:D0:78`       | Develco (reg. 2005)          |
 | WLAN        | `00:15:BC:27:D0:79`       | Develco (WLAN = Ethernet +1) |
-| ZigBee IEEE | `00:15:BC:00:2C:11:1D:DE` | Develco                      |
+| ZigBee IEEE | `00:15:BC:xx:xx:xx:xx:xx` | Develco                      |
 
 ## Zigbee
 

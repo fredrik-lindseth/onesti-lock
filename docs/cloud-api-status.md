@@ -31,7 +31,7 @@ lock/unlock via cloud as backup.
    Options menu, and LF's separate Keycloak realm
    (`docs/nimly-connect-app/reversing-notes.md`). Those seven decompilations
    were not kept; only Nimly Connect and Nimly BLE are in `reversing/`.
-3. Wireshark capture of the Connect Bridge boot: DNS → `boot-v2.onesti.io` →
+3. Wireshark capture of the Connect Gateway booting: DNS → `boot-v2.onesti.io` →
    NTP → MQTT on 8883. Broker `3.75.35.23` (AWS eu-central-1), self-signed
    cert. Embedded Linux, Dropbear SSH 2020.81, OpenSSL 1.1.1+. Full writeup in
    `docs/connect-bridge/hardware-gateway.md`.
@@ -39,7 +39,7 @@ lock/unlock via cloud as backup.
    `/locations` returns locations, `/locations/{id}/users` users,
    `/users/me` the profile, and `/devices/{id}` exists but needs a GUID.
 5. Paired the lock with the hub. Removed from ZHA, paired with the Connect
-   Bridge; the app locks and unlocks and shows the gateway plus the Touch
+   Gateway; the app locks and unlocks and shows the gateway plus the Touch
    Pro. PIN codes survived re-pairing, since they live on the lock.
 
 ## What does not work

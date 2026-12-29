@@ -13,6 +13,8 @@
 #   scripts/interrogate_lock.sh purge            delete every raw result, core log included
 #   scripts/interrogate_lock.sh --dry-run <cmd>  print the service calls, send nothing
 #
+# The five blocks need LOCK_IEEE in the environment, the lock's own address.
+#
 # Blocks are ordered cheapest-first on purpose: the lock sleeps, and each block
 # has to finish inside one awake window (someone at the door typing code + #
 # every ten seconds). `basic` and `bindings` are a handful of frames each;
@@ -33,7 +35,9 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HA="$REPO/scripts/ha.sh"
-IEEE="${LOCK_IEEE:-f4:ce:36:00:00:00:00:01}"
+# No default: a wrong address would send the whole session to another device,
+# or to none, while someone stands at the door keeping the lock awake.
+IEEE="${LOCK_IEEE:-}"
 ENDPOINT="${LOCK_ENDPOINT:-11}"
 # 0x1234, the placeholder manufacturer code in the node descriptor. The custom
 # attributes 0x0100 and 0x0101 are manufacturer-specific and stay invisible to
@@ -240,6 +244,13 @@ while [ $# -gt 0 ]; do
 done
 
 cmd="${1:-}"; shift || true
+case "$cmd" in
+  basic|bindings|discover|doorlock|pins)
+    if [ -z "$IEEE" ]; then
+      echo "Set LOCK_IEEE to the lock's address, as ZHA's device page shows it." >&2
+      exit 2
+    fi ;;
+esac
 case "$cmd" in
   check) cmd_check ;;
   basic) cmd_basic ;;

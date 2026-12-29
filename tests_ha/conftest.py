@@ -65,6 +65,7 @@ import pytest
 from bleak.backends.device import BLEDevice
 from bleak.backends.scanner import AdvertisementData
 from homeassistant.components import bluetooth
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 
 # The repo root on sys.path, so both `import custom_components.onesti_lock`
 # and the Home Assistant loader's own `import custom_components` find the
@@ -142,6 +143,12 @@ LOCK_MODEL = "NimlyPRO"
 # place it comes from stays visible.
 DEVICE_SLUG = "nimlypro_3344"
 DOORLOCK_CLUSTER_ID = 0x0101
+
+# From HA 2026.8 a device registry row belongs to one config entry, so ours
+# can carry the lock's zigbee connection and hang off ZHA's row. Decided by
+# the version, not by entity.HAS_VIA_DEVICE_ID: a test that asks the code
+# which registry it runs on would follow a broken detection and pass.
+ONE_ENTRY_PER_DEVICE = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 8)
 
 
 def pytest_collection_modifyitems(session, config, items: list) -> None:

@@ -243,7 +243,7 @@ def searches(text: str) -> list[str]:
 
 
 NOTHING_SEARCH, SENDS_SEARCH = searches(SECURITY)
-NUMBERS = {word: n for n, word in enumerate("one two three four five six seven eight nine ten".split(), start=1)}
+NUMBERS = {word: n for n, word in enumerate(["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"], start=1)}
 
 
 def promised_hits(text: str) -> int:

@@ -202,7 +202,7 @@ bytes for a six-digit PIN, so it is on the newer side.
 | ----------- | ------------------------- | ---------------------------- |
 | Ethernet    | `00:15:BC:27:D0:78`       | Develco (reg. 2005)          |
 | WLAN        | `00:15:BC:27:D0:79`       | Develco (WLAN = Ethernet +1) |
-| ZigBee IEEE | `00:15:BC:00:2C:11:1D:DE` | Develco                      |
+| ZigBee IEEE | `00:15:BC:xx:xx:xx:xx:xx` | Develco                      |
 
 ## Zigbee
 

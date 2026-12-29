@@ -149,6 +149,6 @@ rules:
     status: done
     comment: |
       mypy --strict covers the whole component, ble/ included: `just mypy`
-      reports no issues in 36 source files, and the test-ha current job in CI
-      runs it before the tests. Core also lists the integration in its own
-      .strict-typing file, which custom integrations have no place in.
+      reports no issues, and the test-ha current job in CI
+      runs it before the tests. Core's own .strict-typing
+      file only lists integrations that are part of Core.

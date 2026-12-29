@@ -59,7 +59,7 @@ The cloud API (`POST /devices/{id}/access`) uses abstract user IDs instead of sl
 
 ### Confirmed facts
 
-- PIN codes survive re-pairing. PIN 2510, set via ZHA on slot 4, still worked after the lock was removed from ZHA and paired with the Connect Bridge hub. The codes are stored on the lock. (Tested 2026-03-30.)
+- PIN codes survive re-pairing. PIN 2510, set via ZHA on slot 4, still worked after the lock was removed from ZHA and paired with the vendor's Connect Gateway hub. The codes are stored on the lock. (Tested 2026-03-30.)
 - RFID uses the same slot numbering as ZCL. A tag on slot 1 reported `user_slot=1` in `attrid 0x0100`. (Tested 2026-03-30.)
 - Fingerprint uses the same slot numbering as ZCL. A fingerprint's slot was reported correctly in `attrid 0x0100`. (Tested 2026-03-30.)
 

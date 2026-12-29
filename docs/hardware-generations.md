@@ -45,13 +45,12 @@ A lock on 2021-era firmware would pair, expose a Door Lock cluster, be offered b
 
 The app bundles carry model ids for product nobody here had seen sold
 (`docs/nimly-connect-app/app-versions.md`). Checking the shops and the vendor's
-own document page on 2026-09-20 places three of the four.
+own document page on 2026-09-20 places two of the three.
 
 | Model id in the app | Product | Evidence |
 | --- | --- | --- |
 | `NimlyIn` | Nimly Indoor, a keypad lock for interior doors | Sold, 2590 at Elektroimportøren (art. 5800458), own installation manual |
 | `NimlyKeybox` | Nimly Keybox Black, a wall-mounted key safe | Vendor product guide and installation guide, EAN 5704571195077; no retailer found |
-| `NimlyGatewayWifiPro` | Connect Bridge, most likely | Unverified. The Bridge is the only Nimly wifi gateway: 2.4 GHz wifi to the cloud, Zigbee 3.0 to the module, set up over Bluetooth, two locks maximum |
 | `NimlyShared` | nothing named | The Entrance panel (12-24 V, IP65, for a shared entrance or garage door, [product page](https://nimly.no/product/entrance/)) fits the name, but nothing connects the two |
 
 `NimlyTwist` has no manual either, and EasyAccess sells an EasyTwist, so that

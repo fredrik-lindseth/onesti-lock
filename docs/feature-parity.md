@@ -2,7 +2,7 @@
 
 What the vendor's software can do that this integration cannot, feature by feature, and how much of the gap is work nobody has done as opposed to work nobody can do.
 
-"The app and the hub" is two products. The Nimly Connect app talks to the iotiliti cloud over REST, the cloud talks to the Connect Bridge over MQTT, and the bridge talks Zigbee to the lock ([hardware-gateway.md](connect-bridge/hardware-gateway.md)). The separate Nimly BLE app talks straight to the lock over Bluetooth, with no cloud in the path for the lock itself. Two of the features where the vendor wins are BLE features, not cloud features.
+"The app and the hub" is two products. The Nimly Connect app talks to the iotiliti cloud over REST, the cloud talks to the vendor's hub over MQTT, and the hub talks Zigbee to the lock ([hardware-gateway.md](connect-bridge/hardware-gateway.md)). The separate Nimly BLE app talks straight to the lock over Bluetooth, with no cloud in the path for the lock itself. Two of the features where the vendor wins are BLE features, not cloud features.
 
 ## How to read the evidence
 

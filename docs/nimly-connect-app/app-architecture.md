@@ -29,7 +29,7 @@ From reverse engineering of `com.easyaccess.connect` v1.27.84.
              │
              ▼
 ┌──────────────────────┐
-│  Connect Bridge      │  ← Zigbee gateway (Squid.link 2B, MGW211)
+│  Vendor hub          │  ← Connect Gateway (MGW211) or Connect Bridge
 │  (nimly Gateway)     │
 │  ZigBee Coordinator  │
 └──────────┬───────────┘

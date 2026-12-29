@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -26,6 +27,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
+from homeassistant.util import slugify
 
 from custom_components.onesti_lock.const import (
     CONF_IEEE,
@@ -33,7 +35,9 @@ from custom_components.onesti_lock.const import (
     CONF_RESERVED_SLOTS,
     DOMAIN,
 )
+from custom_components.onesti_lock.entity import OnestiEntity
 from custom_components.onesti_lock.events import ATTR_OPERATION_EVENT, register_event_listener
+from custom_components.onesti_lock.sensor import OnestiSlotSensor
 from custom_components.onesti_lock.zha import device_config_entry_ids
 from tests_ha.conftest import (
     DEVICE_SLUG,
@@ -52,6 +56,10 @@ ACTIVITY_ENTITY_ID = f"sensor.{DEVICE_SLUG}_last_activity"
 # attrid 0x0100 payloads: source byte, action byte, user slot (uint16).
 KARI_UNLOCKS_WITH_CODE = 0x02020005  # keypad, unlock, slot 5
 ZIGBEE_LOCK = 0x00010000  # zigbee, lock, no user
+
+# From HA 2026.12 an entity that defines async_entity_id_changed is renamed
+# without being removed and added again.
+RENAMES_IN_PLACE = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 12)
 
 
 def _entry(**kwargs) -> MockConfigEntry:
@@ -1395,3 +1403,47 @@ async def test_zigbee_lock_without_a_wake_updates_activity(hass: HomeAssistant, 
     await _report(hass, cluster, ZIGBEE_LOCK)
 
     assert hass.states.get(ACTIVITY_ENTITY_ID).state != before
+
+
+# -- Renamed entities --
+
+
+async def test_a_renamed_entity_keeps_updating(hass: HomeAssistant, mock_zha) -> None:
+    """New entity ids for all three kinds of sensor, and updates after it.
+
+    From HA 2026.12 the rename happens in place, so nothing is taken down on
+    the way. Older releases remove the entity and add it again.
+    """
+    entry = await _setup(hass)
+    registry = er.async_get(hass)
+    ids = {
+        key: registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}-{key}")
+        for key in ("activity", "slot-5", "pin-users")
+    }
+    registry.async_update_entity(ids["pin-users"], disabled_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    with patch.object(
+        OnestiEntity, "async_will_remove_from_hass", autospec=True, side_effect=OnestiEntity.async_will_remove_from_hass
+    ) as base_removed, patch.object(
+        OnestiSlotSensor,
+        "async_will_remove_from_hass",
+        autospec=True,
+        side_effect=OnestiSlotSensor.async_will_remove_from_hass,
+    ) as slot_removed:
+        for key, entity_id in ids.items():
+            registry.async_update_entity(entity_id, new_entity_id=f"sensor.renamed_{slugify(key)}")
+        await hass.async_block_till_done()
+    taken_down = base_removed.call_count + slot_removed.call_count
+    assert taken_down == (0 if RENAMES_IN_PLACE else 3)
+
+    for entity_id in ids.values():
+        assert hass.states.get(entity_id) is None
+    assert hass.states.get("sensor.renamed_pin_users").state == "50"
+
+    await entry.runtime_data.set_slot_name(5, "Kari")
+    await _report(hass, _cluster(mock_zha), KARI_UNLOCKS_WITH_CODE)
+
+    assert hass.states.get("sensor.renamed_slot_5").state == "Kari"
+    assert hass.states.get("sensor.renamed_activity").attributes["user_name"] == "Kari"

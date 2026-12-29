@@ -126,5 +126,16 @@ class OnestiEntity(Entity):
         await super().async_will_remove_from_hass()
 
     @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Nothing to move: the coordinator holds the entity, not its id.
+
+        Defining this is what lets Home Assistant from 2026.12 rename the
+        entity in place instead of removing and adding it again. It has to
+        stand in every class that defines async_added_to_hass or
+        async_will_remove_from_hass, so the sensors repeat it. Older releases
+        never call it, and their Entity has no method to pass it on to.
+        """
+
+    @callback
     def _handle_coordinator_update(self) -> None:
         self.async_write_ha_state()

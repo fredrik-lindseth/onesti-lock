@@ -11,6 +11,8 @@
 
 Home Assistant integration for Onesti/Nimly smart locks paired through ZHA. It tells you who locked or unlocked the door, by the name you gave the slot, and how (keypad, RFID or fingerprint). It can [send that to your phone](#notifications) every time the door is unlocked, and it sets and clears PIN codes on the lock. Onesti Products AS makes the locks and sells them as [Nimly](https://nimly.io) and under other brands.
 
+<img src="images/unlock-notification.svg" alt="A notification titled Front door that says Kari unlocked with code" width="420">
+
 Everything goes over the Zigbee network you already run. The vendor's Nimly Connect app needs a Connect Bridge gateway and sends every event through the iotiliti cloud ([docs/nimly-connect-app/app-architecture.md](docs/nimly-connect-app/app-architecture.md)). Here, events stay on your own hardware, unless you turn on notifications and send them somewhere else.
 
 Requires ZHA, Home Assistant 2025.6 or newer and the lock's Connect Module. Zigbee2MQTT is not supported, see [Limitations](#limitations).

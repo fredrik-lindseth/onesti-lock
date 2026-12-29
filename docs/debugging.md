@@ -252,7 +252,23 @@ Fixed after 1.3.0. Earlier versions treated slot 0 as "no user" for every source
 
 Fixed. Older versions let auto-lock overwrite "Kari unlocked with code" with "Auto-lock" 5 seconds later. The activity sensor now ignores system-initiated locking, which is source `auto`, and on NimlyCodePRO an `unattributed` lock with no user slot. The `onesti_lock_activity` event still fires for every event, auto-lock included.
 
-Locking from Home Assistant does update the sensor, as "Locked via Zigbee". The exception is the auto-wake before a PIN write, which also locks the door over Zigbee: a Zigbee lock within 30 seconds of a wake is taken as that echo and left out of the sensor, and so is a dashboard lock inside the same window. Whether 30 seconds fits every lock has not been measured, so if a PIN write on a sleeping lock still leaves "Locked via Zigbee" behind, report it with a debug log.
+Locking from Home Assistant updates the sensor as "Locked via Zigbee" when the lock reports source `zigbee`. Models reporting `unattributed` cannot distinguish it from auto-lock, so that lock event leaves the sensor unchanged too. The other exception is the auto-wake before a PIN write, which also locks the door over Zigbee: a Zigbee lock within 30 seconds of a wake is taken as that echo and left out of the sensor, and so is a dashboard lock inside the same window. Whether 30 seconds fits every lock has not been measured, so if a PIN write on a sleeping lock still leaves "Locked via Zigbee" behind, report it with a debug log.
+
+### Code Pro keypad locking does not update Activity
+
+On Code Pro, pressing `#` on the inside looks the same to the integration as auto-lock and remote locking.[^codepro-inside] The `onesti_lock_activity` event fires with action `lock`, source `unattributed` and no user, but the activity sensor stays unchanged, because nothing in the payload says a button was pressed.
+
+Locking with the outside `*` button is also reported to leave the sensor unchanged.[^codepro-outside] What the lock sends then is not known. To help find out:
+
+1. Listen for `onesti_lock_activity` under Developer tools > Events and enable integration logging as described below.
+2. Lock with outside `*`, inside `#` and auto-lock, one at a time.
+3. Share the `Lock event:` lines, whether each action fired the event, and the integration, Home Assistant and lock firmware versions.
+
+Share only the `Lock event:` lines. Full Zigbee logs can contain PINs. If neither an event nor a log line appears, follow the reporting checks above.
+
+[^codepro-inside]: All three report `0x05010000` on firmware 4.8.02, [measured by a Code Pro owner](https://github.com/zigpy/zha-device-handlers/pull/4881#issuecomment-5226901394).
+
+[^codepro-outside]: [Issue #7](https://github.com/fredrik-lindseth/onesti-lock/issues/7), without payload or firmware version.
 
 ## 4. Debug logging
 

@@ -126,9 +126,12 @@ OTHER_WAYS_TO_THE_LOCK = frozenset(
 )
 OPEN_REGISTRATIONS = frozenset(
     {
+        "register",
         "async_register",
         "async_register_entity_service",
         "async_register_platform_entity_service",
+        "async_register_batched_entity_service",
+        "async_register_batched_platform_entity_service",
     }
 )
 FILE_TYPES = frozenset({".py", ".json", ".yaml", ".png"})
@@ -399,6 +402,8 @@ def test_vulnerabilities_are_reported_in_private() -> None:
         (forbidden_names, "cluster.write_attributes({})"),
         (open_actions, "hass.services.async_register(DOMAIN, 'set_pin', f)"),
         (open_actions, "register = hass.services.async_register"),
+        (open_actions, "hass.services.register(DOMAIN, 'set_pin', f)"),
+        (open_actions, "component.async_register_batched_entity_service('set_pin', None, f)"),
         (open_actions, "platform.async_register_entity_service('set_pin', None, 'f')"),
         (open_actions, "from homeassistant.helpers.service import async_register_platform_entity_service as r"),
     ],

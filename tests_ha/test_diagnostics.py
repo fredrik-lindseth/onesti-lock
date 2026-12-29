@@ -96,6 +96,13 @@ async def test_diagnostics_of_a_running_lock(hass: HomeAssistant, hass_client, m
         "on_current_cluster": True,
         "repair_issue": False,
     }
+    assert diagnostics["notifications"] == {
+        "entities": 0,
+        "services": 0,
+        "level": "unlock",
+        "missing": 0,
+        "repair_issue": False,
+    }
     assert diagnostics["wake_echo_pending"] is False
     activity = diagnostics["last_activity"]
     assert activity["timestamp"]
@@ -189,3 +196,34 @@ async def test_diagnostics_see_a_cluster_zha_replaced(hass: HomeAssistant, hass_
 
     assert diagnostics["listener"]["registered"] is True
     assert diagnostics["listener"]["on_current_cluster"] is False
+
+
+async def test_notification_channels_are_only_counted(hass: HomeAssistant, hass_client, mock_zha) -> None:
+    """A channel is named after someone's phone.
+
+    The whole download is checked, not only our part of it: Home Assistant
+    adds the integration's repair issues to it, and ours names the channels.
+    """
+    hass.states.async_set("notify.karis_iphone", "unknown")
+    notify = {
+        "entities": ["notify.karis_iphone"],
+        "services": ["notify.mobile_app_olas_pixel", "notify.family"],
+        "level": "credential",
+    }
+    entry = await _setup(hass, options={"slots": dict(SLOTS), "notify": notify})
+
+    diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+
+    assert diagnostics["notifications"] == {
+        "entities": 1,
+        "services": 2,
+        "level": "credential",
+        "missing": 2,
+        "repair_issue": True,
+    }
+    client = await hass_client()
+    response = await client.get(f"/api/diagnostics/config_entry/{entry.entry_id}")
+    download = await response.text()
+    assert '"notifications"' in download
+    for name in ("karis_iphone", "olas_pixel", "notify.family"):
+        assert name not in download

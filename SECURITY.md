@@ -16,7 +16,7 @@ Nothing in the Marketplace is [tested, audited or supported](https://www.home-as
 
 The integration sends two commands to the lock through ZHA: set a PIN code and clear one, never on the reserved master slots, slot 0 always included. It reads three attributes: how many codes the lock holds, and the shortest and longest it takes. Setting a PIN code gives someone access to your home.
 
-A lock that does not answer is woken with Home Assistant's own `lock.lock` action, the only one the integration calls. That moves the bolt: an unlocked door gets locked.
+A lock that does not answer is woken with Home Assistant's own `lock.lock` action, the only one the integration calls on the lock. That moves the bolt: an unlocked door gets locked. The only other actions it calls are Home Assistant's `notify` ones, and only for the channels you have chosen.
 
 ### How PIN codes are handled
 
@@ -42,7 +42,7 @@ This search for network access, other programs and text run as code should find 
 grep -rnwE "aiohttp|httpx|requests|urllib|urllib3|socket|subprocess|async_get_clientsession|eval|exec|__import__|importlib|pickle" --include="*.py" --exclude-dir=ble --exclude=bluetooth.py custom_components/onesti_lock
 ```
 
-This one shows every place that sends something to the lock or calls an action. It should find six: `0x0005` (set PIN) once and `0x0007` (clear PIN) twice in `coordinator.py`, and in `zha.py` the `lock.lock` action, the line that passes the command on and the attribute read.
+This one shows every place that sends something to the lock or calls an action. It should find eight: `0x0005` (set PIN) once and `0x0007` (clear PIN) twice in `coordinator.py`, the two ways to send a notification in `notifier.py`, and in `zha.py` the `lock.lock` action, the line that passes the command on and the attribute read.
 
 ```bash
 grep -rnE -A1 "\.command\(|\.async_call\(|\._send\(|\.read_attributes\(" --include="*.py" --exclude-dir=ble --exclude=bluetooth.py custom_components/onesti_lock

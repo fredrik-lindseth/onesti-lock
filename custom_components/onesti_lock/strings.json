@@ -177,6 +177,10 @@
     "zha_internals": {
       "title": "Lock events are not being received",
       "description": "Onesti Lock could not find a part of ZHA it depends on: {detail}. Setting PIN codes may still work, but the activity sensor and the onesti_lock_activity event stay silent until this is fixed. If ZHA is running and the lock is paired, a Home Assistant update has most likely changed ZHA's internals. Please open an issue on the integration's GitHub page with your Home Assistant version and this message. When ZHA starts again with the lock, the integration reconnects by itself."
+    },
+    "notify_channel_missing": {
+      "title": "A notification channel is missing",
+      "description": "{lock} is set to notify {channels}, which Home Assistant does not have right now. Notifications there are not sent. The channel may have been renamed or removed, or the integration behind it is not running. Choose the channels again in the lock's configuration in Onesti Lock. If the channel comes back by itself, this message goes away the next time the lock has something to notify about."
     }
   },
   "services": {
@@ -288,6 +292,7 @@
     "unlock_unattributed": "Unlocked",
     "lock_unknown": "{name} locked",
     "unlock_unknown": "{name} unlocked",
-    "activity_unknown": "Unknown activity"
+    "activity_unknown": "Unknown activity",
+    "notification_with_lock": "{lock}: {activity}"
   }
 }

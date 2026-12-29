@@ -33,6 +33,8 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 import release_publish  # noqa: E402
 
+from .conftest import load_component_module  # noqa: E402
+
 # The standard library is fine, except what opens a network connection, starts
 # a process, runs code or unpacks objects that can run code.
 FORBIDDEN_MODULES = frozenset(
@@ -129,7 +131,10 @@ FILE_TYPES = frozenset({".py", ".json", ".yaml", ".png"})
 # What SECURITY.md says the integration sends. A new row here is a new thing
 # the integration can do to someone's door, and belongs in that text too.
 LOCK_COMMANDS = [("clear_pin", "0x7"), ("clear_slot", "0x7"), ("set_pin", "0x5")]
-SERVICE_CALLS = [("wake", "lock.lock")]
+SERVICE_CALLS = {
+    "notifier.py": [("_async_send", "notify.*"), ("_async_send", "notify.send_message")],
+    "zha.py": [("wake", "lock.lock")],
+}
 EVENTS = ["onesti_lock_activity"]
 # NumberOfPINUsersSupported, MaxPINCodeLength, MinPINCodeLength.
 ATTRIBUTES_READ = [0x0012, 0x0017, 0x0018]
@@ -230,12 +235,17 @@ def lock_commands(source: str) -> list[tuple[str, str]]:
 
 
 def service_calls(source: str) -> list[tuple[str, str]]:
-    """(function, domain.service) for each Home Assistant action the code calls."""
+    """(function, domain.service) for each Home Assistant action the code calls.
+
+    "lock.*" is a service that is not a literal, "?" a domain that is not.
+    """
     found = []
     for function, call in _calls(source, "async_call"):
         parts = [_literal(arg) for arg in call.args[:2]]
-        known = len(parts) == 2 and all(isinstance(part, str) for part in parts)
-        found.append((function, f"{parts[0]}.{parts[1]}" if known else "?"))
+        if len(parts) == 2 and isinstance(parts[0], str):
+            found.append((function, f"{parts[0]}.{parts[1] if isinstance(parts[1], str) else '*'}"))
+        else:
+            found.append((function, "?"))
     found += [("?", "?")] * (_mentions(source, "async_call") - len(found))
     return sorted(found)
 
@@ -299,8 +309,24 @@ def test_the_commands_have_one_way_to_the_lock() -> None:
         assert sum(_mentions(source, method) for source in packed_sources().values()) == 1
 
 
-def test_the_only_action_called_locks_the_door() -> None:
-    assert _across(service_calls) == {"zha.py": SERVICE_CALLS}
+def test_the_only_actions_called_lock_the_door_and_notify() -> None:
+    assert _across(service_calls) == SERVICE_CALLS
+
+
+def test_a_notification_is_a_title_and_a_message() -> None:
+    """Both notify calls send what build_message made, and it makes no more than that."""
+    sent = [ast.unparse(call.args[2]) for _, call in _calls(packed_sources()["notifier.py"], "async_call")]
+    assert sent == ["{'entity_id': channel.channel_id, **data}", "data"]
+    sources = [
+        ast.unparse(node.value)
+        for node in ast.walk(ast.parse(packed_sources()["notifier.py"]))
+        if isinstance(node, ast.Assign) and [ast.unparse(target) for target in node.targets] == ["data"]
+    ]
+    assert len(sources) == 1
+    assert sources[0].startswith("build_message(")
+    build_message = load_component_module("notify_rules").build_message
+    keys = [set(build_message({}, "Front door", "Unlocked", takes_title=titled)) for titled in (True, False)]
+    assert keys == [{"title", "message"}, {"message"}]
 
 
 def test_the_only_event_fired_is_the_activity_event() -> None:
@@ -341,10 +367,13 @@ def test_the_second_search_shows_what_the_text_says() -> None:
     assert len(groups) == promised_hits(SECURITY)
     by_file = {
         name: [group for group in groups if group.startswith(f"custom_components/onesti_lock/{name}:")]
-        for name in ("coordinator.py", "zha.py")
+        for name in ("coordinator.py", "notifier.py", "zha.py")
     }
     assert [re.findall(r"0x\w{4}", group) for group in by_file["coordinator.py"]] == [["0x0005"], ["0x0007"], ["0x0007"]]
     assert sum(map(len, by_file.values())) == len(groups), "a hit in a file the text does not name"
+    entity, action = by_file["notifier.py"]
+    assert '"notify", "send_message"' in entity
+    assert '"notify", channel.channel_id' in action
     wake, send, read = by_file["zha.py"]
     assert '"lock", "lock"' in wake
     assert "cluster.command(command" in send
@@ -394,7 +423,8 @@ def test_compiling_a_pattern_is_not_a_breach() -> None:
         (lock_commands, "def f(self, c):\n    self._send(c, {})", [("f", "?")]),
         (lock_commands, "def f(self):\n    g = self._send", [("?", "?")]),
         (service_calls, "def f(h):\n    h.services.async_call('lock', 'unlock')", [("f", "lock.unlock")]),
-        (service_calls, "def f(h, s):\n    h.services.async_call('lock', s)", [("f", "?")]),
+        (service_calls, "def f(h, s):\n    h.services.async_call('lock', s)", [("f", "lock.*")]),
+        (service_calls, "def f(h, d):\n    h.services.async_call(d, 'lock')", [("f", "?")]),
         (service_calls, "def f(h):\n    g = h.services.async_call", [("?", "?")]),
         (events, "hass.bus.async_fire('other', {})", ["other"]),
         (events, "hass.bus.async_fire(name)", [None]),

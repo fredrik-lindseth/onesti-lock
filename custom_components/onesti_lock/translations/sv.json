@@ -177,6 +177,10 @@
     "zha_internals": {
       "title": "Låshändelser tas inte emot",
       "description": "Onesti Lock hittade inte en del av ZHA som integrationen är beroende av: {detail}. Att ställa in PIN-koder kan fortfarande fungera, men aktivitetssensorn och händelsen onesti_lock_activity förblir tysta tills detta är åtgärdat. Om ZHA körs och låset är parkopplat har troligen en uppdatering av Home Assistant ändrat ZHA:s interna delar. Skapa ett ärende på integrationens GitHub-sida med din Home Assistant-version och detta meddelande. När ZHA startar igen med låset ansluter integrationen på nytt av sig själv."
+    },
+    "notify_channel_missing": {
+      "title": "En aviseringskanal saknas",
+      "description": "{lock} är inställt på att avisera {channels}, som Home Assistant inte har just nu. Aviseringar dit skickas inte. Kanalen kan ha bytt namn eller tagits bort, eller så körs inte integrationen bakom den. Välj kanalerna på nytt i låsets konfiguration i Onesti Lock. Om kanalen kommer tillbaka av sig själv försvinner det här meddelandet nästa gång låset har något att avisera om."
     }
   },
   "services": {
@@ -288,6 +292,7 @@
     "unlock_unattributed": "Upplåst",
     "lock_unknown": "{name} låste",
     "unlock_unknown": "{name} låste upp",
-    "activity_unknown": "Okänd aktivitet"
+    "activity_unknown": "Okänd aktivitet",
+    "notification_with_lock": "{lock}: {activity}"
   }
 }

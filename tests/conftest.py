@@ -211,6 +211,20 @@ device_registry.async_entries_for_config_entry = _device_registry_entries_for_co
 # zha.py finds the ZHA device behind a lock by this connection type.
 device_registry.CONNECTION_ZIGBEE = "zigbee"
 
+# notifier.py raises a repair issue through it. The issues land in a dict on
+# the fake hass; tests_ha has the real registry.
+issue_registry = _module("homeassistant.helpers.issue_registry")
+
+
+class IssueSeverity(enum.StrEnum):
+    ERROR = "error"
+    WARNING = "warning"
+
+
+issue_registry.IssueSeverity = IssueSeverity
+issue_registry.async_create_issue = lambda hass, domain, issue_id, **kwargs: hass.issues.update({issue_id: kwargs})
+issue_registry.async_delete_issue = lambda hass, domain, issue_id: hass.issues.pop(issue_id, None)
+
 
 _module("homeassistant.components", package=True)
 

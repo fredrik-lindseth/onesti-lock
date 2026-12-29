@@ -19,6 +19,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
 from . import pin_rules
@@ -26,6 +27,7 @@ from .const import CONF_IEEE, CONF_MODEL, DEFAULT_SLOT, DOMAIN, ZHA_DOMAIN
 from .coordinator import OnestiConfigEntry, OnestiCoordinator
 from .events import ZhaInternalsMissing, register_event_listener
 from .localize import async_get_strings
+from .notifier import delete_channel_issue, update_channel_issue
 from .zha import (
     device_config_entry_ids,
     is_zha_loaded,
@@ -314,6 +316,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> bo
     _watch_zha_device(hass, entry, coordinator)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
 
+    @callback
+    def _check_notify_channels(hass: HomeAssistant) -> None:
+        update_channel_issue(hass, entry)
+
+    # Not before Home Assistant has started: notify actions are registered
+    # along the way, and each one would look missing until then.
+    entry.async_on_unload(async_at_started(hass, _check_notify_channels))
+
     if not is_zha_loaded(hass) and not _zha_entry_loaded(hass):
         # ZHA is still starting, usually in SETUP_RETRY because the
         # coordinator stick came up late. Nothing is wrong yet: the ZHA
@@ -336,19 +346,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> bo
 async def async_unload_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> bool:
     """Unload a config entry.
 
-    The repair issue stays through a reload: deleting it would take the
+    The repair issues stay through a reload: deleting one would take the
     user's Ignore with it, and the setup that follows either raises it again
     or deletes it. A disabled entry gets no such setup.
     """
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded and entry.disabled_by is not None:
         ir.async_delete_issue(hass, DOMAIN, _zha_issue_id(entry))
+        delete_channel_issue(hass, entry)
     return unloaded
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> None:
-    """Take the repair issue away with the entry it is about."""
+    """Take the repair issues away with the entry they are about."""
     ir.async_delete_issue(hass, DOMAIN, _zha_issue_id(entry))
+    delete_channel_issue(hass, entry)
 
 
 def _lock_in_zha(hass: HomeAssistant, ieee: str) -> bool:

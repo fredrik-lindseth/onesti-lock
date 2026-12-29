@@ -16,6 +16,8 @@ Nothing in the Marketplace is [tested, audited or supported](https://www.home-as
 
 The integration sends two commands to the lock through ZHA: set a PIN code and clear one, never on the reserved master slots, slot 0 always included. It reads three attributes: how many codes the lock holds, and the shortest and longest it takes. Setting a PIN code gives someone access to your home.
 
+Only administrators can use the four `onesti_lock` actions, directly or through a script they start, and automations can use them because they run without a user. An automation that calls one does so for every user who may set it off, which is everyone outside the read-only group. This does not cover ZHA's own lock code actions, such as `zha.set_lock_user_code`, which ZHA offers to every user who may control the lock.
+
 A lock that does not answer is woken with Home Assistant's own `lock.lock` action, the only one the integration calls on the lock. That moves the bolt: an unlocked door gets locked. The only other actions it calls are Home Assistant's `notify` ones, and only for the channels you have chosen.
 
 ### How PIN codes are handled

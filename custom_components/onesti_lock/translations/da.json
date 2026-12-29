@@ -208,7 +208,7 @@
   "services": {
     "set_pin": {
       "name": "Indstil PIN-kode",
-      "description": "Indstil en PIN-kode til en plads i låsen. Svarer låsen, at den afviste koden, fejler handlingen og siger hvorfor. Hvilke svar Nimly-låse sender, er ikke kontrolleret på en rigtig lås, så prøv den nye kode på tastaturet.",
+      "description": "Indstil en PIN-kode til en plads i låsen. Svarer låsen, at den afviste koden, fejler handlingen og siger hvorfor. Hvilke svar Nimly-låse sender, er ikke kontrolleret på en rigtig lås, så prøv den nye kode på tastaturet. Kun administratorer kan bruge handlingen.",
       "fields": {
         "slot": {
           "name": "Plads",
@@ -234,7 +234,7 @@
     },
     "clear_pin": {
       "name": "Fjern PIN-kode",
-      "description": "Fjern PIN-koden fra en plads i låsen. Pladsen beholder sit navn i Home Assistant.",
+      "description": "Fjern PIN-koden fra en plads i låsen. Pladsen beholder sit navn i Home Assistant. Kun administratorer kan bruge handlingen.",
       "fields": {
         "slot": {
           "name": "Plads",
@@ -252,7 +252,7 @@
     },
     "set_name": {
       "name": "Navngiv plads",
-      "description": "Indstil eller ændr navnet på en plads uden at ændre PIN-koden. En plads uden for de ti, der altid har en sensor, får en, så længe den har et navn eller en PIN-kode.",
+      "description": "Indstil eller ændr navnet på en plads uden at ændre PIN-koden. En plads uden for de ti, der altid har en sensor, får en, så længe den har et navn eller en PIN-kode. Kun administratorer kan bruge handlingen.",
       "fields": {
         "slot": {
           "name": "Plads",
@@ -274,7 +274,7 @@
     },
     "clear_slot": {
       "name": "Ryd plads",
-      "description": "Fjern PIN-koden fra en plads i låsen, som Fjern PIN-kode, og fjern også pladsens navn i Home Assistant.",
+      "description": "Fjern PIN-koden fra en plads i låsen, som Fjern PIN-kode, og fjern også pladsens navn i Home Assistant. Kun administratorer kan bruge handlingen.",
       "fields": {
         "slot": {
           "name": "Plads",

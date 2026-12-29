@@ -208,7 +208,7 @@
   "services": {
     "set_pin": {
       "name": "Sett PIN-kode",
-      "description": "Sett en PIN-kode på en slot i låsen. Svarer låsen at den avviste koden, feiler handlingen og sier hvorfor. Hvilke svar Nimly-låsene sender, er ikke sjekket på en ekte lås, så prøv den nye koden på tastaturet.",
+      "description": "Sett en PIN-kode på en slot i låsen. Svarer låsen at den avviste koden, feiler handlingen og sier hvorfor. Hvilke svar Nimly-låsene sender, er ikke sjekket på en ekte lås, så prøv den nye koden på tastaturet. Bare administratorer kan bruke handlingen.",
       "fields": {
         "slot": {
           "name": "Slot",
@@ -234,7 +234,7 @@
     },
     "clear_pin": {
       "name": "Fjern PIN-kode",
-      "description": "Fjern PIN-koden fra en slot i låsen. Sloten beholder navnet sitt i Home Assistant.",
+      "description": "Fjern PIN-koden fra en slot i låsen. Sloten beholder navnet sitt i Home Assistant. Bare administratorer kan bruke handlingen.",
       "fields": {
         "slot": {
           "name": "Slot",
@@ -252,7 +252,7 @@
     },
     "set_name": {
       "name": "Navngi slot",
-      "description": "Sett eller endre navnet på en slot uten å endre PIN-koden. En slot utenfor de ti som alltid har en sensor, får en så lenge den har navn eller PIN-kode.",
+      "description": "Sett eller endre navnet på en slot uten å endre PIN-koden. En slot utenfor de ti som alltid har en sensor, får en så lenge den har navn eller PIN-kode. Bare administratorer kan bruke handlingen.",
       "fields": {
         "slot": {
           "name": "Slot",
@@ -274,7 +274,7 @@
     },
     "clear_slot": {
       "name": "Tøm slot",
-      "description": "Fjern PIN-koden fra en slot i låsen, som Fjern PIN-kode, og fjern også slotens navn i Home Assistant.",
+      "description": "Fjern PIN-koden fra en slot i låsen, som Fjern PIN-kode, og fjern også slotens navn i Home Assistant. Bare administratorer kan bruke handlingen.",
       "fields": {
         "slot": {
           "name": "Slot",

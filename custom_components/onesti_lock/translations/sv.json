@@ -208,7 +208,7 @@
   "services": {
     "set_pin": {
       "name": "Ställ in PIN-kod",
-      "description": "Ställ in en PIN-kod för en plats i låset. Svarar låset att det avvisade koden misslyckas åtgärden och säger varför. Vilka svar Nimly-lås skickar är inte kontrollerat på ett riktigt lås, så prova den nya koden på knappsatsen.",
+      "description": "Ställ in en PIN-kod för en plats i låset. Svarar låset att det avvisade koden misslyckas åtgärden och säger varför. Vilka svar Nimly-lås skickar är inte kontrollerat på ett riktigt lås, så prova den nya koden på knappsatsen. Bara administratörer kan använda åtgärden.",
       "fields": {
         "slot": {
           "name": "Plats",
@@ -234,7 +234,7 @@
     },
     "clear_pin": {
       "name": "Ta bort PIN-kod",
-      "description": "Ta bort PIN-koden från en plats i låset. Platsen behåller sitt namn i Home Assistant.",
+      "description": "Ta bort PIN-koden från en plats i låset. Platsen behåller sitt namn i Home Assistant. Bara administratörer kan använda åtgärden.",
       "fields": {
         "slot": {
           "name": "Plats",
@@ -252,7 +252,7 @@
     },
     "set_name": {
       "name": "Namnge plats",
-      "description": "Ställ in eller ändra namnet på en plats utan att ändra PIN-koden. En plats utanför de tio som alltid har en sensor får en så länge den har ett namn eller en PIN-kod.",
+      "description": "Ställ in eller ändra namnet på en plats utan att ändra PIN-koden. En plats utanför de tio som alltid har en sensor får en så länge den har ett namn eller en PIN-kod. Bara administratörer kan använda åtgärden.",
       "fields": {
         "slot": {
           "name": "Plats",
@@ -274,7 +274,7 @@
     },
     "clear_slot": {
       "name": "Rensa plats",
-      "description": "Ta bort PIN-koden från en plats i låset, som Ta bort PIN-kod, och ta även bort platsens namn i Home Assistant.",
+      "description": "Ta bort PIN-koden från en plats i låset, som Ta bort PIN-kod, och ta även bort platsens namn i Home Assistant. Bara administratörer kan använda åtgärden.",
       "fields": {
         "slot": {
           "name": "Plats",

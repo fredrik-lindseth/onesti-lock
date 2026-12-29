@@ -12,6 +12,7 @@ from __future__ import annotations
 try:
     from pytest_homeassistant.common import (
         MockConfigEntry,
+        MockEntityPlatform,
         MockModule,
         async_capture_events,
         async_fire_time_changed,
@@ -29,6 +30,7 @@ except ModuleNotFoundError as err:
         raise
     from pytest_homeassistant_custom_component.common import (
         MockConfigEntry,
+        MockEntityPlatform,
         MockModule,
         async_capture_events,
         async_fire_time_changed,
@@ -42,6 +44,7 @@ except ModuleNotFoundError as err:
 
 __all__ = [
     "MockConfigEntry",
+    "MockEntityPlatform",
     "MockModule",
     "async_capture_events",
     "async_fire_time_changed",

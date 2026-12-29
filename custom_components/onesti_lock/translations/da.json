@@ -203,6 +203,37 @@
     "notify_channel_missing": {
       "title": "En notifikationskanal mangler",
       "description": "{lock} er sat op til at sende notifikationer til {channels}, som Home Assistant ikke har lige nu. Notifikationer dertil bliver ikke sendt. Kanalen kan være omdøbt eller fjernet, eller integrationen bag den kører ikke. Vil du vælge igen, skal du åbne Konfigurer for låsen i Onesti Lock og gå til Notifikationer. Kommer kanalen tilbage af sig selv, forsvinder denne besked."
+    },
+    "pin_sensor_enabled": {
+      "title": "Din dørkode vises i klartekst",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Din dørkode vises i klartekst",
+            "description": "Dørlåsen har en standard Zigbee-sensor, der viser den seneste PIN-kode, der blev brugt. Den er slået til nu (»{entity_name}«). Alle, der er logget ind i Home Assistant, kan se koden, og den gemmes i historikken. Du behøver ikke sensoren for at se, hvem der låste op, det viser »Seneste aktivitet«.",
+            "menu_options": {
+              "turn_off": "Slå sensoren fra",
+              "ignore": "Ignorer"
+            }
+          },
+          "turn_off": {
+            "title": "Slå sensoren fra",
+            "description": "»{entity_name}« slås fra og viser ikke længere koden. Låsen virker som før, og »Seneste aktivitet« viser stadig, hvem der låste op.",
+            "data": {
+              "delete_history": "Slet sensorens historik"
+            },
+            "data_description": {
+              "delete_history": "Ellers bliver de koder, der allerede er gemt, liggende, indtil Home Assistant rydder dem væk. Kun denne sensors historik slettes, og det kan ikke fortrydes."
+            },
+            "submit": "Slå sensoren fra"
+          }
+        },
+        "abort": {
+          "issue_ignored": "Advarslen er ignoreret. Sensoren er stadig slået til og viser dørkoden.",
+          "sensor_gone": "Sensoren er ikke slået til længere, så der er ikke noget at gøre.",
+          "history_not_deleted": "Sensoren er slået fra, men historikken blev ikke slettet. Vil du prøve igen, skal du køre handlingen recorder.purge_entities for {entity_ids}."
+        }
+      }
     }
   },
   "services": {

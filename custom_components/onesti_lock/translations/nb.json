@@ -203,6 +203,37 @@
     "notify_channel_missing": {
       "title": "En varslingskanal mangler",
       "description": "{lock} er satt opp til å varsle {channels}, som Home Assistant ikke har akkurat nå. Varsler dit blir ikke sendt. Kanalen kan ha fått nytt navn eller være fjernet, eller integrasjonen bak den kjører ikke. Vil du velge på nytt, åpner du Konfigurer for låsen i Onesti Lock og går til Varsler. Kommer kanalen tilbake av seg selv, forsvinner denne meldingen."
+    },
+    "pin_sensor_enabled": {
+      "title": "Dørkoden din vises i klartekst",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Dørkoden din vises i klartekst",
+            "description": "Dørlåsen har en standard Zigbee-sensor som viser den siste PIN-koden som ble brukt. Den er slått på nå («{entity_name}»). Alle som er logget inn i Home Assistant kan se koden, og den lagres i historikken. Du trenger ikke sensoren for å se hvem som låste opp, det viser «Siste aktivitet».",
+            "menu_options": {
+              "turn_off": "Slå av sensoren",
+              "ignore": "Ignorer"
+            }
+          },
+          "turn_off": {
+            "title": "Slå av sensoren",
+            "description": "«{entity_name}» slås av og viser ikke koden lenger. Låsen virker som før, og «Siste aktivitet» viser fortsatt hvem som låste opp.",
+            "data": {
+              "delete_history": "Slett historikken til sensoren"
+            },
+            "data_description": {
+              "delete_history": "Ellers blir kodene som alt er lagret, liggende til Home Assistant rydder dem bort. Bare historikken til denne sensoren slettes, og det kan ikke angres."
+            },
+            "submit": "Slå av sensoren"
+          }
+        },
+        "abort": {
+          "issue_ignored": "Advarselen er ignorert. Sensoren er fortsatt på og viser dørkoden.",
+          "sensor_gone": "Sensoren er ikke slått på lenger, så det er ingenting å gjøre.",
+          "history_not_deleted": "Sensoren er slått av, men historikken ble ikke slettet. Vil du prøve igjen, kjører du handlingen recorder.purge_entities for {entity_ids}."
+        }
+      }
     }
   },
   "services": {

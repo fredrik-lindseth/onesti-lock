@@ -203,6 +203,37 @@
     "notify_channel_missing": {
       "title": "En aviseringskanal saknas",
       "description": "{lock} är inställt på att avisera {channels}, som Home Assistant inte har just nu. Aviseringar dit skickas inte. Kanalen kan ha bytt namn eller tagits bort, eller så körs inte integrationen bakom den. Vill du välja på nytt öppnar du Konfigurera för låset i Onesti Lock och går till Aviseringar. Om kanalen kommer tillbaka av sig själv försvinner det här meddelandet."
+    },
+    "pin_sensor_enabled": {
+      "title": "Din dörrkod visas i klartext",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Din dörrkod visas i klartext",
+            "description": "Dörrlåset har en vanlig Zigbee-sensor som visar den senaste PIN-koden som användes. Den är påslagen nu (”{entity_name}”). Alla som är inloggade i Home Assistant kan se koden, och den sparas i historiken. Du behöver inte sensorn för att se vem som låste upp, det visar ”Senaste aktivitet”.",
+            "menu_options": {
+              "turn_off": "Stäng av sensorn",
+              "ignore": "Ignorera"
+            }
+          },
+          "turn_off": {
+            "title": "Stäng av sensorn",
+            "description": "”{entity_name}” stängs av och visar inte längre koden. Låset fungerar som förut, och ”Senaste aktivitet” visar fortfarande vem som låste upp.",
+            "data": {
+              "delete_history": "Radera sensorns historik"
+            },
+            "data_description": {
+              "delete_history": "Annars ligger koderna som redan har sparats kvar tills Home Assistant rensar bort dem. Bara den här sensorns historik raderas, och det går inte att ångra."
+            },
+            "submit": "Stäng av sensorn"
+          }
+        },
+        "abort": {
+          "issue_ignored": "Varningen ignoreras. Sensorn är fortfarande på och visar dörrkoden.",
+          "sensor_gone": "Sensorn är inte påslagen längre, så det finns inget att göra.",
+          "history_not_deleted": "Sensorn är avstängd, men historiken raderades inte. Vill du försöka igen kör du åtgärden recorder.purge_entities för {entity_ids}."
+        }
+      }
     }
   },
   "services": {

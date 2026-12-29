@@ -203,6 +203,37 @@
     "notify_channel_missing": {
       "title": "A notification channel is missing",
       "description": "{lock} is set to notify {channels}, which Home Assistant does not have right now. Notifications there are not sent. The channel may have been renamed or removed, or the integration behind it is not running. To choose again, open Configure for the lock in Onesti Lock and go to Notifications. If the channel comes back by itself, this message goes away."
+    },
+    "pin_sensor_enabled": {
+      "title": "Your door code is shown in plain text",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Your door code is shown in plain text",
+            "description": "The door lock has a standard Zigbee sensor that shows the last PIN code used. It is turned on now (\"{entity_name}\"). Everyone who is logged in to Home Assistant can see the code, and it is stored in the history. You do not need the sensor to see who unlocked the door. \"Last activity\" shows that.",
+            "menu_options": {
+              "turn_off": "Turn off the sensor",
+              "ignore": "Ignore"
+            }
+          },
+          "turn_off": {
+            "title": "Turn off the sensor",
+            "description": "\"{entity_name}\" is turned off and no longer shows the code. The lock works as before, and \"Last activity\" still shows who unlocked the door.",
+            "data": {
+              "delete_history": "Delete the sensor's history"
+            },
+            "data_description": {
+              "delete_history": "Otherwise the codes already stored stay there until Home Assistant clears them out. Only the history of this sensor is deleted, and it cannot be undone."
+            },
+            "submit": "Turn off the sensor"
+          }
+        },
+        "abort": {
+          "issue_ignored": "The warning is ignored. The sensor is still on and shows the door code.",
+          "sensor_gone": "The sensor is no longer turned on, so there is nothing to do.",
+          "history_not_deleted": "The sensor is turned off, but its history was not deleted. To try again, run the action recorder.purge_entities for {entity_ids}."
+        }
+      }
     }
   },
   "services": {

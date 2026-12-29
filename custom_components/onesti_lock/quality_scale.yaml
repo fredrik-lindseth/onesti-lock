@@ -141,5 +141,5 @@ rules:
     status: done
     comment: |
       mypy --strict covers the whole component, ble/ included: `just mypy`
-      reports no issues in 36 source files, and the test-ha current job in CI
+      reports no issues in 41 source files, and the test-ha current job in CI
       runs it before the tests.

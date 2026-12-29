@@ -93,6 +93,16 @@ class TestPinChainRemoved:
         assert "last_pin_code" not in _read("sensor.py")
 
 
+class TestPinSensorWarning:
+    """The state of ZHA's last PIN code sensor is the code itself."""
+
+    def test_the_warning_never_looks_at_a_state(self):
+        for name in ("pin_sensor.py", "repairs.py"):
+            read = {node.attr for node in ast.walk(ast.parse(_read(name))) if isinstance(node, ast.Attribute)}
+            assert "disabled_by" in read, f"{name} no longer goes by the registry"
+            assert "states" not in read, f"{name} reads a state, and this sensor's is a PIN code"
+
+
 def _secret_names(call: ast.Call) -> list[str]:
     """The PIN-shaped identifiers among a call's arguments."""
     found = []

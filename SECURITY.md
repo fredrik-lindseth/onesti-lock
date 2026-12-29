@@ -33,7 +33,7 @@ Slot names and who used the door, when and how, are in the sensors, the recorder
 
 ### Notifications
 
-Off until you choose a channel under **Configure → Notifications**. After that, each message holds the name of the lock and the activity sensor's sentence, such as "Kari unlocked with code", and goes to the channels you chose and nowhere else. A PIN code is never in it, unless you have used one as the name of a slot or the lock.
+Off until you choose a channel under **Configure → Notifications**. After that, each message holds the name of the lock and the activity sensor's sentence, such as "Kari unlocked with code", with the time if it had to wait for Home Assistant to start, and goes to the channels you chose and nowhere else. A PIN code is never in it, unless you have used one as the name of a slot or the lock.
 
 Home Assistant does the sending, and where the text ends up depends on the channel. With the Home Assistant app it goes through the app's push service and Google, who can read it, unless the phone is connected for local push.[^push] It can also show on the lock screen. A group, a chat service or e-mail passes it on to whoever is behind it.
 

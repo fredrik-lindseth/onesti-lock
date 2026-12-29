@@ -96,7 +96,7 @@ Deleting the history does not remove every copy. The last code can stay in Home 
 
 ## Notifications
 
-Turned on under **Configure → Notifications**, see the [README](../README.md#notifications). The title is the name of the lock and the message is the activity sensor's sentence, "Kari unlocked with code", without a time. It is sent even if you have turned the sensor off.[^untried]
+Turned on under **Configure → Notifications**, see the [README](../README.md#notifications). The title is the name of the lock and the message is the activity sensor's sentence, "Kari unlocked with code". It is sent even if you have turned the sensor off.[^untried]
 
 **Send to** lists what Home Assistant has when you open the form. From Home Assistant 2026.5 a phone is listed by its name, before that as `notify.mobile_app_<name>`.[^phone] `notify.persistent_notification` is the notification list inside Home Assistant. Some channels take no title, and get "Front door: Kari unlocked with code" as the message.
 
@@ -112,7 +112,11 @@ Only a report from the lock sends anything. Restarting Home Assistant, reloading
 
 There is no filter on who it was. For that, use a [blueprint](../README.md#blueprints) or [the event](#automation-examples), and turn off whichever of the two you do not need, or you get both.
 
-If a channel you chose is gone, the repair issue "A notification channel is missing" names it, and the other channels still get theirs. The issue goes away when the channel is back. A channel that is gone when you open the form is not selected there, so saving removes it. A channel that is there but fails is logged as a warning once, and not again until it has worked. Some notify actions hide their own errors, and then nothing here can tell.[^silent]
+If a channel you chose is gone, the repair issue "A notification channel is missing" names it, and the other channels still get theirs. The issue goes away when the channel is back. A channel that is gone when you open the form is not selected there, so saving removes it. A message that cannot be sent, because the channel is gone or fails, is lost. The log gets one warning per channel, and no new one until it has worked.
+
+While Home Assistant starts, not every channel is ready. A message to one that is not waits until Home Assistant has started, and then says when it happened: "Kari unlocked with code at 14:32". The channels that are ready get it at once. This only works from the moment the integration listens to the lock. What happens at the door before that is not sent.
+
+Some notify actions hide their own errors, and then nothing here can tell.[^silent]
 
 ## Multiple locks
 

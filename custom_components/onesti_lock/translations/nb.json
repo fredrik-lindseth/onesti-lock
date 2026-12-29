@@ -347,6 +347,7 @@
     "unlock_unknown": "{name} låste opp",
     "activity_unknown": "Ukjent aktivitet",
     "notification_with_lock": "{lock}: {activity}",
+    "notification_held": "{activity} klokken {time}",
     "notify_no_channels": "Listen er tom fordi Home Assistant ikke har noe sted å sende varsler ennå. Installer Home Assistant-appen på telefonen, logg inn og tillat varsler. Åpne så denne siden på nytt."
   }
 }

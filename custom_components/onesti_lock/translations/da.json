@@ -347,6 +347,7 @@
     "unlock_unknown": "{name} låste op",
     "activity_unknown": "Ukendt aktivitet",
     "notification_with_lock": "{lock}: {activity}",
+    "notification_held": "{activity} klokken {time}",
     "notify_no_channels": "Listen er tom, fordi Home Assistant endnu ikke har noget sted at sende notifikationer hen. Installer Home Assistant-appen på telefonen, log ind, og tillad notifikationer. Åbn derefter denne side igen."
   }
 }

@@ -347,6 +347,7 @@
     "unlock_unknown": "{name} unlocked",
     "activity_unknown": "Unknown activity",
     "notification_with_lock": "{lock}: {activity}",
+    "notification_held": "{activity} at {time}",
     "notify_no_channels": "The list is empty because Home Assistant has nowhere to send messages yet. Install the Home Assistant app on your phone, sign in and allow notifications. Then open this page again."
   }
 }

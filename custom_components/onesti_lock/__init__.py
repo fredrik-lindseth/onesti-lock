@@ -26,7 +26,13 @@ from .coordinator import OnestiConfigEntry, OnestiCoordinator
 from .events import ZhaInternalsMissing, register_event_listener
 from .issues import entry_link
 from .localize import async_get_strings
-from .notifier import delete_channel_issue, stop_channel_watch, update_channel_issue
+from .notifier import (
+    delete_channel_issue,
+    drop_held,
+    send_held,
+    stop_channel_watch,
+    update_channel_issue,
+)
 from .pin_sensor import delete_pin_sensor_issue, watch_pin_sensor
 from .zha import (
     device_config_entry_ids,
@@ -322,6 +328,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> bo
     @callback
     def _check_notify_channels(hass: HomeAssistant) -> None:
         update_channel_issue(hass, entry)
+        send_held(hass, entry, coordinator.strings)
 
     # Not before Home Assistant has started: notify actions are registered
     # along the way, and each one would look missing until then.
@@ -369,6 +376,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> N
 def _delete_issues(hass: HomeAssistant, entry: OnestiConfigEntry) -> None:
     ir.async_delete_issue(hass, DOMAIN, _zha_issue_id(entry))
     delete_channel_issue(hass, entry)
+    drop_held(entry)
     delete_pin_sensor_issue(hass, entry)
 
 

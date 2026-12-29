@@ -616,6 +616,133 @@ async def test_channels_are_checked_when_home_assistant_has_started(
     assert (_issue(hass, entry) is None) is comes_up
 
 
+async def _started(hass: HomeAssistant) -> None:
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_a_channel_that_is_not_ready_is_waited_for_during_startup(
+    hass: HomeAssistant, mock_zha, freezer, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The ready channel gets it at once, the other one once, with the time of the event."""
+    await hass.config.async_set_time_zone("Europe/Oslo")
+    freezer.move_to("2026-12-29 13:32:00+00:00")
+    hass.set_state(CoreState.starting)
+    tablet = await _entity(hass, TABLET)
+    entry = await _setup(hass, _settings(TABLET, PHONE, actions=(ACTION,)))
+
+    await _report(hass, mock_zha, KARI_UNLOCKS)
+    assert tablet.sent == [KARI]
+    assert _issue(hass, entry) is None
+
+    phone = await _entity(hass, PHONE)
+    action = _action(hass, ACTION)
+    freezer.move_to("2026-12-29 13:35:00+00:00")
+    await _started(hass)
+    late = {"title": LOCK_NAME, "message": "Kari unlocked with code at 14:32"}
+    assert (phone.sent, action.sent, tablet.sent) == ([late], [late], [KARI])
+
+    await _report(hass, mock_zha, KARI_UNLOCKS)
+    assert (phone.sent, action.sent, tablet.sent) == ([late, KARI], [late, KARI], [KARI, KARI])
+    assert _warnings(caplog) == []
+
+
+async def test_an_entity_still_unavailable_during_startup_is_waited_for(hass: HomeAssistant, mock_zha) -> None:
+    """Home Assistant shows a registered entity as unavailable until its integration has loaded."""
+    hass.set_state(CoreState.starting)
+    phone = await _entity(hass, PHONE)
+    state = hass.states.get(PHONE)
+    await _setup(hass, _settings(PHONE))
+    hass.states.async_set(PHONE, "unavailable", state.attributes)
+
+    await _report(hass, mock_zha, KARI_UNLOCKS)
+    assert phone.sent == []
+
+    hass.states.async_set(PHONE, state.state, state.attributes)
+    await _started(hass)
+    assert len(phone.sent) == 1
+
+
+async def test_a_held_notification_survives_a_reload_during_startup(hass: HomeAssistant, mock_zha) -> None:
+    hass.set_state(CoreState.starting)
+    entry = await _setup(hass, _settings(PHONE))
+    await _report(hass, mock_zha, KARI_UNLOCKS)
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    phone = await _entity(hass, PHONE)
+    await _started(hass)
+    assert len(phone.sent) == 1
+
+
+async def test_an_entry_turned_off_during_startup_sends_nothing(hass: HomeAssistant, mock_zha) -> None:
+    hass.set_state(CoreState.starting)
+    entry = await _setup(hass, _settings(PHONE))
+    await _report(hass, mock_zha, KARI_UNLOCKS)
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+
+    phone = await _entity(hass, PHONE)
+    await _started(hass)
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert phone.sent == []
+
+    await _report(hass, mock_zha, KARI_UNLOCKS)
+    assert phone.sent == [KARI]
+
+
+async def test_a_channel_dropped_during_startup_gets_nothing(hass: HomeAssistant, mock_zha) -> None:
+    hass.set_state(CoreState.starting)
+    entry = await _setup(hass, _settings(PHONE, TABLET))
+    await _report(hass, mock_zha, KARI_UNLOCKS)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_NOTIFY: _settings(TABLET)})
+
+    phone, tablet = await _entity(hass, PHONE), await _entity(hass, TABLET)
+    await _started(hass)
+    assert (len(phone.sent), len(tablet.sent)) == (0, 1)
+
+
+async def test_a_channel_missing_after_startup_is_logged_once(
+    hass: HomeAssistant, mock_zha, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Held or not, a lost notification leaves one line, and it says nothing about who."""
+    hass.set_state(CoreState.starting)
+    entry = await _setup(hass, _settings(actions=(ACTION,)))
+    await _report(hass, mock_zha, KARI_UNLOCKS, KARI_UNLOCKS)
+    assert _warnings(caplog) == []
+
+    await _started(hass)
+    (warning,) = _warnings(caplog)
+    assert ACTION in warning
+    assert "Kari" not in warning
+    assert "unlocked" not in warning
+    assert _issue(hass, entry) is not None
+
+    await _report(hass, mock_zha, KARI_UNLOCKS)
+    assert len(_warnings(caplog)) == 1
+
+    action = _action(hass, ACTION)
+    await _report(hass, mock_zha, KARI_UNLOCKS)
+    assert action.sent == [KARI]
+    hass.services.async_remove("notify", ACTION.removeprefix("notify."))
+    await _report(hass, mock_zha, KARI_UNLOCKS)
+    assert len(_warnings(caplog)) == 2
+
+
+async def test_only_so_many_are_held(
+    hass: HomeAssistant, mock_zha, monkeypatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(notifier, "MAX_HELD", 2)
+    hass.set_state(CoreState.starting)
+    await _setup(hass, _settings(PHONE))
+    await _report(hass, mock_zha, *[KARI_UNLOCKS] * 4)
+    assert len(_warnings(caplog)) == 1
+
+    phone = await _entity(hass, PHONE)
+    await _started(hass)
+    assert len(phone.sent) == 2
+
+
 async def test_an_ignored_issue_stays_ignored_through_a_reload(hass: HomeAssistant, mock_zha) -> None:
     entry = await _setup(hass, _settings(PHONE))
     ir.async_ignore_issue(hass, DOMAIN, f"notify_channel_missing_{entry.entry_id}", True)

@@ -4,7 +4,8 @@ Called from the event listener after the sensor and the event have had
 theirs. Each channel gets its own background task, so a slow or broken one
 holds up neither the listener, nor the other channels, nor the next event.
 There is no queue: two notifications a moment apart may arrive in either
-order.
+order. The one wait is for a channel that is not ready while Home Assistant
+starts, see _hold.
 
 Named notifier because Home Assistant would load a notify.py as this
 integration's notify platform.
@@ -15,16 +16,18 @@ import asyncio
 import logging
 from collections import Counter
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 from weakref import WeakKeyDictionary
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_SERVICE_REGISTERED
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import CoreState, Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .issues import entry_link
@@ -54,6 +57,23 @@ FEATURE_TITLE = 1
 # reason as _LOSS_LOGGED in coordinator.py: it has to survive a reload.
 _FAILED: WeakKeyDictionary[ConfigEntry, set[Channel]] = WeakKeyDictionary()
 
+# How many notifications one lock can have waiting for Home Assistant to start.
+MAX_HELD = 20
+
+
+@dataclass(frozen=True)
+class _Held:
+    """A notification for a channel that was not ready during startup."""
+
+    channel: Channel
+    lock: str
+    activity: str
+
+
+# Weak and keyed on the entry like _FAILED: ZHA often reloads the entry
+# during startup, and the news that the door was opened must survive that.
+_HELD: WeakKeyDictionary[ConfigEntry, list[_Held]] = WeakKeyDictionary()
+
 # What stops the listening for missing channels, for the entries that have
 # the repair issue. No issue, no listener. Emptied when the entry unloads.
 _WATCHES: dict[ConfigEntry, Callable[[], None]] = {}
@@ -76,10 +96,11 @@ def notify_activity(
         settings = parse_settings(entry.options)
         if not should_notify(settings.level, decoded, system_lock=system_lock):
             return
-        missing = update_channel_issue(hass, entry)
-        channels = [channel for channel in settings.channels if channel not in missing]
-        if not channels:
+        if not settings.channels:
             return
+        starting = hass.state in (CoreState.not_running, CoreState.starting)
+        if not starting:
+            update_channel_issue(hass, entry)
         activity = format_activity(
             strings,
             decoded["action"],
@@ -87,16 +108,68 @@ def notify_activity(
             decoded["user_name"] or strings.get("unknown_user", "Unknown"),
         )
         lock = _lock_name(hass, entry)
-        for channel in channels:
-            data = build_message(strings, lock, activity, takes_title=_takes_title(hass, channel))
-            # On hass and not on the entry: a reload must not cancel the
-            # news that the door was opened.
-            hass.async_create_background_task(
-                _async_send(hass, entry, channel, data),
-                f"{DOMAIN} notification to {channel.channel_id}",
-            )
+        for channel in settings.channels:
+            if starting and not _is_ready(hass, channel):
+                _hold(entry, strings, channel, lock, activity)
+            else:
+                _start_sending(hass, entry, strings, channel, lock, activity)
     except Exception:
         _LOGGER.exception("Could not start the notifications for a lock event")
+
+
+@callback
+def _start_sending(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    strings: Mapping[str, str],
+    channel: Channel,
+    lock: str,
+    activity: str,
+) -> None:
+    if not _exists(hass, channel):
+        _log_failure(_FAILED.setdefault(entry, set()), channel, "Home Assistant does not have it")
+        return
+    data = build_message(strings, lock, activity, takes_title=_takes_title(hass, channel))
+    # On hass and not on the entry: a reload must not cancel the news that
+    # the door was opened.
+    hass.async_create_background_task(
+        _async_send(hass, entry, channel, data),
+        f"{DOMAIN} notification to {channel.channel_id}",
+    )
+
+
+def _hold(
+    entry: ConfigEntry, strings: Mapping[str, str], channel: Channel, lock: str, activity: str
+) -> None:
+    """Keep a notification until Home Assistant has started.
+
+    Notify actions and entities turn up along the way. The message gets the
+    time of the event, since it can arrive minutes after it.
+    """
+    held = _HELD.setdefault(entry, [])
+    if len(held) >= MAX_HELD:
+        _log_failure(
+            _FAILED.setdefault(entry, set()), channel, "too many are waiting for Home Assistant to start"
+        )
+        return
+    template = strings.get("notification_held", "{activity} at {time}")
+    time = dt_util.now().strftime("%H:%M")
+    held.append(_Held(channel, lock, template.format(activity=activity, time=time)))
+
+
+@callback
+def send_held(hass: HomeAssistant, entry: ConfigEntry, strings: Mapping[str, str]) -> None:
+    """Send what was held during startup, to the channels still chosen."""
+    chosen = parse_settings(entry.options).channels
+    for held in _HELD.pop(entry, []):
+        if held.channel in chosen:
+            _start_sending(hass, entry, strings, held.channel, held.lock, held.activity)
+
+
+@callback
+def drop_held(entry: ConfigEntry) -> None:
+    """Forget what was held, for an entry that is turned off or removed."""
+    _HELD.pop(entry, None)
 
 
 async def _async_send(
@@ -140,6 +213,11 @@ def _log_failure(failed: set[Channel], channel: Channel, reason: str) -> None:
 def _is_unavailable(hass: HomeAssistant, channel: Channel) -> bool:
     state = hass.states.get(channel.channel_id)
     return state is not None and state.state == "unavailable"
+
+
+def _is_ready(hass: HomeAssistant, channel: Channel) -> bool:
+    """Whether it can be sent to. During startup an entity can be there, unavailable."""
+    return _exists(hass, channel) and not (channel.is_entity and _is_unavailable(hass, channel))
 
 
 def _takes_title(hass: HomeAssistant, channel: Channel) -> bool:

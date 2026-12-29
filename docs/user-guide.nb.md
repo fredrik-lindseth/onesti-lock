@@ -96,7 +96,7 @@ Sletter du historikken, forsvinner ikke alle kopiene. Den siste koden kan ligge 
 
 ## Varsler
 
-Varsler slås på under **Konfigurer → Varsler**, se [README](../README.nb.md#varsler). Tittelen er navnet på låsen, og teksten er setningen fra aktivitetssensoren, «Kari låste opp med kode», uten klokkeslett. Varselet kommer også om du har slått av sensoren.[^untried]
+Varsler slås på under **Konfigurer → Varsler**, se [README](../README.nb.md#varsler). Tittelen er navnet på låsen, og teksten er setningen fra aktivitetssensoren, «Kari låste opp med kode». Varselet kommer også om du har slått av sensoren.[^untried]
 
 **Send til** viser det Home Assistant har når du åpner skjemaet. Fra Home Assistant 2026.5 står en telefon med navnet sitt, før det som `notify.mobile_app_<name>`.[^phone] `notify.persistent_notification` er varsellisten inne i Home Assistant. Noen kanaler tar ikke imot tittel. De får «Ytterdøren: Kari låste opp med kode» som tekst.
 
@@ -112,7 +112,11 @@ Bare en rapport fra låsen sender noe. Det gjør ikke omstart av Home Assistant,
 
 Du kan ikke velge hvem det skal varsles om. Til det bruker du en [blåkopi](../README.nb.md#blåkopier) eller [hendelsen](#eksempler-på-automasjoner). Slå av det av de to du ikke trenger, ellers får du begge.
 
-Er en kanal du har valgt, borte, får du saken «En varslingskanal mangler» under Reparasjoner, med navnet på kanalen. De andre kanalene får varslene sine likevel. Saken forsvinner når kanalen er tilbake. En kanal som er borte når du åpner skjemaet, er ikke valgt der, så den forsvinner fra valgene dine når du lagrer. Finnes kanalen, men feiler, kommer det én advarsel i loggen, og ingen ny før den har virket igjen. Noen varslingshandlinger skjuler sine egne feil, og da kan vi ikke se dem.[^silent]
+Er en kanal du har valgt, borte, får du saken «En varslingskanal mangler» under Reparasjoner, med navnet på kanalen. De andre kanalene får varslene sine likevel. Saken forsvinner når kanalen er tilbake. En kanal som er borte når du åpner skjemaet, er ikke valgt der, så den forsvinner fra valgene dine når du lagrer. Et varsel som ikke kan sendes, fordi kanalen er borte eller feiler, går tapt. Det kommer én advarsel i loggen for hver kanal, og ingen ny før den har virket igjen.
+
+Mens Home Assistant starter, er ikke alle kanaler klare. Et varsel til en som ikke er det, venter til Home Assistant har startet, og sier da når det skjedde: «Kari låste opp med kode klokken 14:32». Kanalene som er klare, får det med en gang. Dette virker først når integrasjonen lytter på låsen. Det som skjer ved døren før det, blir ikke sendt.
+
+Noen varslingshandlinger skjuler sine egne feil, og da kan vi ikke se dem.[^silent]
 
 ## Flere låser
 

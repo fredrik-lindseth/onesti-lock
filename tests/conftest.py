@@ -66,11 +66,18 @@ core.HomeAssistant = HomeAssistant
 core.ServiceCall = ServiceCall
 core.Event = Event
 core.callback = callback
+# notifier.py holds a notification while Home Assistant starts, in tests_ha.
+core.CoreState = types.SimpleNamespace(not_running="NOT_RUNNING", starting="STARTING")
 
 
 const = _module("homeassistant.const")
 # notifier.py listens for it while a channel is missing, in tests_ha.
 const.EVENT_SERVICE_REGISTERED = "service_registered"
+
+
+# notifier.py puts the time of the event on a held notification, in tests_ha.
+util = _module("homeassistant.util")
+util.dt = _module("homeassistant.util.dt")
 
 
 exceptions = _module("homeassistant.exceptions")

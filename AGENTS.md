@@ -78,7 +78,7 @@ Three layers, each described in full in `docs/technical.md`; the file names belo
 | Doc                                             | Content                                                                                       |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `README.md`                                     | User-facing: why this on top of ZHA, supported devices, install, setup, PIN management, links to the rest |
-| `docs/user-guide.md`                            | Entities, actions, the event, multiple locks, automation examples, limitations, removal        |
+| `docs/user-guide.md`                            | Entities, notifications, actions, the event, multiple locks, automation examples, limitations, removal |
 | `docs/buying-a-lock.md`                         | The case for and against these locks, and every alternative checked                           |
 | `docs/technical.md`                             | Integration internals: event decoding, ZHA access, sending, coordinator, auto-wake, Bluetooth, community refs |
 | `docs/testing.md`                               | The test environments: unit stubs, the two HA venvs and their pins, Python floor, mypy, coverage gate, deploying to the real lock |

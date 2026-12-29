@@ -3,7 +3,8 @@
 ## In short
 
 - The integration can set and clear PIN codes on your lock. It never sends an unlock command, and it does not store the codes.
-- It makes no network calls, installs no Python packages and starts no other programs.
+- It makes no network calls of its own, installs no Python packages and starts no other programs.
+- It can have Home Assistant send [notifications](#notifications) about who used the door. That is off until you turn it on.
 - Home Assistant has no sandbox. Every custom integration gets full access, so you have to trust whoever made it.
 - You can [check the code](#check-it-yourself) and [the ZIP](#verify-a-release) yourself.
 - Found a vulnerability? [Report it privately](https://github.com/fredrik-lindseth/onesti-lock/security/advisories/new).
@@ -27,6 +28,14 @@ A code goes to the lock and is not stored. The integration keeps the slot's name
 Home Assistant and ZHA can still write a code to disk. The `onesti_lock.set_pin` action puts it in the recorder database, and in the trace when an automation or script calls it. **Configure** does not. ZHA's diagnostics file, its last PIN code sensor (off by default) and debug logging of `zigpy` or `homeassistant.core` can also hold codes, see [the debugging guide](docs/debugging.md#pin-codes-appear-in-raw-logs-and-diagnostics).
 
 Slot names and who used the door, when and how, are in the sensors, the recorder and the log. The diagnostics file leaves out the names and the lock's address.
+
+### Notifications
+
+Off until you choose a channel under **Configure → Notifications**. After that, each message holds the name of the lock and the activity sensor's sentence, such as "Kari unlocked with code", and goes to the channels you chose and nowhere else. A PIN code is never in it, unless you have used one as the name of a slot or the lock.
+
+Home Assistant does the sending, and where the text ends up depends on the channel. With the Home Assistant app it goes through the app's push service and Google, who can read it, unless the phone is connected for local push.[^push] It can also show on the lock screen. A group, a chat service or e-mail passes it on to whoever is behind it.
+
+The diagnostics file says how many channels are chosen, not which. A missing or failing channel is named in the repair issue or the log, and that name can be the name of a phone.
 
 ### Check it yourself
 
@@ -86,3 +95,5 @@ The tags for 1.4.0 and 1.5.0 were moved after publishing, so their attestations 
 Report a vulnerability [privately on GitHub](https://github.com/fredrik-lindseth/onesti-lock/security/advisories/new), not in a public issue: access someone should not have, a PIN code that ends up where this page says it does not, or a release with something in it that is not in the repository. Leave real PIN codes out of the report.
 
 Ordinary bugs go to the [issue tracker](https://github.com/fredrik-lindseth/onesti-lock/issues).
+
+[^push]: The app's documentation says notifications go through [Google's Firebase](https://companion.home-assistant.io/docs/notifications/notification-details/), that their contents are not encrypted there and that no content is stored on the app's own servers. [Local push](https://companion.home-assistant.io/docs/notifications/notification-local/) goes straight to the phone. Home Assistant falls back to the other way when the phone is not connected or does not confirm ([`mobile_app`](https://github.com/home-assistant/core/tree/2026.12.4/homeassistant/components/mobile_app)). All read 2026-12-29.

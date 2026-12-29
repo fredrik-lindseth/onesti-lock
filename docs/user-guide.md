@@ -81,6 +81,26 @@ Names and PIN status live in Home Assistant, in the config entry under `.storage
 
 Tags and fingerprints are enrolled on the lock itself, with the master code and the keypad sequences in your lock's manual. Then name the slot here, so events show "Fredrik" instead of "Slot 3".
 
+## Notifications
+
+Turned on under **Configure → Notifications**, see the [README](../README.md#notifications). The title is the name of the lock and the message is the activity sensor's sentence, "Kari unlocked with code", without a time. It is sent even if you have turned the sensor off.[^untried]
+
+**Send to** lists what Home Assistant has when you open the form. From Home Assistant 2026.5 a phone is listed by its name, before that as `notify.mobile_app_<name>`.[^phone] `notify.persistent_notification` is the notification list inside Home Assistant. Some channels take no title, and get "Front door: Kari unlocked with code" as the message.
+
+| Notify about                         | What is sent                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------------- |
+| Unlocking with a code, tag or finger | Unlocking the lock ties to a slot, master slots included                              |
+| All unlocking                        | The same, and unlocking without a slot, such as from Home Assistant                   |
+| All unlocking and locking            | The same, and locking, except when the lock locks itself or this integration wakes it |
+
+An unlock the lock reports as automatic is sent on the last two, although the activity sensor does not show it. Locking a NimlyCodePRO from Home Assistant is never sent, since the lock reports it the same way as locking itself. We do not know what the lock reports when someone turns the thumb-turn on the inside. If you get a message every time someone leaves the house, choose the first one.
+
+Only a report from the lock sends anything. Restarting Home Assistant, reloading the integration or ZHA and "Reconfigure device" in ZHA do not.[^reconfigure] On Home Assistant before 2026.2, a message about something that already happened is possible in theory.[^read] The same person unlocking twice gives two messages, and two messages close together can arrive in either order.
+
+There is no filter on who it was. For that, use a [blueprint](../README.md#blueprints) or [the event](#automation-examples), and turn off whichever of the two you do not need, or you get both.
+
+If a channel you chose is gone, the repair issue "A notification channel is missing" names it, and the other channels still get theirs. The issue goes away when the channel is back. A channel that is gone when you open the form is not selected there, so saving removes it. A channel that is there but fails is logged as a warning once, and not again until it has worked. Some notify actions hide their own errors, and then nothing here can tell.[^silent]
+
 ## Multiple locks
 
 There is one entry per lock. With the first set up, the next is offered under **Discovered** as soon as it is paired with ZHA, and **Add Integration** still works by hand. Both show the model and the IEEE address, which ZHA has on the lock's device page under Zigbee info as `00:0d:6f:00:11:22:33:44`. A lock you press Ignore on is not offered again. Rename the devices to whatever the doors are called.
@@ -138,7 +158,7 @@ automation:
             unlocked via {{ trigger.event.data.source }}
 ```
 
-Two [blueprints](../README.md#blueprints) send "Kari unlocked via keypad" without any YAML: Phone notification to one phone you pick from a list, Unlock notification to any notify service, such as a group of phones.
+For "Kari unlocked with code" on your phone you need no automation, see [Notifications](#notifications). Two [blueprints](../README.md#blueprints) send the same message and are a start if you want to change it: Phone notification to one phone you pick from a list, Unlock notification to any notify service, such as a group of phones.
 
 Give each child a slot with their own code or tag and trigger on the name, for a message when one of them comes home on a weekday afternoon:
 
@@ -203,6 +223,16 @@ ZHA's device and its lock entity are not touched, so you can still lock and unlo
 [^registry]: Home Assistant 2025.6.0 loses them, 2026.12.4 brings them back.
 
 [^auto]: In one NimlyPRO session after a re-pairing on 2026-09-19, every Zigbee command came back with that source, an unlock included. That is six reports from one lock, and captures from March point the other way. Both are in [upstream-status.md](upstream-status.md#findings-from-our-own-hardware-that-do-not-go-upstream-yet).
+
+[^untried]: The built-in notification is tested against a simulated lock only. What has been tried on a real one, a NimlyPRO on 2026-12-29, is the Phone notification blueprint, which reached an iPhone.
+
+[^phone]: `mobile_app/notify.py` in Home Assistant has no notify entity in 2026.4.4 and has one in 2026.5.0. Read 2026-12-29.
+
+[^reconfigure]: "Reconfigure device" was tried on a NimlyPRO on 2026-12-29: no false event, and the events after it arrived. The rest is tested against a simulated lock.
+
+[^read]: With the zigpy those releases have (tested on 0.80.1), an answer to a read of the attribute the lock reports events in looks like a new event. On 2.5.2 it does not. This integration never reads the attribute. Whether ZHA does on those releases is not known.
+
+[^silent]: The old `notify.mobile_app_*` actions log most errors themselves instead of passing them on. Read in Home Assistant 2025.6.0 and 2026.12.4.
 
 [^fifty]: The NimlyPRO is the maintainer's own, the NimlyCodePRO is an interview posted in [Z2M#31385](https://github.com/Koenkk/zigbee2mqtt/issues/31385).
 

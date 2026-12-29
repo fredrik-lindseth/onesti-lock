@@ -223,6 +223,14 @@ A Zigbee lock from a dashboard outside the echo window does update the sensor, a
 
 The sensor is a `RestoreEntity`. It stores the raw fields (`user_name`, `user_slot`, `action`, `source`, `timestamp`) as extra restore data, never the rendered text, and builds the state from them with the current strings, so it comes back after a restart and follows a change of server language. Restored data is filtered to those five keys, and data without a string `action` and `source` is dropped. `timestamp` is ISO 8601 in UTC (`dt_util.utcnow()`).
 
+### Unlock notification
+
+`_handle_report()` in `events.py` updates the activity sensor, fires `onesti_lock_activity` and only then calls `coordinator.notify_activity()`. That is a plain function which catches everything, since it runs inside zigpy's dispatch of the lock's report, and it starts one background task per channel. A channel that hangs or fails therefore delays neither the sensor, the event nor the other channels. The tasks hang on `hass` and not on the entry, so a reload does not cancel the news that the door was opened. Each gives up after 30 seconds. There is no queue, so the order of two notifications is not guaranteed.
+
+What to send is decided in `notify_rules.py`, without Home Assistant imports, from `entry.options["notify"]`: the entities, the actions and the level. It is read again for every event, so a change needs no reload. Only a decoded report leads here, never a state change, which is why restarts and restored sensors are silent. Locking that `is_system_lock()` recognises is dropped, while an unlock is notified whatever its source.
+
+`notifier.py` sends. A notify entity gets `notify.send_message`, an old notify action is called by name, and both get `title` and `message` and nothing else. Home Assistant drops the title without a word for an entity that lacks the title feature, so the lock's name then goes in the message. Home Assistant also skips a missing or unavailable entity without an error, so both are checked before sending. A missing channel raises the repair issue `notify_channel_missing`, and while it stands the integration listens for the channel to come back.
+
 ### Lock capabilities
 
 The coordinator reads the standard ZCL DoorLock attributes 0x0012 (NumberOfPINUsersSupported), 0x0017 (MaxPINCodeLength) and 0x0018 (MinPINCodeLength) until the lock has answered once: at setup, after every command that reached the lock, and on every attribute report from the lock, whatever the attribute. The last two are the moments the radio is known to be awake. Each read runs as a background task tied to the entry, so an unload cancels a read still waiting on a sleeping lock. `read_capabilities()` returns `None` when the lock was not reached, and the read is repeated at the next chance. Any answer is final, also one without these attributes, since some variants skip them. The answer is stored in `entry.options["capabilities"]`, loaded from there at the next setup, and the lock is never asked again. zigpy may key the answer by attribute id or by name, and both are mapped.
@@ -319,6 +327,7 @@ Z2M has an `onesti.ts` converter for these locks. Where the two differ:
 | Activity sensor with human-readable messages      | Yes                                                     | No, raw fields only                               |
 | HA events for automations                         | Yes, `onesti_lock_activity`                             | Via MQTT events                                   |
 | Auto-wake for sleepy device                       | Yes, send lock command before retry                     | No                                                |
+| Unlock notifications without an automation       | Yes, to any notify channel in HA                        | No                                                |
 | Blueprints included                               | Yes (connectivity, goodnight, notifications)            | No                                                |
 | Protocol                                          | ZHA only                                                | Zigbee2MQTT only                                  |
 

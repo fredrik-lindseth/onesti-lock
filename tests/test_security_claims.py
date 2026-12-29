@@ -305,6 +305,12 @@ def promised_hits(text: str) -> int:
     return NUMBERS[word]
 
 
+def _section(heading: str) -> str:
+    """What SECURITY.md says under one ### heading."""
+    (_, rest) = SECURITY.split(f"\n### {heading}\n", 1)
+    return re.split(r"^#{2,3} ", rest, maxsplit=1, flags=re.MULTILINE)[0]
+
+
 def _run(command: str, root: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(shlex.split(command), cwd=root, capture_output=True, text=True, check=False)
 
@@ -361,6 +367,20 @@ def test_a_notification_is_a_title_and_a_message() -> None:
     build_message = load_component_module("notify_rules").build_message
     keys = [set(build_message({}, "Front door", "Unlocked", takes_title=titled)) for titled in (True, False)]
     assert keys == [{"title", "message"}, {"message"}]
+
+
+def test_notifications_are_off_until_a_channel_is_chosen() -> None:
+    assert "Off until you choose a channel" in _section("Notifications")
+    assert load_component_module("notify_rules").parse_settings({}).channels == []
+
+
+def test_the_text_says_what_a_notification_holds_and_who_can_read_it() -> None:
+    """The form of the message is held above; this holds that the reader is told."""
+    section = _section("Notifications")
+    for claim in ("the name of the lock", "the activity sensor's sentence", "A PIN code is never in it", "Google"):
+        assert claim in section
+    summary = SECURITY.split("## In short", 1)[1].split("\n## ", 1)[0]
+    assert "(#notifications)" in summary
 
 
 def test_the_only_event_fired_is_the_activity_event() -> None:

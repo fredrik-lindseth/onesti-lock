@@ -1,6 +1,6 @@
 # Slot numbering: known facts and unknowns
 
-Onesti locks keep PIN codes, RFID tags and fingerprints in numbered slots. Slot 0 is the master code on every model. On all but the Code Pro, slots 1 and 2 are master codes too, so user codes start at slot 3, which is the integration's default and safe on every model. On a Code Pro they start at slot 1, and you can set **Reserved master slots** to 1 under Configure > Settings.
+Onesti locks keep PIN codes, RFID tags and fingerprints in numbered slots. Slot 0 is the master code on every model. On all but the Code Pro, slots 1 and 2 are master codes too[^code2025], so user codes start at slot 3, which is the integration's default and safe on every model. On a Code Pro they start at slot 1, and you can set **Reserved master slots** to 1 under Configure > Settings.
 
 Change the factory code on the keypad straight away. According to the manuals, master codes cannot be deleted, only overwritten, and the master code also opens the door (the Code Pro can be set to use it for programming only). Fingerprints and key tags have their own ranges in each manual, so check yours before naming those slots.
 
@@ -8,17 +8,15 @@ Change the factory code on the keypad straight away. According to the manuals, m
 
 ### Zigbee ZCL (DoorLock cluster 0x0101)
 
-| Slot range | Every other model with a manual     | Code Pro                            | Source                                                                  |
-| ---------- | ----------------------------------- | ----------------------------------- | ----------------------------------------------------------------------- |
-| 0          | Master PIN (factory: 123)           | Master PIN (factory: 123)           | All manuals. Verified: `attrid 0x0100` reports `user_slot=0` on unlock  |
-| 1-2        | Additional master codes             | User codes                          | Manuals, see quotes below. Code Pro: a fingerprint and a keypad code on slot 1 captured in a Code Pro's own log, see below |
-| 3-999      | User codes, RFID tags, fingerprints | User codes, RFID tags, fingerprints | Manuals. Slots 3-4 verified via `attrid 0x0100` events                  |
+| Slot range | Every other model with a manual     | Code Pro                            | Source                                                                                                                     |
+| ---------- | ----------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 0          | Master PIN (factory: 123)           | Master PIN (factory: 123)           | All manuals. Verified: `attrid 0x0100` reports `user_slot=0` on unlock                                                     |
+| 1-2        | Additional master codes             | User codes                          | Manuals, see quotes below. Code Pro: a fingerprint and a keypad code on slot 1 captured in a Code Pro's own log [^codepro] |
+| 3-999      | User codes, RFID tags, fingerprints | User codes, RFID tags, fingerprints | Manuals. Slots 3-4 verified via `attrid 0x0100` events                                                                     |
 
 "Every other model" means Touch Pro, Touch, Code, Indoor, EasyCodeTouch and EasyFingerTouch. On several of them key tags may use 000-999, see the quotes; a tag on slot 1 or 2 reports that slot, and gets a sensor here once you name it. The model string cannot pick the right column, since a Code Pro has reported itself as NimlyTwist ([#5](https://github.com/fredrik-lindseth/onesti-lock/issues/5)), so the integration leaves the choice to the user.
 
-The Code Pro capture is a zigpy debug log from a NimlyCodePRO on firmware 4.8.02 ([zha-device-handlers#5235](https://github.com/zigpy/zha-device-handlers/issues/5235), kept in `docs/manuals/`). It reports `0x03010001`, a fingerprint on slot 1 locking the door, and `0x02020001`, a keypad code on slot 1 unlocking it, eight seconds apart. The log cannot tell whether that is one person on one slot or two credentials sharing the number 1, and it says nothing about `set_pin_code` accepting slot 1.
-
-The vendor's 2021 Zigbee spec ([zigbee-protocol/elife-module-spec.md](zigbee-protocol/elife-module-spec.md)) documents Set PIN Code and Clear PIN Code with `user id 1-50`. Read literally, slot 0 is not writable over Zigbee and slots 1 and 2 are, on the firmware of that time. Nobody has tried either on a lock.
+The vendor's 2021 Zigbee spec documents Set PIN Code and Clear PIN Code with `user id 1-50`. Read literally, slot 0 is not writable over Zigbee and slots 1 and 2 are, on the firmware of that time.[^spec] Nobody has tried either on a lock.
 
 What the manuals say, with dates and source URLs in [manuals/README.md](manuals/README.md):
 
@@ -71,7 +69,7 @@ Is BLE slot 800 the same as Zigbee slot 3? One hypothesis is that BLE slots 800-
 
 Which slot does the gateway pick when the cloud API receives a new PIN? We do not know, or whether it takes BLE numbering into account.
 
-How do the BLE ranges for fingerprints and tags map to the keypad's? The BLE app sends `FingerprintScan`/`FingerprintClear` (0x57/0x58) with slots 150-199 and `ScanRfidCode`/`RfidCodeClear` (0x56/0x55) with slots 900-999 (`docs/nimly-ble-app/ble-protocol.md`), while the Touch Pro manual gives fingerprints 003-199. Every BLE slot number on this page is what the app sends, not what a lock was seen to do with it: the BLE library has never exchanged a byte with a lock. A delete on the wrong slot is one-way (a fingerprint only comes back with the person and the finger at the lock), which is why the BLE CLI refuses clears without an explicit flag.
+How do the BLE ranges for fingerprints and tags map to the keypad's? The BLE app sends `FingerprintScan`/`FingerprintClear` (0x57/0x58) with slots 150-199 and `ScanRfidCode`/`RfidCodeClear` (0x56/0x55) with slots 900-999 (`docs/nimly-ble-app/ble-protocol.md`), while the Touch Pro manual gives fingerprints 003-199. Every BLE slot number on this page is what the app sends, not what a lock was seen to do with it: the BLE library has never exchanged a byte with a lock, and nobody has mapped one numbering onto the other.[^adv] A delete on the wrong slot is one-way (a fingerprint only comes back with the person and the finger at the lock), which is why the BLE CLI refuses clears without an explicit flag.
 
 ## Current implementation
 
@@ -88,7 +86,7 @@ NUM_USER_SLOTS = 10       # Slots that always have a sensor, and the Set PIN lis
 - Reserved slots setting: per lock, 1-3 with default 3. `pin_rules.first_user_slot()` clamps it, so slot 0 is never written even if the stored value is wrong.
 - Write and clear floor: the coordinator refuses `set_pin`, `clear_pin` and `clear_slot` below the setting, whoever calls it. The services and the options flow check it first.
 - Naming: every slot 0-999 can be named. Names are stored in Home Assistant only. An empty name, through `set_name` or the options flow, removes it. `clear_slot` removes the name with the PIN, but not on a reserved slot.
-- `set_pin` ceiling: when the lock has reported `NumberOfPINUsersSupported` (50 on both NimlyPRO, read from Fredrik's lock, and NimlyCodePRO, from a device interview posted in a Zigbee2MQTT issue), slots at or above it are rejected. Until then, and on a variant without the attribute, 999 is the ceiling. When the read happens is in [technical.md](technical.md#lock-capabilities). Whether slots >= 50 work on real hardware is unverified.
+- `set_pin` ceiling: when the lock has reported `NumberOfPINUsersSupported` (50 on both NimlyPRO and NimlyCodePRO[^fifty]), slots at or above it are rejected. Until then, and on a variant without the attribute, 999 is the ceiling. When the read happens is in [technical.md](technical.md#lock-capabilities). Whether slots >= 50 work on real hardware is unverified.
 - Sensors and lists: see the [user guide](user-guide.md#slot-sensors).
 - Event decoding: bytes 0-1 of `attrid 0x0100` give the slot number, always in ZCL numbering however the credential was enrolled. What slot 0 means there is in [technical.md](technical.md#how-user-identification-works).
 
@@ -97,5 +95,15 @@ NUM_USER_SLOTS = 10       # Slots that always have a sensor, and the Set PIN lis
 1. BLE/Zigbee cross-test: set a PIN via BLE on slot 800, unlock, and check whether `attrid 0x0100` reports slot 3 or slot 800.
 2. Cloud/Zigbee cross-test: set a PIN via the Nimly Connect app, unlock, and check which slot `attrid 0x0100` reports.
 3. Slot 1-2 test: try `set_pin_code` on slots 1 and 2 via ZCL on each model.
-4. Outside locking with slot 0: lock from the outside (palm on the keypad, or `#`) and capture `attrid 0x0100`. If it reports `0x02010000` (slot 0, lock, keypad), the integration shows it as the master user locking, and the slot 0 attribution must be narrowed to unlock.
+4. Outside locking with slot 0: lock from the outside (palm on the keypad, or `#`) and capture `attrid 0x0100`. If it reports `0x02010000` (slot 0, lock, keypad), the integration shows it as the master user locking, and the slot 0 attribution must be narrowed to unlock. Nobody has run this check on a real lock.
 5. Capacity test: set PINs on slot 3 and slot 800 via ZCL. Are both valid?
+
+[^code2025]: The 2025 Code manual, quoted below, is the first vendor document to state the split as a rule instead of leaving it to be read off a programming example, and it confirms three reserved slots for a Code on that firmware. What a new-firmware Code Pro does with slots 1 and 2 has no document behind it, see [hardware-generations.md](hardware-generations.md#what-the-2025-code-manual-says-about-slots).
+
+[^codepro]: A zigpy debug log from a NimlyCodePRO on firmware 4.8.02 ([zha-device-handlers#5235](https://github.com/zigpy/zha-device-handlers/issues/5235)) reports `0x03010001`, a fingerprint on slot 1 locking the door, and `0x02020001`, a keypad code on slot 1 unlocking it, eight seconds apart. The frames are in [zigbee-captures.md](zigbee-protocol/zigbee-captures.md#nimlycodepro-firmware-4802-zha-august-2026). The log cannot tell whether that is one person on one slot or two credentials sharing the number 1, and it says nothing about `set_pin_code` accepting slot 1.
+
+[^spec]: Read in [elife-module-spec.md](zigbee-protocol/elife-module-spec.md#door-lock-0x0101).
+
+[^fifty]: Read from Fredrik's NimlyPRO, and from a NimlyCodePRO interview posted in [Z2M#31385](https://github.com/Koenkk/zigbee2mqtt/issues/31385).
+
+[^adv]: No advertisement has been captured from Fredrik's lock either. What has been measured is in [technical.md](technical.md#reaching-the-lock-over-bluetooth).

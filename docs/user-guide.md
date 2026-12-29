@@ -16,7 +16,7 @@ The row starts at the first user slot, so slots 3-12 by default and 1-10 on a Co
 
 `has_pin` says whether Home Assistant set a PIN on the slot. It is `false` for a code set on the keypad or in an app, although the code works, and `null` on a master slot, where codes are never set from here.
 
-A slot outside the row, up to 999 and master slots included, has a sensor as long as Home Assistant has a name or a PIN stored for it. If you empty the slot and fill it again later, Home Assistant 2025.6.0 has forgotten the name, area and entity ID you gave the sensor, while 2026.12.4 brings them back.
+A slot outside the row, up to 999 and master slots included, has a sensor as long as Home Assistant has a name or a PIN stored for it. If you empty the slot and fill it again later, older Home Assistant releases have forgotten the name, area and entity ID you gave the sensor.[^registry]
 
 A code, tag or finger added on the lock or in an app gets no sensor until you name its slot under **Configure → Name a user slot**. If you do not know the number, use the code once and read `user_slot` on the activity sensor. The integration does not go looking for these slots: the lock sleeps and runs on batteries, and finding them would mean asking it about up to a thousand slots over Zigbee, one request each. A lock that does not answer is woken with a lock command, which locks an unlocked door.
 
@@ -26,7 +26,7 @@ It reads like "Kari unlocked with code", and the last activity survives a restar
 
 A lock the integration reads as system-initiated does not change the sensor, so "Kari unlocked with code" stays after the door relocks. Locking from a dashboard does change it, to "Locked via Zigbee", except [right after a wake](#limitations).
 
-NimlyCodePRO reports Zigbee commands, auto-relock and the interior keypad with one source code. There `source` is `unattributed`, the sensor reads plain "Locked" or "Unlocked", and an unattributed lock with no user is treated as auto-relock. On other models the reading of `auto` is not settled either. It is taken to mean the lock relocking itself, but in one NimlyPRO session every Zigbee command came back with that source too ([upstream status](upstream-status.md)).
+NimlyCodePRO reports Zigbee commands, auto-relock and the interior keypad with one source code. There `source` is `unattributed`, the sensor reads plain "Locked" or "Unlocked", and an unattributed lock with no user is treated as auto-relock. On other models the reading of `auto` is not settled either: it is taken to mean the lock relocking itself, but may mean no more than that there was no user.[^auto]
 
 The sensor goes unavailable while ZHA is not running, since no lock event can reach Home Assistant then. A sleeping lock keeps it as it is. The slot sensors show what Home Assistant has stored, and stay available either way.
 
@@ -67,7 +67,7 @@ data:
 
 Only administrators can use the actions. A script runs as the user who starts it, so it fails with "Unauthorized" when someone else does. An automation runs without a user and can always use them: to give others a button, let it press an `input_button` helper and have an automation trigger on that. Every user who may control entities can then set the automation off, by the button or with `automation.trigger`, and gets the action with the slot and code written in it. Users in the read-only group cannot.
 
-N is the number of PIN users the lock reports. A NimlyPRO reports 50, and a NimlyCodePRO interview posted upstream shows the same, so the highest slot `set_pin` takes there is 49; until the lock has reported, the ceiling is 999. `clear_pin` and `clear_slot` go to 999 so a slot filled before the limit was known can still be emptied.
+N is the number of PIN users the lock reports. NimlyPRO and NimlyCodePRO report 50[^fifty], so the highest slot `set_pin` takes there is 49; until the lock has reported, the ceiling is 999. `clear_pin` and `clear_slot` go to 999 so a slot filled before the limit was known can still be emptied.
 
 A mistake in the call itself (slot out of range, PIN of the wrong length, a lock that is not set up) gives an error where the call was made and nothing in the log. A lock that is unreachable or refuses the write gives an error with the reason, in the log as well.
 
@@ -180,15 +180,15 @@ English, Norwegian (bokmål), Swedish and Danish. Sensor states, entity names, t
 
 5. **Slot state drift.** If PINs are changed on the keypad or in another app, nothing here can show it: "View user slots" and the slot sensors list what Home Assistant has stored, not what is on the lock. Try the code on the keypad to find out. Setting the code again from here brings the two back in line.
 
-6. **No OTA firmware updates over Zigbee.** The module can ask for them, but no firmware image for it exists in the community zigbee-OTA index, so ZHA has nothing to offer.
+6. **No OTA firmware updates over Zigbee.** The module can ask for them, but no firmware image for it exists in the community zigbee-OTA index, so ZHA has nothing to offer.[^ota]
 
 7. **ZHA internals.** ZHA has no public API for what this integration reads, so a Home Assistant update can break it. A repair issue titled "Lock events are not being received" then appears under Settings → System → Repairs. PIN codes may still work, but the activity sensor and the event go quiet. Open an issue with your Home Assistant version. A plain restart of ZHA is no problem: the integration reconnects by itself.
 
 8. **Dashboard locks right after a wake.** A lock from a dashboard within 30 seconds of the integration waking the lock looks the same as the wake itself, so the activity sensor does not show it. The event still fires. The 30 seconds is a chosen window, not one measured on a lock.
 
-9. **Going back to 1.4.0 or older duplicates the entities.** 1.5.0 changed what the device and the entities are registered under, and an older version registers them all again: two devices, two of every sensor, and your entity ids on the half that is no longer updated. Upgrading again removes the duplicates and puts the entity ids back. Do not delete the entry, which would cost you the slot names and the PIN status.
+9. **Going back to 1.4.0 or older duplicates the entities.** 1.5.0 changed what the device and the entities are registered under, and an older version registers them all again: two devices, two of every sensor, and your entity ids on the half that is no longer updated.[^keys] Upgrading again removes the duplicates and puts the entity ids back. Do not delete the entry, which would cost you the slot names and the PIN status.
 
-10. **Going back to an older version is untested in general.** The 1.0.0 to 1.3.0 releases should install the same way as later ones, but nobody has tried. If a downgrade leaves Home Assistant without the integration, delete `config/custom_components/onesti_lock`, install the version you want again and restart. Releases before 1.0.0 are the old `nimly_pro` integration and are no rollback target.
+10. **Going back to an older version is untested in general.** The 1.0.0 to 1.3.0 releases should install the same way as later ones, but nobody has tried.[^zip] If a downgrade leaves Home Assistant without the integration, delete `config/custom_components/onesti_lock`, install the version you want again and restart. Releases before 1.0.0 are the old `nimly_pro` integration and are no rollback target.
 
 ## Removing the integration
 
@@ -199,3 +199,15 @@ Remove each lock's entry, then the integration itself:
 3. On Home Assistant 2026.11 or newer, go to **Settings → Marketplace**, open Onesti Lock, pick **Uninstall** from the ⋮ menu, and restart Home Assistant when it asks. On older releases, open Onesti Lock in HACS, pick **Remove** from the ⋮ menu and restart. With a manual install, delete `config/custom_components/onesti_lock` and restart.
 
 ZHA's device and its lock entity are not touched, so you can still lock and unlock from Home Assistant. Imported blueprints and automations that use them stay until you delete them yourself.
+
+[^registry]: Home Assistant 2025.6.0 loses them, 2026.12.4 brings them back.
+
+[^auto]: In one NimlyPRO session after a re-pairing on 2026-09-19, every Zigbee command came back with that source, an unlock included. That is six reports from one lock, and captures from March point the other way. Both are in [upstream-status.md](upstream-status.md#findings-from-our-own-hardware-that-do-not-go-upstream-yet).
+
+[^fifty]: The NimlyPRO is the maintainer's own, the NimlyCodePRO is an interview posted in [Z2M#31385](https://github.com/Koenkk/zigbee2mqtt/issues/31385).
+
+[^ota]: Checked 2026-09-19. What the module asks for is in [debugging.md](debugging.md#tips-for-stable-operation).
+
+[^keys]: 1.5.0 moved the device and the entities off the lock's Zigbee address and onto the config entry, so that they survive a new Connect Module. An older version looks for the old key, does not find it, and registers everything again. How the keys are moved is in [technical.md](technical.md#devices).
+
+[^zip]: From 1.4.0 on, the Marketplace (HACS before Home Assistant 2026.11) installs the ZIP attached to the release instead of the tag's source tree. The ZIPs on the 1.0.0 to 1.3.0 releases hold the same flat layout, so picking one there should land the right files.

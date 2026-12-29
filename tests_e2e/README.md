@@ -93,7 +93,8 @@ they are copied from the working tree. Each one is instantiated through the
 config API and then triggered: the goodnight automation by hand, since its own
 trigger is a time of day, and the other three by the state changes they listen
 for. The activity sensor's state is written over the API, because nothing else
-can move it without a radio. `lock.e2e_stand_in`, a template lock in
+can move it without a radio. None of the blueprints listen for the
+`onesti_lock_activity` event. `lock.e2e_stand_in`, a template lock in
 `configuration.yaml`, stands in for ZHA's lock entity. The notifications are
 read back, so the templates and the text in them are covered.
 
@@ -137,7 +138,10 @@ have a test that cannot fail. These have been tried:
 - A blueprint whose action does not validate fails `blueprints_instantiate`
   with Home Assistant's own message.
 - A `_migrate_to_entry_id_keys` that skips the entity half fails
-  `migration_rewrites_registry_keys` with 18 entities where 14 belong.
+  `migration_rewrites_registry_keys` with 18 entities where 14 belong.[^keys]
 - `blueprint_phone_notifies` fails on a changed title, on a blueprint that
   ignores a second unlock by the same person, and on one that lets a lock
   through.
+
+[^keys]: The four seeded ones were still on the IEEE address, and there was a
+    `sensor.front_door_slot_3_2` beside the one the user had.

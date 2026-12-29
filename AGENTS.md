@@ -118,7 +118,7 @@ Short and dry, as a person would write it. Fewer words beat more; a sentence tha
 
 ```bash
 just test-unit              # tests/ in the unit group, as CI runs it
-pytest tests/ -q            # any Python with pytest and cryptography; skips the bleak tests without bleak
+pytest tests/ -q            # any Python with pytest, pyyaml and cryptography; skips the bleak tests without bleak
 just lint                   # ruff, in the release pyproject.toml pins
 just zizmor                 # security check of .github/, run it after any change there
 python3 scripts/ci_sim.py   # ruff, then tests/ with homeassistant/voluptuous/zigpy blocked, as CI sees it
@@ -144,7 +144,7 @@ Fredrik's Home Assistant is reachable as `ssh ha-local`; `scripts/ha.sh` wraps t
 3. Bump `version` in `custom_components/onesti_lock/manifest.json`, and in the same edit replace `Unreleased` in that version's CHANGELOG heading with the date, `## [X.Y.Z] - YYYY-MM-DD`. CI checks the manifest version's section for a date, so an undated heading turns the release commit red and the release never starts. The manifest is the only version that counts: `pyproject.toml` holds a `0.0.0` placeholder that nothing reads, so leave it. `python3 scripts/release_notes.py X.Y.Z --short --require-date` runs that check here, before the push.
 4. Commit as `chore: release X.Y.Z`, without `[skip ci]`. GitHub skips every workflow for a push whose head commit carries it, the release included. That happened with 1.3.0: the bump commit had `[skip ci]`, so the tag landed on the next push, a docs commit.
 5. Push to `main` and wait for the run: `gh run watch -R fredrik-lindseth/onesti-lock`.
-6. Check the result: `just release-verify vX.Y.Z`.
+6. Check the result: `just release-verify vX.Y.Z`. It stops on v1.4.0 and v1.5.0, see `SECURITY.md`.
 
 HACS installs `onesti_lock.zip` from the release (`zip_release` in `hacs.json`), not the tag's source tree, because a source tree cannot be attested. `hide_default_branch` is required alongside `zip_release`; without it, installing the default branch 404s because there is no ZIP there. Releases up to 1.3.0 predate the flow, and `FIRST_ZIP_VERSION` in `release_publish.py` says how they are treated.
 

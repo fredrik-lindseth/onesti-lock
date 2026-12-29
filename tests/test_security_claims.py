@@ -243,6 +243,13 @@ def searches(text: str) -> list[str]:
 
 
 NOTHING_SEARCH, SENDS_SEARCH = searches(SECURITY)
+NUMBERS = {word: n for n, word in enumerate("one two three four five six seven eight nine ten".split(), start=1)}
+
+
+def promised_hits(text: str) -> int:
+    """How many places SECURITY.md says the second search finds."""
+    (word,) = re.findall(r"It should find (\w+): ", text)
+    return NUMBERS[word]
 
 
 def _run(command: str, root: Path) -> subprocess.CompletedProcess[str]:
@@ -322,15 +329,17 @@ def test_the_second_search_shows_what_the_text_says() -> None:
     result = _run(SENDS_SEARCH, REPO)
     assert result.returncode == 0, result.stderr
     groups = [group.strip() for group in result.stdout.split("--\n")]
-    assert len(groups) == 5
+    assert len(groups) == promised_hits(SECURITY)
     by_file = {
         name: [group for group in groups if group.startswith(f"custom_components/onesti_lock/{name}:")]
         for name in ("coordinator.py", "zha.py")
     }
     assert [re.findall(r"0x\w{4}", group) for group in by_file["coordinator.py"]] == [["0x0005"], ["0x0007"], ["0x0007"]]
-    wake, send = by_file["zha.py"]
+    assert sum(map(len, by_file.values())) == len(groups), "a hit in a file the text does not name"
+    wake, send, read = by_file["zha.py"]
     assert '"lock", "lock"' in wake
     assert "cluster.command(command" in send
+    assert "read_attributes(_CAPABILITY_ATTR_IDS)" in read
 
 
 def test_vulnerabilities_are_reported_in_private() -> None:
@@ -394,6 +403,7 @@ def test_the_lists_show_a_new_entry(guard, source: str, expected: list) -> None:
         (NOTHING_SEARCH, "x = eval(y)\n"),
         (SENDS_SEARCH, "await self._send(0x0001, {})\n"),
         (SENDS_SEARCH, 'hass.services.async_call("lock", "unlock")\n'),
+        (SENDS_SEARCH, "await cluster.read_attributes([0x0101])\n"),
     ],
 )
 def test_the_searches_find_a_breach(tmp_path: Path, search: str, line: str) -> None:

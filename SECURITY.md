@@ -24,7 +24,7 @@ It makes no network calls of its own, installs no Python packages, starts no pro
 
 ### Who you trust
 
-You still have to trust the maintainer and the GitHub account behind the repository. There is one maintainer, and a push to `main` with a new version number becomes a release once the automatic tests pass. The attestation shows which commit and which workflow a ZIP was built from, not that the code in that commit is safe. Commits on `main` are signed from 29 December 2026. Everything older, v1.5.0 included, is unsigned.
+You still have to trust the maintainer and the GitHub account behind the repository. There is one maintainer, and a push to `main` with a new version number becomes a release once the automatic tests pass. The attestation shows which commit and which workflow a ZIP was built from, not that the code in that commit is safe. The maintainer's commits on `main` are signed from 29 December 2026. Everything older, v1.5.0 included, is unsigned, and commits from other contributors can be unsigned.
 
 ### Check it yourself
 

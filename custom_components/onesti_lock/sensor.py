@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Container, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
@@ -14,7 +15,6 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 from homeassistant.util import dt as dt_util
 
-from .const import NUM_USER_SLOTS
 from .coordinator import OnestiConfigEntry, OnestiCoordinator
 from .entity import OnestiEntity
 from .localize import format_activity
@@ -50,9 +50,11 @@ async def async_setup_entry(
 
     # The row starts at the first user slot, which follows the per-lock
     # reserved_slots option. Changing the option reloads the entry, and
-    # this runs again with the new range.
-    first = coordinator.first_user_slot()
-    slots = range(first, first + NUM_USER_SLOTS)
+    # this runs again with the new range. Slots outside it have a sensor
+    # only while they hold a name or a PIN.
+    row = coordinator.slot_row()
+    extra = set(coordinator.extra_slots())
+    slots = [*row, *sorted(extra)]
 
     entities: list[SensorEntity] = [OnestiSlotSensor(coordinator, entry, slot) for slot in slots]
     entities.append(OnestiActivitySensor(coordinator, entry))
@@ -60,21 +62,42 @@ async def async_setup_entry(
         OnestiCapabilitySensor(coordinator, entry, key, translation_key, capability)
         for key, translation_key, capability in _CAPABILITY_SENSORS
     )
-    async_add_entities(entities)
 
+    @callback
+    def _follow_extra_slots() -> None:
+        """Add and remove sensors as slots outside the row fill and empty."""
+        nonlocal extra
+        # A PIN write outlives a reload, so it can finish while the platform
+        # is being taken down. The setup that follows reads the slot itself.
+        if entry.state is ConfigEntryState.UNLOAD_IN_PROGRESS:
+            return
+        current = set(coordinator.extra_slots())
+        if current == extra:
+            return
+        added = sorted(current - extra)
+        extra = current
+        _remove_orphaned_slot_sensors(hass, entry, current.union(row))
+        async_add_entities([OnestiSlotSensor(coordinator, entry, slot) for slot in added])
+
+    # Registered before the sensors register theirs, so a sensor on its way
+    # out is gone before it can write one last, nameless state.
+    coordinator.add_listener(_follow_extra_slots)
+    entry.async_on_unload(lambda: coordinator.remove_listener(_follow_extra_slots))
+
+    async_add_entities(entities)
     _remove_orphaned_slot_sensors(hass, entry, slots)
 
 
 def _remove_orphaned_slot_sensors(
-    hass: HomeAssistant, entry: OnestiConfigEntry, slots: range
+    hass: HomeAssistant, entry: OnestiConfigEntry, slots: Container[int]
 ) -> None:
-    """Drop registry entries for slot sensors that fell out of the row.
+    """Drop registry entries for slot sensors that are not in slots.
 
     When reserved_slots moves, the row shifts: with 3 reserved it is 3-12,
-    with 1 it is 1-10. The entities for slots no longer in the row would
-    otherwise stay in the registry as unavailable forever. Each slot keeps
-    its own unique_id, so a slot that is in both rows keeps its entity id
-    and whatever the user customised on it.
+    with 1 it is 1-10. A slot outside the row loses its sensor when its name
+    and PIN are gone. Either entity would otherwise stay in the registry as
+    unavailable forever. Each slot keeps its own unique_id, so a slot that is
+    in both rows keeps its entity id and whatever the user customised on it.
     """
     registry = er.async_get(hass)
     # The same prefix OnestiEntity builds its unique ids from.
@@ -104,15 +127,23 @@ class OnestiSlotSensor(OnestiEntity, SensorEntity):
 
     @property
     def native_value(self) -> str:
-        slot_data = self._coordinator.get_slot(self._slot)
-        return slot_data.get("name") or self._coordinator.strings.get("slot_vacant", "Vacant")
+        coordinator = self._coordinator
+        if self._slot not in coordinator.slot_row():
+            # Here because it has a name or a PIN, so never vacant: a PIN
+            # without a name reads "Slot 666".
+            return coordinator.get_slot_name(self._slot)
+        slot_data = coordinator.get_slot(self._slot)
+        return slot_data.get("name") or coordinator.strings.get("slot_vacant", "Vacant")
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        slot_data = self._coordinator.get_slot(self._slot)
+        has_pin: bool | None = self._coordinator.get_slot(self._slot).get("has_pin", False)
+        if not has_pin and self._slot < self._coordinator.setup_first_user_slot:
+            # A master slot, never written from here, so there is no telling.
+            has_pin = None
         return {
             "slot_id": self._slot,
-            "has_pin": slot_data.get("has_pin", False),
+            "has_pin": has_pin,
         }
 
     async def async_added_to_hass(self) -> None:

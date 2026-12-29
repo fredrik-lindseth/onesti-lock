@@ -11,6 +11,7 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 ### Features
 
 - **Every field in the forms has a help text.** It says what goes in the field and whether it is stored on the lock or in Home Assistant, in all four languages. <!--short-->
+- **Slots outside the ten get a sensor when they have a name or a PIN.** Name slot 666, or a master slot, and its sensor appears at once; remove the name and the PIN and it goes away. View user slots lists them too. The lock is not asked what it holds, so a code set on the keypad or in an app shows up only after you name its slot. (#10) <!--short-->
 
 ### Bug fixes
 

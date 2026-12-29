@@ -98,7 +98,7 @@ Removing the integration is in the [user guide](docs/user-guide.md#removing-the-
 
 ## What you get
 
-Each lock gets ten slot sensors (the name on the slot and whether it has a PIN), an activity sensor that reads like "Kari unlocked with code" and survives a restart, and three diagnostic sensors with the lock's PIN capacity and code length, off by default. The lock entity and the battery stay with ZHA. Every decoded operation also fires `onesti_lock_activity` with slot, name, action and source, which is what automations trigger on. Nothing is polled: the lock reports on its own. Attributes, event payload and automation examples are in the [user guide](docs/user-guide.md#entities).
+Each lock gets ten slot sensors (the name on the slot and whether it has a PIN), one more for every other slot you have given a name or a PIN, an activity sensor that reads like "Kari unlocked with code" and survives a restart, and three diagnostic sensors with the lock's PIN capacity and code length, off by default. The lock entity and the battery stay with ZHA. Every decoded operation also fires `onesti_lock_activity` with slot, name, action and source, which is what automations trigger on. Nothing is polled: the lock reports on its own. Attributes, event payload and automation examples are in the [user guide](docs/user-guide.md#entities).
 
 Four actions, `onesti_lock.set_pin`, `clear_pin`, `set_name` and `clear_slot`, do from automations and scripts what the Configure menu does by hand, and reach every slot rather than the ten listed ones ([From services](docs/user-guide.md#from-services)).
 
@@ -110,11 +110,11 @@ Strings come in English, Norwegian (bokmål), Swedish and Danish, following the 
 
 - **Set PIN code**: pick a slot, enter a name and a code.
 - **Clear PIN code**: lists only the slots with a code, and removes it. The name stays.
-- **Name a user slot**: any slot from 0 to 999, master slots included, for tags, fingerprints, the master code and so on. An empty name removes it.
-- **View user slots**: the master slots and the ten user slots.
+- **Name a user slot**: any slot from 0 to 999, master slots included, for tags, fingerprints, the master code and so on. An empty name removes it. A slot outside the ten gets its own sensor while it has a name or a PIN.
+- **View user slots**: the master slots, the ten user slots, and any other slot with a name or a PIN.
 - **Settings**: how many slots from 0 up hold master codes on this lock (1-3, default 3). User slots start after them, and nothing in Home Assistant writes a PIN to them. A Code Pro has only one master slot, so set it to 1 there. Slot 0 is never written, whatever the setting.
 
-Set PIN code and View user slots cover the ten slots from the first user slot; the `set_pin` action reaches anything higher. The PIN length is whatever the lock reports, 4-8 digits until it has, and a code the lock refuses is reported as refused, not as unreachable.
+Set PIN code covers the ten slots from the first user slot; the `set_pin` action reaches higher, up to the PIN capacity the lock reports. The PIN length is whatever the lock reports, 4-8 digits until it has, and a code the lock refuses is reported as refused, not as unreachable.
 
 Names live in Home Assistant, codes on the lock. Tags and fingerprints are enrolled at the lock and named here, so events show "Fredrik" instead of "Slot 3" ([Managing access](docs/user-guide.md#managing-access) in the user guide).
 

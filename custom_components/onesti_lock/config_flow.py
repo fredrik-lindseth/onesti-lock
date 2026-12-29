@@ -747,6 +747,18 @@ class OnestiLockOptionsFlow(OptionsFlow):
                 lines.append(f"{line} {no_pin}")
             else:
                 lines.append(format_slot_label(strings, i, vacant))
+        # Then the slots further out that have a sensor of their own.
+        for i in self._coordinator().extra_slots():
+            if i < first:
+                continue
+            slot_data = self._coordinator().get_slot(i)
+            status = pin_active if slot_data["has_pin"] else no_pin
+            if name := slot_data["name"]:
+                shown = f"**{name}**" if slot_data["has_pin"] else name
+                label = format_slot_label(strings, i, shown)
+            else:
+                label = strings.get("slot_fallback_name", "Slot {slot}").format(slot=i)
+            lines.append(f"{label} {status}")
 
         # Return to menu
         if user_input is not None:

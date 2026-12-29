@@ -8,6 +8,8 @@ ZHA owns the lock itself: the lock entity, the battery, and whatever sensors ZHA
 
 Each lock gets ten slot sensors, one activity sensor and three diagnostic sensors that are off by default. The slot sensors start at the first user slot (see [Managing access](#managing-access)), so slots 3-12 by default and 1-10 on a Code Pro set to one master slot. Changing that setting moves the row and removes the sensors that fell out of it. A slot sensor shows the name on the slot, or "Vacant", with `slot_id` and `has_pin` as attributes.
 
+A slot outside the row, up to 999 and master slots included, has a sensor as long as Home Assistant has a name or a PIN stored for it. It appears when you name the slot or set a PIN on it, and is removed when both are gone, without a restart. With a PIN and no name it reads "Slot 666". On a master slot `has_pin` is `null`: the code there is never set from here, so there is no telling. A code, tag or finger added on the lock or in an app gets no sensor until you name its slot under **Configure → Name a user slot**. If you do not know the number, use the code once and read `user_slot` on the activity sensor.
+
 The activity sensor reads like "Kari unlocked with code" and has these attributes:
 
 | Attribute   | Value                                                                                              |
@@ -40,7 +42,7 @@ The PIN capacity and allowed code length are read from the lock once, the first 
 
 ## Managing access
 
-The menu under **Settings → Devices & Services → Onesti Lock → Configure** is described in the [README](../README.md#managing-access). It covers the ten slots from the first user slot; everything else goes through the actions below.
+The menu under **Settings → Devices & Services → Onesti Lock → Configure** is described in the [README](../README.md#managing-access). Set PIN code covers the ten slots from the first user slot; a PIN on any other slot goes through the actions below.
 
 The first user slot is the Settings value in that menu, 3 by default. Which slots are master on which model, and where the manuals put fingerprints and key tags, is in [slot-numbering.md](slot-numbering.md).
 
@@ -184,7 +186,7 @@ English, Norwegian (bokmål), Swedish and Danish. Sensor states, entity names, o
 
 4. **RFID and fingerprint enrollment** only works from the keypad or the BLE app, not over Zigbee.
 
-5. **Slot state drift.** If PINs are changed on the keypad or in another app, the slot data here falls out of sync, and nothing here can show it: "View user slots" lists what Home Assistant has stored, not what is on the lock. Try the code on the keypad to find out. Setting the code again from here brings the two back in line.
+5. **Slot state drift.** If PINs are changed on the keypad or in another app, the slot data here falls out of sync, and nothing here can show it: "View user slots" lists what Home Assistant has stored, not what is on the lock, and the slot sensors show the same. Try the code on the keypad to find out. Setting the code again from here brings the two back in line.
 
 6. **No OTA firmware updates over Zigbee.** The module lists the OTA Upgrade cluster, but no firmware image for it exists in the community zigbee-OTA index, so ZHA has nothing to offer.
 

@@ -662,6 +662,31 @@ async def test_view_slots_follows_reserved_slots(hass: HomeAssistant, entry: Moc
     assert len(lines) == 11
 
 
+KNOWN_OUTSIDE_THE_ROW = {
+    "slots": {
+        "1": {"name": "Kari", "has_pin": False},
+        "666": {"name": "Ola", "has_pin": True},
+        "700": {"name": "", "has_pin": True},
+        "999": {"name": "Tag", "has_pin": False},
+    }
+}
+
+
+@pytest.mark.parametrize("entry_options", [KNOWN_OUTSIDE_THE_ROW])
+async def test_view_slots_lists_known_slots_outside_the_ten(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    result = await _open_step(hass, entry, "view_slots")
+
+    lines = result["description_placeholders"]["slot_status"].split("\n")
+    assert lines[1] == "Slot 1: Kari (master)"
+    assert lines[13:] == [
+        "Slot 666: **Ola** (PIN active)",
+        "Slot 700 (PIN active)",
+        "Slot 999: Tag (no PIN)",
+    ]
+
+
 async def test_view_slots_submit_returns_to_menu(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     result = await _open_step(hass, entry, "view_slots")
 

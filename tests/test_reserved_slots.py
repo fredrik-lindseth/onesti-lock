@@ -48,6 +48,33 @@ def _refused(coord, service, **data):
     return excinfo.value
 
 
+class TestExtraSlots:
+    """Which slots outside the ten get a sensor (issue #10)."""
+
+    def _extra(self, slots, **options):
+        _hass, _entry, coord, _sent = _lock({"slots": slots, **options})
+        return coord.extra_slots()
+
+    def test_a_name_or_a_pin_is_enough(self):
+        assert self._extra(
+            {
+                "999": {"name": "", "has_pin": True},
+                "666": {"name": "Kari", "has_pin": False},
+                "500": {"name": "", "has_pin": False},
+            }
+        ) == [666, 999]
+
+    def test_the_ten_are_never_extra(self):
+        slots = {str(slot): {"name": "Kari", "has_pin": True} for slot in range(15)}
+        assert self._extra(slots) == [0, 1, 2, 13, 14]
+        assert self._extra(slots, reserved_slots=1) == [0, 11, 12, 13, 14]
+
+    def test_a_key_that_is_no_slot_on_the_lock_is_left_out(self):
+        assert self._extra(
+            {key: {"name": "Kari", "has_pin": True} for key in ("1000", "-1", "x", "0666")}
+        ) == []
+
+
 class TestCoordinatorFirstUserSlot:
     def test_default_is_three(self):
         _hass, _entry, coord, _sent = _lock({"slots": {}})

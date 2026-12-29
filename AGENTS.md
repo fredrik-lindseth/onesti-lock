@@ -35,7 +35,7 @@ Three layers, each described in full in `docs/technical.md`; the file names belo
 | `custom_components/onesti_lock/events.py`      | Operation event decoding, system-lock rule, event listener (no HA imports)                                       |
 | `custom_components/onesti_lock/config_flow.py` | Config flow (device selection, discovery, reconfigure) + Options flow (PIN management UI, reserved-slots setting) |
 | `custom_components/onesti_lock/entity.py`      | OnestiEntity and the device every entity hangs on: keys, model, serial number, link to ZHA's device              |
-| `custom_components/onesti_lock/sensor.py`      | Slot sensor row that follows `reserved_slots`, restored Activity sensor, three diagnostic capability sensors off by default |
+| `custom_components/onesti_lock/sensor.py`      | Slot sensor row that follows `reserved_slots`, sensors for named or PIN-holding slots outside it, restored Activity sensor, three diagnostic capability sensors off by default |
 | `custom_components/onesti_lock/services.py`    | set_pin, clear_pin, set_name, clear_slot; lock picked by device_id or ieee                                       |
 | `custom_components/onesti_lock/services.yaml`  | Service fields, including the device selector                                                                    |
 | `custom_components/onesti_lock/pin_rules.py`   | Slot/PIN validation, reserved slots, PIN length floor (pure logic, no HA imports)                                |
@@ -165,7 +165,7 @@ cannot review it, so change `CHANGELOG.md` instead.
 ## Common tasks
 
 - **Add a source type**: update `SOURCE_MAP` in `events.py`, `SOURCE_*` in `const.py`, and `lock_<source>`/`unlock_<source>` in the `common` section of all four `translations/*.json` and `strings.json`.
-- **Change the slot range**: the master/user split is the `reserved_slots` option, which a user changes in Settings, not in code. In `const.py`, `SLOT_FIRST_USER` is only its default, and `RESERVED_SLOTS_MIN`/`RESERVED_SLOTS_MAX` are its bounds (keep MIN at 1 so slot 0 stays protected). `NUM_USER_SLOTS` sets the list length and `MAX_SLOTS` the absolute ceiling. Update the model table in README and `docs/slot-numbering.md` in the same change.
+- **Change the slot range**: the master/user split is the `reserved_slots` option, which a user changes in Settings, not in code. In `const.py`, `SLOT_FIRST_USER` is only its default, and `RESERVED_SLOTS_MIN`/`RESERVED_SLOTS_MAX` are its bounds (keep MIN at 1 so slot 0 stays protected). `NUM_USER_SLOTS` sets the list length (slots outside it get a sensor only while they have a name or a PIN, `extra_slots()` in `coordinator.py`) and `MAX_SLOTS` the absolute ceiling. Update the model table in README and `docs/slot-numbering.md` in the same change.
 - **Add a lock model**: add the model string to `SUPPORTED_MODELS` in `const.py` and the model table in README. The list is informational: the config flow offers any Onesti Products AS device with a Door Lock cluster and only logs a warning for an unknown model string.
 - **Change the stored shape**: keep `DEFAULT_SLOT` in `const.py` as the whole slot schema, bump `MINOR_VERSION` in `config_flow.py`, and add a step to `async_migrate_entry` with a test in `tests_ha/test_lifecycle.py`.
 - **Add a user-facing string**: add it to `strings.json`, all four `translations/*.json` (`en.json` identical to `strings.json`), and read it through `localize.py` or HA's `entity`/`exceptions`/`issues` sections.

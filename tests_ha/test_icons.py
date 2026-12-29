@@ -70,8 +70,18 @@ def test_the_collectors_find_something() -> None:
 
 
 def test_no_entity_sets_its_own_icon() -> None:
-    """_attr_icon would win over icons.json and block the UI override."""
-    assert "_attr_icon" not in (_COMPONENT / "sensor.py").read_text(encoding="utf-8")
+    """An icon from Python would win over icons.json and block the UI override.
+
+    The whole component is read, so a new platform file or an icon set in
+    entity.py is caught too.
+    """
+    offenders = []
+    for path in sorted(_COMPONENT.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            name = getattr(node, "attr", None) or getattr(node, "id", None)
+            if name == "_attr_icon" or (isinstance(node, ast.FunctionDef) and node.name == "icon"):
+                offenders.append(f"{path.relative_to(_COMPONENT)}:{node.lineno}")
+    assert not offenders, f"set the icon in icons.json instead: {offenders}"
 
 
 async def test_every_sensor_translation_key_has_an_icon(hass: HomeAssistant) -> None:

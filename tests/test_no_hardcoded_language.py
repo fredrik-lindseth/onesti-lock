@@ -8,21 +8,14 @@ a string literal, and the sensors must not override the entity name.
 from __future__ import annotations
 
 import ast
-import os
 import re
+from pathlib import Path
 
 import pytest
 
-MODULES = [
-    "sensor.py",
-    "entity.py",
-    "config_flow.py",
-    "services.py",
-    "coordinator.py",
-    "localize.py",
-    "zha.py",
-    "events.py",
-]
+COMPONENT = Path(__file__).resolve().parents[1] / "custom_components" / "onesti_lock"
+# Every module, read off the disk, so a new one cannot be left out.
+MODULES = sorted(path.relative_to(COMPONENT).as_posix() for path in COMPONENT.rglob("*.py"))
 SCANDINAVIAN = set("æøåäöÆØÅÄÖ")
 # The strings issue #5 removed mostly contain no æøåäö ("Ledig", "Ukjent",
 # "Siste aktivitet", "ingen PIN", "fingeravtrykk"), so the letter check
@@ -32,15 +25,13 @@ NORWEGIAN_WORDS = re.compile(
 )
 
 
-def _component_path(*parts):
-    return os.path.join(
-        os.path.dirname(__file__), "..", "custom_components", "onesti_lock", *parts
-    )
-
-
 def _parse(module):
-    with open(_component_path(module), encoding="utf-8") as f:
-        return ast.parse(f.read())
+    return ast.parse((COMPONENT / module).read_text(encoding="utf-8"))
+
+
+def test_the_module_list_finds_the_component():
+    """Guard against an empty list making the tests below vacuous."""
+    assert {"sensor.py", "config_flow.py", "diagnostics.py", "ble/crypto.py"} <= set(MODULES)
 
 
 def _docstring_nodes(tree):
@@ -196,7 +187,7 @@ class TestServiceErrorTranslation:
     def test_translation_keys_exist_in_strings_json(self):
         import json
 
-        with open(_component_path("strings.json"), encoding="utf-8") as f:
+        with open(COMPONENT / "strings.json", encoding="utf-8") as f:
             exceptions = json.load(f)["exceptions"]
 
         for call in self._raise_calls():
@@ -221,7 +212,7 @@ class TestServiceErrorTranslation:
     def test_placeholder_values_are_strings(self):
         """HA rejects non-string placeholder values, so ints must be wrapped."""
         const = {}
-        with open(_component_path("const.py")) as f:
+        with open(COMPONENT / "const.py") as f:
             exec(f.read(), const)
 
         for call in self._raise_calls():

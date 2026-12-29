@@ -10,7 +10,7 @@ The app never talks to the lock directly. Everything goes through the cloud
 and the gateway:
 
 ```
-Phone → Cloud API (iotiliti.cloud) → ZigBee Gateway (Connect Bridge) → Lock
+Phone → Cloud API (iotiliti.cloud) → ZigBee Gateway (vendor hub) → Lock
          ↕ OAuth2/Cognito              ↕ MQTT/TLS                ↕ Zigbee 3.0
 ```
 
@@ -221,7 +221,7 @@ Authorization: Bearer <token>
 `GET /devices/{deviceId}/event-history` could give a full event log with user
 info, more than the Zigbee attribute reports carry.
 
-Prerequisites: a Connect Bridge (the Connect Module alone is not enough), a
+Prerequisites: a vendor hub (the Connect Module alone is not enough), a
 Nimly account with the lock attached, and an API that is not officially
 documented.
 

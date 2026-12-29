@@ -18,7 +18,7 @@ info:
     The mobile app never communicates directly with the lock. The flow is:
 
     ```
-    Phone -> Cloud API (iotiliti.cloud) -> ZigBee Gateway (Connect Bridge) -> Lock
+    Phone -> Cloud API (iotiliti.cloud) -> ZigBee Gateway (vendor hub) -> Lock
               OAuth2/Cognito                 MQTT over TLS          Zigbee 3.0
     ```
 

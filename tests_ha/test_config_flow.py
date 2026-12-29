@@ -23,9 +23,8 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
 
 from custom_components.onesti_lock.const import CONF_IEEE, CONF_MODEL, DOMAIN
-from custom_components.onesti_lock.entity import HAS_VIA_DEVICE_ID
 from custom_components.onesti_lock.zha import SEND_DELIVERED, SendOutcome
-from tests_ha.conftest import LOCK_IEEE, LOCK_MODEL, make_lock_proxy
+from tests_ha.conftest import LOCK_IEEE, LOCK_MODEL, ONE_ENTRY_PER_DEVICE, make_lock_proxy
 from tests_ha.plugin import MockConfigEntry
 
 SECOND_LOCK_IEEE = "00:0d:6f:00:55:66:77:88"
@@ -202,7 +201,7 @@ async def test_reconfigure_to_a_lock_that_left_zha_is_asked_for_again(
 
 
 @pytest.mark.skipif(
-    not HAS_VIA_DEVICE_ID, reason="below HA 2026.8 the device carries no connection"
+    not ONE_ENTRY_PER_DEVICE, reason="below HA 2026.8 the device carries no connection"
 )
 async def test_reconfigure_drops_the_replaced_modules_address(
     hass: HomeAssistant, mock_zha
@@ -242,7 +241,7 @@ async def test_reconfigure_drops_the_replaced_modules_address(
 
 
 @pytest.mark.skipif(
-    HAS_VIA_DEVICE_ID, reason="from HA 2026.8 a device belongs to one config entry"
+    ONE_ENTRY_PER_DEVICE, reason="from HA 2026.8 a device belongs to one config entry"
 )
 async def test_reconfigure_leaves_a_shared_registry_row_alone(
     hass: HomeAssistant, mock_zha

@@ -6,8 +6,9 @@ ours. This test mirrors that validation: the same rule list, the same schema,
 and the same tier check against manifest.json's quality_scale key.
 
 The rule list is copied from script/hassfest/quality_scale.py in
-home-assistant/core at dev 40fcd7dc6b37781291745e3d6c39601563e87349
-(2026-09-19). A rule added upstream is a deliberate update here: copy the new
+home-assistant/core at dev 332748ba369d50ac90c7acfd0fb9b82c1e43f131
+(2026-12-29). What each rule asks for is on
+https://contributors.home-assistant.io/core/quality-scale/. A rule added upstream is a deliberate update here: copy the new
 list, bump the commit above, and give the rule a status in the yaml.
 
 tests/ runs without PyYAML, so the file is read by a small parser that

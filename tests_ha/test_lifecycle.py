@@ -19,12 +19,15 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
+from homeassistant.util import slugify
 
 from custom_components.onesti_lock.const import (
     CONF_IEEE,
@@ -32,8 +35,9 @@ from custom_components.onesti_lock.const import (
     CONF_RESERVED_SLOTS,
     DOMAIN,
 )
-from custom_components.onesti_lock.entity import HAS_VIA_DEVICE_ID
+from custom_components.onesti_lock.entity import OnestiEntity
 from custom_components.onesti_lock.events import ATTR_OPERATION_EVENT, register_event_listener
+from custom_components.onesti_lock.sensor import OnestiSlotSensor
 from custom_components.onesti_lock.zha import device_config_entry_ids
 from tests_ha.conftest import (
     DEVICE_SLUG,
@@ -41,6 +45,7 @@ from tests_ha.conftest import (
     LISTENER_PATHS,
     LOCK_IEEE,
     LOCK_MODEL,
+    ONE_ENTRY_PER_DEVICE,
     FakeDoorLockCluster,
     make_lock_proxy,
 )
@@ -51,6 +56,10 @@ ACTIVITY_ENTITY_ID = f"sensor.{DEVICE_SLUG}_last_activity"
 # attrid 0x0100 payloads: source byte, action byte, user slot (uint16).
 KARI_UNLOCKS_WITH_CODE = 0x02020005  # keypad, unlock, slot 5
 ZIGBEE_LOCK = 0x00010000  # zigbee, lock, no user
+
+# From HA 2026.12 an entity that defines async_entity_id_changed is renamed
+# without being removed and added again.
+RENAMES_IN_PLACE = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 12)
 
 
 def _entry(**kwargs) -> MockConfigEntry:
@@ -351,6 +360,148 @@ async def test_an_interrupted_migration_is_finished_on_the_next_start(
     assert registry.async_get(entity_ids["slot-5"]).unique_id == f"{entry.entry_id}-slot-5"
 
 
+async def test_a_migration_whose_version_bump_was_lost_is_a_no_op_for_the_registries(
+    hass: HomeAssistant, mock_zha
+) -> None:
+    """The other way round: registries rewritten, 2.2 still on disk.
+
+    The next start bumps the version again and finds nothing to rewrite. The
+    rows must come out as they went in, not doubled or renamed.
+    """
+    entry = _entry(minor_version=2, data={CONF_IEEE: LOCK_IEEE})
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name="NimlyPRO (3344)",
+    )
+    registry = er.async_get(hass)
+    before = {
+        key: registry.async_get_or_create(
+            "sensor",
+            DOMAIN,
+            f"{entry.entry_id}-{key}",
+            config_entry=entry,
+            device_id=device.id,
+            suggested_object_id=f"my_door_{key.replace('-', '_')}",
+        ).entity_id
+        for key in ("activity", "slot-5")
+    }
+
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert (entry.version, entry.minor_version) == (2, 3)
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert [(row.id, row.identifiers) for row in devices] == [(device.id, {(DOMAIN, entry.entry_id)})]
+    for key, entity_id in before.items():
+        assert registry.async_get(entity_id).unique_id == f"{entry.entry_id}-{key}"
+    unique_ids = [row.unique_id for row in er.async_entries_for_config_entry(registry, entry.entry_id)]
+    assert len(unique_ids) == len(set(unique_ids))
+
+
+@pytest.mark.parametrize("minor_version", [1, 2])
+async def test_an_upgrade_from_a_lived_in_install_keeps_what_the_user_made(
+    hass: HomeAssistant, mock_zha, minor_version: int
+) -> None:
+    """What people upgrade from: named slots, PINs and customised entities.
+
+    1.4.0 stored entries as 2.2 and older releases as 2.1, both with the
+    registries keyed on the address, and ZHA has a device of its own for the
+    lock. With 2.1 the two migration steps run after each other.
+
+    The row the user kept from an earlier reserved_slots setting, slot 12
+    here, is outside 1-10 and empty, so it goes. Everything else the user
+    set stays: entity ids, names, areas and a disabled sensor.
+    """
+    stale_field = {"has_rfid": False} if minor_version == 1 else {}
+    capabilities = {"num_pin_users": 50, "min_pin_length": 4, "max_pin_length": 8}
+    entry = _entry(
+        minor_version=minor_version,
+        data={CONF_IEEE: LOCK_IEEE},
+        options={
+            "slots": {
+                "1": {"name": "Cleaner", "has_pin": True, **stale_field},
+                "5": {"name": "Kari", "has_pin": True, **stale_field},
+                "7": {"name": "Ola", "has_pin": False, **stale_field},
+            },
+            CONF_RESERVED_SLOTS: 1,
+            "capabilities": capabilities,
+        },
+    )
+    entry.add_to_hass(hass)
+    zha_entry = MockConfigEntry(domain="zha", title="ZHA")
+    zha_entry.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    zha_device = devices.async_get_or_create(
+        config_entry_id=zha_entry.entry_id,
+        identifiers={("zha", LOCK_IEEE)},
+        connections={(dr.CONNECTION_ZIGBEE, LOCK_IEEE)},
+        name="Onesti Products AS NimlyPRO",
+    )
+    # The shape 1.4.0 registered: no connection, so a row of its own.
+    device = devices.async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, LOCK_IEEE)}, name="Onesti Lock"
+    )
+    hall = ar.async_get(hass).async_create("Hall").id
+    kitchen = ar.async_get(hass).async_create("Kitchen").id
+    devices.async_update_device(device.id, name_by_user="Front door", area_id=hall)
+    registry = er.async_get(hass)
+    rows = {
+        key: registry.async_get_or_create(
+            "sensor",
+            DOMAIN,
+            f"{LOCK_IEEE}-{key}",
+            config_entry=entry,
+            device_id=device.id,
+            suggested_object_id=f"onesti_lock_{key.replace('-', '_')}",
+            has_entity_name=True,
+            original_name=key,
+        ).entity_id
+        for key in ("activity", "slot-1", "slot-5", "slot-7", "slot-12")
+    }
+    registry.async_update_entity(rows["activity"], new_entity_id="sensor.who_was_that")
+    rows["activity"] = "sensor.who_was_that"
+    registry.async_update_entity(rows["slot-5"], name="Kari's code")
+    registry.async_update_entity(rows["slot-1"], area_id=kitchen)
+    registry.async_update_entity(rows["slot-7"], disabled_by=er.RegistryEntryDisabler.USER)
+
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert (entry.version, entry.minor_version) == (2, 3)
+    assert entry.data == {CONF_IEEE: LOCK_IEEE, CONF_MODEL: LOCK_MODEL}
+    assert entry.options == {
+        "slots": {
+            "1": {"name": "Cleaner", "has_pin": True},
+            "5": {"name": "Kari", "has_pin": True},
+            "7": {"name": "Ola", "has_pin": False},
+        },
+        CONF_RESERVED_SLOTS: 1,
+        "capabilities": capabilities,
+    }
+
+    kept = devices.async_get(device.id)
+    assert kept is not None
+    assert (DOMAIN, entry.entry_id) in kept.identifiers
+    assert (kept.name_by_user, kept.area_id) == ("Front door", hall)
+    assert ("zha", LOCK_IEEE) in devices.async_get(zha_device.id).identifiers
+
+    assert registry.async_get(rows.pop("slot-12")) is None, "an empty slot outside the row"
+    migrated = {key: registry.async_get(entity_id) for key, entity_id in rows.items()}
+    for key, row in migrated.items():
+        assert row is not None, f"{key} lost its entity id"
+        assert row.unique_id == f"{entry.entry_id}-{key}"
+        assert row.device_id == device.id
+    assert migrated["slot-5"].name == "Kari's code"
+    assert migrated["slot-1"].area_id == kitchen
+    assert migrated["slot-7"].disabled_by is er.RegistryEntryDisabler.USER
+    assert hass.states.get(rows["slot-5"]).state == "Kari"
+    assert hass.states.get(rows["slot-7"]) is None
+
+
 async def test_an_ieee_stored_in_another_case_is_still_rewritten(
     hass: HomeAssistant, mock_zha
 ) -> None:
@@ -508,7 +659,7 @@ async def test_the_device_is_never_folded_into_zhas_row(hass: HomeAssistant, moc
     assert device.id != zha_device.id
     assert device_config_entry_ids(device) == {entry.entry_id}
     assert device.identifiers == {(DOMAIN, entry.entry_id)}
-    if HAS_VIA_DEVICE_ID:
+    if ONE_ENTRY_PER_DEVICE:
         assert device.via_device_id == zha_device.id
         assert (dr.CONNECTION_ZIGBEE, LOCK_IEEE) in device.connections
     else:
@@ -1252,3 +1403,47 @@ async def test_zigbee_lock_without_a_wake_updates_activity(hass: HomeAssistant, 
     await _report(hass, cluster, ZIGBEE_LOCK)
 
     assert hass.states.get(ACTIVITY_ENTITY_ID).state != before
+
+
+# -- Renamed entities --
+
+
+async def test_a_renamed_entity_keeps_updating(hass: HomeAssistant, mock_zha) -> None:
+    """New entity ids for all three kinds of sensor, and updates after it.
+
+    From HA 2026.12 the rename happens in place, so nothing is taken down on
+    the way. Older releases remove the entity and add it again.
+    """
+    entry = await _setup(hass)
+    registry = er.async_get(hass)
+    ids = {
+        key: registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}-{key}")
+        for key in ("activity", "slot-5", "pin-users")
+    }
+    registry.async_update_entity(ids["pin-users"], disabled_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    with patch.object(
+        OnestiEntity, "async_will_remove_from_hass", autospec=True, side_effect=OnestiEntity.async_will_remove_from_hass
+    ) as base_removed, patch.object(
+        OnestiSlotSensor,
+        "async_will_remove_from_hass",
+        autospec=True,
+        side_effect=OnestiSlotSensor.async_will_remove_from_hass,
+    ) as slot_removed:
+        for key, entity_id in ids.items():
+            registry.async_update_entity(entity_id, new_entity_id=f"sensor.renamed_{slugify(key)}")
+        await hass.async_block_till_done()
+    taken_down = base_removed.call_count + slot_removed.call_count
+    assert taken_down == (0 if RENAMES_IN_PLACE else 3)
+
+    for entity_id in ids.values():
+        assert hass.states.get(entity_id) is None
+    assert hass.states.get("sensor.renamed_pin_users").state == "50"
+
+    await entry.runtime_data.set_slot_name(5, "Kari")
+    await _report(hass, _cluster(mock_zha), KARI_UNLOCKS_WITH_CODE)
+
+    assert hass.states.get("sensor.renamed_slot_5").state == "Kari"
+    assert hass.states.get("sensor.renamed_activity").attributes["user_name"] == "Kari"

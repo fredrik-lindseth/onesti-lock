@@ -3,8 +3,8 @@
 #
 # CI uploads two reports per commit: tests/ under the flag unit and tests_ha
 # on current under ha. Only their merge is meaningful, so Codecov waits for
-# both before it posts a status or a comment. The hard 95 % floor is not
-# here: the coverage job in ci.yml enforces it without Codecov.
+# both before it posts a status or a comment. The hard floor per
+# module is not here: the coverage job in ci.yml enforces it without Codecov.
 
 codecov:
   notify:

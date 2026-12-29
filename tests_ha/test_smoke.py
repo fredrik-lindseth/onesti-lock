@@ -37,6 +37,7 @@ from tests_ha.conftest import (
     LISTENER_PATHS,
     LOCK_IEEE,
     LOCK_MODEL,
+    ONE_ENTRY_PER_DEVICE,
     make_lock_proxy,
 )
 from tests_ha.plugin import MockConfigEntry
@@ -224,6 +225,15 @@ def _our_device(hass: HomeAssistant, entry: MockConfigEntry):
     return devices[0]
 
 
+def test_the_component_knows_which_registry_it_runs_on() -> None:
+    """The detection reads DeviceInfo's shape, which HA has changed twice.
+
+    Were it stuck on False, the lock would quietly lose the link to ZHA's
+    device on every release from 2026.8.
+    """
+    assert HAS_VIA_DEVICE_ID is ONE_ENTRY_PER_DEVICE
+
+
 async def test_the_lock_device_says_which_lock_it_is(hass: HomeAssistant, mock_zha) -> None:
     """Model, serial number and the link to ZHA, on both HA targets.
 
@@ -244,7 +254,7 @@ async def test_the_lock_device_says_which_lock_it_is(hass: HomeAssistant, mock_z
     assert device.identifiers == {(DOMAIN, entry.entry_id)}
     assert device.id != zha_device.id
 
-    if HAS_VIA_DEVICE_ID:
+    if ONE_ENTRY_PER_DEVICE:
         assert (dr.CONNECTION_ZIGBEE, LOCK_IEEE) in device.connections
         assert device.via_device_id == zha_device.id
     else:
@@ -286,6 +296,11 @@ async def test_reconfigure_points_the_entry_at_another_module(
     )
     await hass.async_block_till_done()
     device_id = _our_device(hass, entry).id
+    registry = er.async_get(hass)
+    entity_ids = {
+        row.entity_id: row.unique_id
+        for row in er.async_entries_for_config_entry(registry, entry.entry_id)
+    }
 
     result = await entry.start_reconfigure_flow(hass)
     assert result["type"] is FlowResultType.FORM
@@ -303,8 +318,19 @@ async def test_reconfigure_points_the_entry_at_another_module(
     assert entry.options["slots"] == {"5": {"name": "Kari", "has_pin": True}}
     assert entry.state is ConfigEntryState.LOADED
     # The same device, renamed: the entities did not move anywhere.
-    assert _our_device(hass, entry).id == device_id
-    assert _our_device(hass, entry).name == "NimlyCodePRO (7788)"
+    device = _our_device(hass, entry)
+    assert device.id == device_id
+    assert device.identifiers == {(DOMAIN, entry.entry_id)}, "ours, not ZHA's"
+    assert device.name == "NimlyCodePRO (7788)"
+    assert device.serial_number == SECOND_LOCK_IEEE
+    # The old module's address must not linger: ZHA may still know that one.
+    assert device.connections == (
+        {(dr.CONNECTION_ZIGBEE, SECOND_LOCK_IEEE)} if ONE_ENTRY_PER_DEVICE else set()
+    )
+    assert {
+        row.entity_id: row.unique_id
+        for row in er.async_entries_for_config_entry(registry, entry.entry_id)
+    } == entity_ids
 
 
 async def _reconfigure_counting_reloads(

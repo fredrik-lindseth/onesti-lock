@@ -25,6 +25,7 @@ docs/manuals/*
 .coverage
 .coverage.*
 coverage*.xml
+coverage.json
 
 # Reverse-engineering artefacts: APKs, their decompiled output and compiled
 # Java test harness classes stay local, whether or not they sit under reversing/

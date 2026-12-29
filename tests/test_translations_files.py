@@ -36,6 +36,15 @@ EXCEPTION_KEYS = [
 # hassfest only accepts the top-level keys in HA's strings schema, and
 # nothing in HA looks up an integration's "common" keys on its own.
 RUNTIME_SECTION = "common"
+# What wakes a sleeping lock, as each language says it. Touching the keypad
+# only lights it up, which is what this message once told people to do.
+WAKES_THE_LOCK = {
+    "strings.json": ("turning the knob", "valid code + #"),
+    "translations/en.json": ("turning the knob", "valid code + #"),
+    "translations/nb.json": ("vri på vrideren", "gyldig kode + #"),
+    "translations/sv.json": ("vrida på vredet", "giltig kod + #"),
+    "translations/da.json": ("dreje på vrideren", "gyldig kode + #"),
+}
 PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
 EM_DASH = "—"
 
@@ -326,3 +335,15 @@ class TestRuntimeKeysUsedInCode:
         runtime = _load(filename)[RUNTIME_SECTION]
         missing = sorted(k for k in _keys_used_in_code() if k not in runtime)
         assert not missing, f"{filename} {RUNTIME_SECTION} is missing: {missing}"
+
+
+@pytest.mark.parametrize("filename", FILES)
+def test_an_unreachable_lock_is_woken_with_the_knob_or_a_code(filename):
+    """The wording is the fix here, so the wording is what is checked."""
+    data = _load(filename)
+    for text in (
+        data["options"]["error"]["lock_unreachable"],
+        data["exceptions"]["lock_unreachable"]["message"],
+    ):
+        missing = [phrase for phrase in WAKES_THE_LOCK[filename] if phrase not in text]
+        assert not missing, f"{filename}: lock_unreachable does not say {missing}: {text}"

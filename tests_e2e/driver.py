@@ -17,10 +17,13 @@ import os
 import re
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import aiohttp
+from aiohttp import web
 
 BASE = "http://127.0.0.1:8123"
 INSTALLED = Path("/config/custom_components/onesti_lock")
@@ -32,7 +35,12 @@ DOMAIN = "onesti_lock"
 SERVICES = ("set_pin", "clear_pin", "set_name", "clear_slot")
 # 10 user slots, the activity sensor, and the three capability sensors.
 EXPECTED_ENTITIES = 14
-BLUEPRINTS = ("goodnight_lock.yaml", "lock_connectivity_alert.yaml", "unlock_activity_notify.yaml", "unlock_phone_notify.yaml")
+BLUEPRINTS = (
+    "goodnight_lock.yaml",
+    "lock_connectivity_alert.yaml",
+    "unlock_activity_notify.yaml",
+    "unlock_phone_notify.yaml",
+)
 # The template lock in configuration.yaml, which stands in for the lock ZHA
 # would have given the blueprints.
 STANDIN_LOCK = "lock.e2e_stand_in"
@@ -40,6 +48,22 @@ STANDIN_NAME = "E2E stand-in"
 # How long a check waits for something Home Assistant does in the background:
 # a delayed store write, an automation run, a notification.
 PATIENCE_S = 30
+# The phone unlock_phone_notify.yaml is pointed at. Everything about it is
+# made up; the push URL is filled in when the receiver has a port.
+PHONE_ID = "e2e-phone-0001"
+PHONE_PUSH_TOKEN = "e2e-push-token"
+PHONE = {
+    "device_id": PHONE_ID,
+    "app_id": "onesti_lock.e2e",
+    "app_name": "Onesti Lock e2e",
+    "app_version": "1.0",
+    "device_name": "E2E phone",
+    "manufacturer": "Onesti Lock e2e",
+    "model": "Stand-in",
+    "os_name": "none",
+    "os_version": "1.0",
+    "supports_encryption": False,
+}
 
 
 class CheckFailed(AssertionError):
@@ -63,6 +87,40 @@ def entry_version() -> tuple[int, int]:
     return found["VERSION"], found["MINOR_VERSION"]
 
 
+class PushReceiver:
+    """The push service of the stand-in phone, on the container's loopback.
+
+    mobile_app posts each notification to the push URL the phone registered
+    with. That is normally a cloud service; here it is this, so nothing
+    leaves the container and what Home Assistant sent can be read back.
+    """
+
+    def __init__(self) -> None:
+        self.received: list[dict[str, Any]] = []
+        self._runner: web.AppRunner | None = None
+
+    async def _push(self, request: web.Request) -> web.Response:
+        self.received.append(await request.json())
+        return web.json_response({}, status=201)
+
+    async def start(self) -> str:
+        app = web.Application()
+        app.router.add_post("/push", self._push)
+        self._runner = web.AppRunner(app)
+        await self._runner.setup()
+        await web.TCPSite(self._runner, "127.0.0.1", 0).start()
+        return f"http://127.0.0.1:{self._runner.addresses[0][1]}/push"
+
+    async def stop(self) -> None:
+        if self._runner:
+            await self._runner.cleanup()
+
+    async def naming(self, user: str, count: int) -> list[dict[str, Any]] | None:
+        """The pushes about one person, once there are at least that many."""
+        found = [push for push in self.received if user in push.get("message", "")]
+        return found if len(found) >= count else None
+
+
 class Driver:
     def __init__(self, session: aiohttp.ClientSession, entry_id: str):
         self.session = session
@@ -76,6 +134,7 @@ class Driver:
         # one was given.
         self.seed = json.loads(SEED.read_text(encoding="utf-8"))
         self.entry_version = entry_version()
+        self.phone = PushReceiver()
 
     # -- plumbing --
 
@@ -354,6 +413,22 @@ class Driver:
             f"Home Assistant loaded all {len(BLUEPRINTS)} blueprints without an error",
         )
 
+    async def register_phone(self) -> str:
+        """Register a phone the way the companion app does, return its device id."""
+        push_url = await self.phone.start()
+        await self.api(
+            "/api/mobile_app/registrations",
+            {**PHONE, "app_data": {"push_token": PHONE_PUSH_TOKEN, "push_url": push_url}},
+        )
+
+        async def device_id() -> str | None:
+            for device in await self.ws("config/device_registry/list"):
+                if ["mobile_app", PHONE_ID] in device["identifiers"]:
+                    return str(device["id"])
+            return None
+
+        return str(await self._wait("the registered phone never became a device", device_id))
+
     async def check_blueprints_instantiate(self, activity_entity: str) -> dict[str, str]:
         """Every blueprint survives HA's own automation validation and runs.
 
@@ -366,7 +441,13 @@ class Driver:
             "goodnight_lock.yaml": {"lock_entity": STANDIN_LOCK},
             "lock_connectivity_alert.yaml": {"lock_entity": STANDIN_LOCK},
             "unlock_activity_notify.yaml": {"activity_sensor": activity_entity},
+            "unlock_phone_notify.yaml": {
+                "activity_sensor": activity_entity,
+                "phone": await self.register_phone(),
+            },
         }
+        if missing := set(BLUEPRINTS) - set(wanted):
+            raise CheckFailed(f"no automation is built from {sorted(missing)}")
         created = {}
         for name, inputs in wanted.items():
             config_id = f"e2e_{name.removesuffix('.yaml')}"
@@ -401,15 +482,16 @@ class Driver:
             await asyncio.sleep(0.25)
         raise CheckFailed(f"{what} (waited {PATIENCE_S} s)")
 
-    async def _write_state(self, entity_id: str, state: str, attributes: dict) -> None:
+    async def _write_state(self, entity_id: str, state: str, attributes: dict) -> dict:
         """Put a state on the bus the way the lock's own data would arrive.
 
         There is no radio, so nothing can make the activity sensor move by
         itself, and the lock entity ZHA would own does not exist. Writing the
         state is how the trigger these blueprints listen for is produced; the
-        automation that follows is Home Assistant's own, unhelped.
+        automation that follows is Home Assistant's own, unhelped. Returns the
+        state as Home Assistant stored it.
         """
-        await self.api(
+        return await self.api(
             f"/api/states/{entity_id}", {"state": state, "attributes": attributes}
         )
 
@@ -508,6 +590,60 @@ class Driver:
             "blueprint_unlock_notifies",
             "an unlock on the activity sensor notified who did it and how, and a lock did not",
             message=notification["message"],
+        )
+
+    async def check_blueprint_notifies_the_phone(self, activity_entity: str) -> None:
+        """An unlock reaches the push URL of the phone the user picked.
+
+        A lock and then the same person unlocking twice, where only the
+        timestamp attribute moves the second time. The names are not used by
+        any other check, since every activity written here or there reaches
+        both unlock blueprints. The queue keeps the order, so once the second
+        unlock has arrived, a push about the lock would have too.
+        """
+        written = []
+        for number, (action, user) in enumerate(
+            (("lock", "Nils"), ("unlock", "Berit"), ("unlock", "Berit"))
+        ):
+            written.append(
+                await self._write_state(
+                    activity_entity,
+                    f"{user} {action}ed with code",
+                    {
+                        "friendly_name": "Onesti Lock Last activity",
+                        "user_name": user,
+                        "user_slot": 4,
+                        "action": action,
+                        "source": "keypad",
+                        "timestamp": f"2026-01-01T12:00:0{number}+00:00",
+                    },
+                )
+            )
+        pushes = await self._wait(
+            "the phone did not get one push for each of the two unlocks",
+            lambda: self.phone.naming("Berit", 2),
+        )
+        local = ZoneInfo((await self.api("/api/config"))["time_zone"])
+        expected = [
+            (
+                "Door unlocked",
+                "Berit unlocked via keypad @ "
+                f"{datetime.fromisoformat(state['last_updated']).astimezone(local):%H:%M}",
+            )
+            for state in written[1:]
+        ]
+        sent = [(push.get("title"), push["message"]) for push in pushes]
+        if sent != expected:
+            raise CheckFailed(f"the phone was sent {sent}, not {expected}")
+        if any(push.get("push_token") != PHONE_PUSH_TOKEN for push in pushes):
+            raise CheckFailed("a push did not carry the token the phone registered with")
+        if await self.phone.naming("Nils", 1):
+            raise CheckFailed("the phone was notified about a lock, with unlock only set")
+        self.record(
+            "blueprint_phone_notifies",
+            "two unlocks by one person were two pushes to the phone, and a lock was none",
+            title=sent[0][0],
+            message=sent[0][1],
         )
 
     # -- the migration --
@@ -728,6 +864,7 @@ class Driver:
         await self.check_blueprint_locks_the_door(automations)
         await self.check_blueprint_notifies_on_return()
         await self.check_blueprint_notifies_on_unlock(activity)
+        await self.check_blueprint_notifies_the_phone(activity)
         # The migration ran at startup, long before any of this. What it left
         # behind is read at the end, so a failure here is about the migration
         # and not about a check that has not run yet.
@@ -763,6 +900,8 @@ async def main() -> int:
             REPORT.write_text(json.dumps(driver.results, indent=2))
             print(f"FAILED: {error}", file=sys.stderr, flush=True)
             return 1
+        finally:
+            await driver.phone.stop()
         REPORT.write_text(json.dumps(driver.results, indent=2))
         print(f"{len(driver.results)} checks passed", flush=True)
         return 0

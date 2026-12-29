@@ -1,0 +1,67 @@
+name: Fuzz
+
+# Runs atheris on the code that reads what a lock sends (fuzz/targets.py): a
+# minute per target when a pull request touches that code, and longer every
+# week. Not part of the release gate: a crash found by chance should get its
+# own fix, not stop whatever happened to be on its way out.
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - "custom_components/onesti_lock/ble/**"
+      - "custom_components/onesti_lock/events.py"
+      - "fuzz/**"
+      - "tests/conftest.py"
+      - ".github/workflows/fuzz.yml"
+  schedule:
+    - cron: "45 4 * * 6" # Saturday 04:45 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: Fuzz (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      # One target's crash should not hide another's.
+      fail-fast: false
+      matrix:
+        target:
+          - ble_response
+          - ble_notifications
+          - ble_roundtrip
+          - ble_advertisement
+          - ble_command
+          - zigbee_reports
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Set up just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.59.0"
+
+      # libFuzzer prints the crashing input as hex and Base64, so the log is
+      # enough to reproduce it. Issues and logs are public, and so is the
+      # generated input: it never holds anything from a real lock.
+      - name: Fuzz
+        env:
+          TARGET: ${{ matrix.target }}
+          SECONDS_EACH: ${{ github.event_name == 'pull_request' && '60' || '900' }}
+        run: just fuzz "$TARGET" "$SECONDS_EACH"

@@ -108,14 +108,16 @@
       },
       "notifications": {
         "title": "Varsler",
-        "description": "Få et varsel når noen låser opp døren. Der står det hvem det var og hvordan, for eksempel «Kari låste opp med kode». Velg minst ett sted varselet skal sendes. Er ingenting valgt, sendes det ingen varsler. Har du allerede en automasjon som gjør dette, for eksempel en som er laget fra en blåkopi (blueprint), må du slå den av, ellers får du hvert varsel to ganger.\n\n{no_channels}",
+        "description": "Få et varsel når noen låser opp døren. Der står det hvem det var og hvordan, for eksempel «Kari låste opp med kode». Velg minst ett sted varselet skal sendes. Er ingenting valgt, sendes det ingen varsler. Har du allerede en automasjon som gjør dette, for eksempel en som er laget fra en blueprint, må du slå den av, ellers får du hvert varsel to ganger.\n\n{no_channels}",
         "data": {
           "channels": "Send til",
-          "level": "Varsle om"
+          "level": "Varsle om",
+          "users": "Bare for disse brukerne"
         },
         "data_description": {
           "channels": "Telefoner med Home Assistant-appen, grupper og alt annet Home Assistant kan sende varsler gjennom. Du kan velge flere. Et navn som begynner med notify.mobile_app_, er en telefon, og notify.persistent_notification er varsellisten inne i Home Assistant.",
-          "level": "Får du et varsel hver gang noen går hjemmefra, velger du opplåsing med kode, brikke eller finger. Du får aldri varsel når låsen låser seg selv."
+          "level": "Får du et varsel hver gang noen går hjemmefra, velger du opplåsing med kode, brikke eller finger. Du får aldri varsel når låsen låser seg selv.",
+          "users": "La feltet stå tomt for å få varsel om alle. Velger du noen, får du bare varsel når slotten deres blir brukt, og ikke når døren låses opp uten slot, for eksempel fra Home Assistant. Mangler noen i listen, gir du slotten deres et navn først."
         }
       },
       "settings": {

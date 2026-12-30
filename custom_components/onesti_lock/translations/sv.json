@@ -111,11 +111,13 @@
         "description": "Få en avisering när någon låser upp dörren. Där står vem det var och hur, till exempel ”Kari låste upp med kod”. Välj minst ett ställe som aviseringen ska skickas till. Om inget är valt skickas inga aviseringar. Har du redan en automation som gör detta, till exempel en som är skapad från en färdig mall (blueprint), behöver du stänga av den, annars får du varje avisering två gånger.\n\n{no_channels}",
         "data": {
           "channels": "Skicka till",
-          "level": "Avisera om"
+          "level": "Avisera om",
+          "users": "Bara för dessa användare"
         },
         "data_description": {
           "channels": "Telefoner med Home Assistant-appen, grupper och allt annat som Home Assistant kan skicka aviseringar genom. Du kan välja flera. Ett namn som börjar med notify.mobile_app_ är en telefon, och notify.persistent_notification är aviseringslistan inne i Home Assistant.",
-          "level": "Får du en avisering varje gång någon går hemifrån väljer du upplåsning med kod, tagg eller finger. Du får aldrig någon avisering när låset låser sig självt."
+          "level": "Får du en avisering varje gång någon går hemifrån väljer du upplåsning med kod, tagg eller finger. Du får aldrig någon avisering när låset låser sig självt.",
+          "users": "Lämna fältet tomt för att få avisering om alla. Väljer du någon får du bara avisering när deras plats används, och inte när dörren låses upp utan plats, till exempel från Home Assistant. Saknas någon i listan ger du deras plats ett namn först."
         }
       },
       "settings": {

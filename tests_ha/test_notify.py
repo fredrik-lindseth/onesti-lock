@@ -40,6 +40,7 @@ from custom_components.onesti_lock.const import (
     CONF_NOTIFY_ENTITIES,
     CONF_NOTIFY_LEVEL,
     CONF_NOTIFY_SERVICES,
+    CONF_NOTIFY_SLOTS,
     DOMAIN,
     NOTIFY_LEVEL_ALL,
     NOTIFY_LEVEL_CREDENTIAL,
@@ -274,6 +275,15 @@ async def test_every_channel_gets_one(hass: HomeAssistant, mock_zha) -> None:
     await _report(hass, mock_zha, KARI_UNLOCKS)
 
     assert [len(channel.sent) for channel in (phone, action, tablet)] == [1, 1, 1]
+
+
+async def test_only_the_chosen_user_is_notified_about(hass: HomeAssistant, mock_zha) -> None:
+    phone = await _entity(hass, PHONE)
+    await _setup(hass, {**_settings(PHONE), CONF_NOTIFY_SLOTS: [5]})
+
+    await _report(hass, mock_zha, 0x02020004, ZIGBEE_UNLOCKS, KARI_UNLOCKS)
+
+    assert phone.sent == [KARI]
 
 
 async def test_the_same_person_twice_is_two_notifications(hass: HomeAssistant, mock_zha) -> None:

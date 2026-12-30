@@ -111,11 +111,13 @@
         "description": "Get a message when someone unlocks the door. It says who it was and how, for example \"Kari unlocked with code\". Choose at least one place to send it. With nothing chosen, no messages are sent. If you already have an automation that does this, for example one made from a ready-made template (blueprint), turn it off, or you get every message twice.\n\n{no_channels}",
         "data": {
           "channels": "Send to",
-          "level": "Notify about"
+          "level": "Notify about",
+          "users": "Only for these users"
         },
         "data_description": {
           "channels": "Phones with the Home Assistant app, groups and anything else Home Assistant can send messages through. You can choose more than one. A name that starts with notify.mobile_app_ is a phone, and notify.persistent_notification is the notification list inside Home Assistant.",
-          "level": "If you get a message every time someone leaves the house, choose unlocking with a code, tag or finger. You are never notified when the lock locks itself."
+          "level": "If you get a message every time someone leaves the house, choose unlocking with a code, tag or finger. You are never notified when the lock locks itself.",
+          "users": "Leave this empty to be told about everyone. If you choose someone, you are only told when their slot is used, and not when the door is unlocked without a slot, for example from Home Assistant. Someone missing from the list? Give their slot a name first."
         }
       },
       "settings": {

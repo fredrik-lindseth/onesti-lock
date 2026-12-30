@@ -121,7 +121,7 @@ An unlock the lock reports as automatic is sent on the last two, although the ac
 
 Only a report from the lock sends anything. Restarting Home Assistant, reloading the integration or ZHA and "Reconfigure device" in ZHA do not.[^reconfigure] On Home Assistant before 2026.2, a message about something that already happened is possible in theory.[^read] The same person unlocking twice gives two messages, and two messages close together can arrive in either order.
 
-There is no filter on who it was. For that, use a [blueprint](../README.md#blueprints) or [the event](#automation-examples), and turn off whichever of the two you do not need, or you get both.
+Under **Only for these users** you can choose who to be told about, for example only your child. Left empty, it is everyone. With someone chosen, nothing is sent about an unlock without a slot, since we do not know who that was. The choice is of the slot: give it to someone else, and you are told about them.
 
 If a channel you chose is gone, the repair issue "A notification channel is missing" names it, and the other channels still get theirs. The issue goes away when the channel is back. A channel that is gone when you open the form is not selected there, so saving removes it. A message that cannot be sent, because the channel is gone or fails, is lost. The log gets one warning per channel, and no new one until it has worked.
 

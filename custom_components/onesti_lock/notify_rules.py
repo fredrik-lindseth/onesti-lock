@@ -17,6 +17,8 @@ from .const import (
     CONF_NOTIFY_ENTITIES,
     CONF_NOTIFY_LEVEL,
     CONF_NOTIFY_SERVICES,
+    CONF_NOTIFY_SLOTS,
+    MAX_SLOTS,
     NOTIFY_LEVEL_ALL,
     NOTIFY_LEVEL_CREDENTIAL,
     NOTIFY_LEVEL_DEFAULT,
@@ -59,6 +61,8 @@ class NotifySettings:
     entities: tuple[str, ...] = ()
     services: tuple[str, ...] = ()
     level: str = NOTIFY_LEVEL_DEFAULT
+    # Only the users of these slots. Empty means everyone, and nobody too.
+    slots: tuple[int, ...] = ()
 
     @property
     def channels(self) -> list[Channel]:
@@ -81,6 +85,14 @@ def _channel_ids(stored: Any) -> tuple[str, ...]:
     )
 
 
+def _slots(stored: Any) -> tuple[int, ...]:
+    """The usable slot numbers in a stored list, each once, in order."""
+    if not isinstance(stored, list | tuple):
+        return ()
+    # type() and not isinstance(), which takes True for slot 1.
+    return tuple(sorted({item for item in stored if type(item) is int and 0 <= item < MAX_SLOTS}))
+
+
 def parse_settings(options: Mapping[str, Any]) -> NotifySettings:
     """The settings in entry.options, whatever is or is not there.
 
@@ -95,31 +107,38 @@ def parse_settings(options: Mapping[str, Any]) -> NotifySettings:
         entities=_channel_ids(stored.get(CONF_NOTIFY_ENTITIES)),
         services=_channel_ids(stored.get(CONF_NOTIFY_SERVICES)),
         level=level if level in NOTIFY_LEVELS else NOTIFY_LEVEL_DEFAULT,
+        slots=_slots(stored.get(CONF_NOTIFY_SLOTS)),
     )
 
 
-def stored_settings(channels: Iterable[Channel], level: str) -> dict[str, Any]:
+def stored_settings(channels: Iterable[Channel], level: str, slots: Iterable[int] = ()) -> dict[str, Any]:
     """What parse_settings reads back, as it is kept in entry.options."""
     chosen = list(channels)
     return {
         CONF_NOTIFY_ENTITIES: [channel.channel_id for channel in chosen if channel.is_entity],
         CONF_NOTIFY_SERVICES: [channel.channel_id for channel in chosen if not channel.is_entity],
         CONF_NOTIFY_LEVEL: level,
+        CONF_NOTIFY_SLOTS: sorted(slots),
     }
 
 
-def should_notify(level: str, decoded: Mapping[str, Any], *, system_lock: bool) -> bool:
-    """Whether a decoded event is one this level asks for.
+def should_notify(settings: NotifySettings, decoded: Mapping[str, Any], *, system_lock: bool) -> bool:
+    """Whether a decoded event is one these settings ask for.
+
+    With users chosen, an event without a slot is left out: nothing says it
+    was one of them.
 
     system_lock is events.is_system_lock(): auto-lock and the echo of our own
     wake. It only silences locking. The door coming unlocked is notified
     about whatever did it.
     """
+    if settings.slots and decoded["user_slot"] not in settings.slots:
+        return False
     action = decoded["action"]
     if action == ACTION_UNLOCK:
-        return level != NOTIFY_LEVEL_CREDENTIAL or decoded["user_slot"] is not None
+        return settings.level != NOTIFY_LEVEL_CREDENTIAL or decoded["user_slot"] is not None
     if action == ACTION_LOCK:
-        return level == NOTIFY_LEVEL_ALL and not system_lock
+        return settings.level == NOTIFY_LEVEL_ALL and not system_lock
     return False
 
 

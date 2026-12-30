@@ -73,6 +73,7 @@ _LOGGER = logging.getLogger(__name__)
 
 # The one list in the notifications form, for entities and actions alike.
 FIELD_CHANNELS = "channels"
+FIELD_USERS = "users"
 
 
 class _FormError(NamedTuple):
@@ -1007,9 +1008,15 @@ class OnestiLockOptionsFlow(OptionsFlow):
 
     # -- Notifications --
 
+    def _user_label(self, strings: Mapping[str, str], slot: int) -> str:
+        coordinator = self._coordinator()
+        if name := coordinator.get_slot(slot)["name"]:
+            return strings.get("slot_label", "Slot {slot}: {name}").format(slot=slot, name=name)
+        return coordinator.get_slot_name(slot)
+
     async def async_step_notifications(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Where to send the unlock notification, and about what."""
-        self._coordinator()
+        """Where to send the unlock notification, about what and about whom."""
+        coordinator = self._coordinator()
         if user_input is not None:
             # The next event is sent to the new channels, and what the repair
             # issue said about the old ones no longer applies.
@@ -1020,6 +1027,7 @@ class OnestiLockOptionsFlow(OptionsFlow):
                     CONF_NOTIFY: stored_settings(
                         map(Channel.from_key, user_input.get(FIELD_CHANNELS, [])),
                         user_input[CONF_NOTIFY_LEVEL],
+                        map(int, user_input.get(FIELD_USERS, [])),
                     ),
                 }
             )
@@ -1031,6 +1039,9 @@ class OnestiLockOptionsFlow(OptionsFlow):
         # user empties the list. A channel that is gone is left out of it, as
         # the form refuses a value the list does not have.
         chosen = [channel.key for channel in settings.channels if channel in available]
+        # A chosen slot stays in the list after it is forgotten. Left out, it
+        # would go when the form is saved, and an empty list means everyone.
+        users = sorted({*coordinator.known_slots(), *settings.slots})
         return self.async_show_form(
             step_id="notifications",
             data_schema=vol.Schema(
@@ -1049,6 +1060,17 @@ class OnestiLockOptionsFlow(OptionsFlow):
                     vol.Required(CONF_NOTIFY_LEVEL, default=settings.level): SelectSelector(
                         SelectSelectorConfig(
                             options=list(NOTIFY_LEVELS), translation_key="notify_level"
+                        )
+                    ),
+                    vol.Optional(
+                        FIELD_USERS, description={"suggested_value": [str(slot) for slot in settings.slots]}
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[
+                                SelectOptionDict(value=str(slot), label=self._user_label(strings, slot))
+                                for slot in users
+                            ],
+                            multiple=True,
                         )
                     ),
                 }

@@ -89,6 +89,7 @@ def test_what_is_stored_is_what_is_read() -> None:
         "entities": ["notify.phone"],
         "services": ["notify.phone", "notify.family"],
         "level": "credential",
+        "slots": [],
     }
     assert rules.parse_settings({"notify": stored}).channels == channels
 
@@ -128,9 +129,42 @@ def test_which_levels_ask_for_an_event(value: int, levels: set[str]) -> None:
     asked = {
         level
         for level in ("credential", "unlock", "unlock_and_lock")
-        if rules.should_notify(level, decoded, system_lock=system_lock)
+        if rules.should_notify(rules.NotifySettings(level=level), decoded, system_lock=system_lock)
     }
     assert asked == levels
+
+
+@pytest.mark.parametrize(
+    ("value", "slots", "asked"),
+    [
+        pytest.param(0x02020005, (5,), True, id="chosen"),
+        pytest.param(0x02020005, (0, 5), True, id="one_of_two"),
+        pytest.param(0x02020004, (5,), False, id="someone_else"),
+        pytest.param(0x02020000, (0,), True, id="master"),
+        pytest.param(0x00020000, (0,), False, id="no_slot_is_not_the_master"),
+        pytest.param(0x05020000, (5,), False, id="unattributed"),
+        pytest.param(0x02010005, (5,), True, id="chosen_locks"),
+        pytest.param(0x02010004, (5,), False, id="someone_else_locks"),
+    ],
+)
+def test_only_the_chosen_users(value: int, slots: tuple[int, ...], asked: bool) -> None:
+    decoded, system_lock = _event(value)
+    settings = rules.NotifySettings(level="unlock_and_lock", slots=slots)
+    assert rules.should_notify(settings, decoded, system_lock=system_lock) is asked
+
+
+def test_chosen_users_do_not_widen_the_level() -> None:
+    decoded, system_lock = _event(0x02010005)
+    settings = rules.NotifySettings(level="unlock", slots=(5,))
+    assert not rules.should_notify(settings, decoded, system_lock=system_lock)
+
+
+@pytest.mark.parametrize(
+    ("stored", "slots"),
+    [([7, 5, 5, 0], (0, 5, 7)), (["5", True, None, -1, 1000, 2.0], ()), ([5, "x"], (5,)), ("5", ()), (None, ())],
+)
+def test_the_stored_slots_are_read(stored: object, slots: tuple[int, ...]) -> None:
+    assert rules.parse_settings({"notify": {"slots": stored}}).slots == slots
 
 
 # -- The words --

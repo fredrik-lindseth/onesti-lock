@@ -111,11 +111,13 @@
         "description": "Få en notifikation, når nogen låser døren op. Der står, hvem det var og hvordan, for eksempel »Kari låste op med kode«. Vælg mindst ét sted, den skal sendes til. Er intet valgt, bliver der ikke sendt noget. Har du allerede en automatisering, der gør dette, for eksempel en, der er lavet ud fra en færdig skabelon (blueprint), skal du slå den fra, ellers får du hver notifikation to gange.\n\n{no_channels}",
         "data": {
           "channels": "Send til",
-          "level": "Giv besked om"
+          "level": "Giv besked om",
+          "users": "Kun for disse brugere"
         },
         "data_description": {
           "channels": "Telefoner med Home Assistant-appen, grupper og alt andet, Home Assistant kan sende notifikationer gennem. Du kan vælge flere. Et navn, der begynder med notify.mobile_app_, er en telefon, og notify.persistent_notification er listen over notifikationer inde i Home Assistant.",
-          "level": "Får du en notifikation, hver gang nogen går hjemmefra, skal du vælge oplåsning med kode, brik eller finger. Du får aldrig besked, når låsen låser sig selv."
+          "level": "Får du en notifikation, hver gang nogen går hjemmefra, skal du vælge oplåsning med kode, brik eller finger. Du får aldrig besked, når låsen låser sig selv.",
+          "users": "Lad feltet stå tomt for at få besked om alle. Vælger du nogen, får du kun besked, når deres plads bliver brugt, og ikke når døren låses op uden plads, for eksempel fra Home Assistant. Mangler nogen på listen, skal du først give deres plads et navn."
         }
       },
       "settings": {

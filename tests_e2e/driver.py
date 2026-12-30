@@ -728,6 +728,7 @@ class Driver:
             "entities": [channel] if as_entity else [],
             "services": [] if as_entity else [channel],
             "level": "credential",
+            "slots": [],
         }
 
         async def stored() -> dict | None:

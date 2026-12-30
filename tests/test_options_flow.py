@@ -111,7 +111,7 @@ class TestNotificationsStrings:
     def test_the_step_is_in_the_menu_and_explained(self):
         steps = _load_strings()["options"]["step"]
         assert steps["init"]["menu_options"]["notifications"].strip()
-        assert set(steps["notifications"]["data"]) == {"channels", "level"}
+        assert set(steps["notifications"]["data"]) == {"channels", "level", "users"}
 
     def test_the_step_says_to_turn_the_blueprint_off(self):
         """Both on is two messages for every unlock, and nothing detects it."""

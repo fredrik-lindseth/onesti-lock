@@ -100,6 +100,7 @@ async def test_diagnostics_of_a_running_lock(hass: HomeAssistant, hass_client, m
         "entities": 0,
         "services": 0,
         "level": "unlock",
+        "slots": [],
         "missing": 0,
         "repair_issue": False,
     }
@@ -218,6 +219,7 @@ async def test_notification_channels_are_only_counted(hass: HomeAssistant, hass_
         "entities": 1,
         "services": 2,
         "level": "credential",
+        "slots": [],
         "missing": 2,
         "repair_issue": True,
     }

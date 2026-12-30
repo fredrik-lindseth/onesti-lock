@@ -16,13 +16,14 @@ RESERVED_SLOTS_MIN = 1  # slot 0 is the master code on every model
 RESERVED_SLOTS_MAX = 3
 
 # Per-lock option: who is told about an unlock, and about which ones. A dict
-# of the four keys below, read on every event through notify_rules.py. Absent
+# of the five keys below, read on every event through notify_rules.py. Absent
 # means off. Channels are stored as "notify.<name>" in two lists, because an
 # entity and an action can carry the same name.
 CONF_NOTIFY = "notify"
 CONF_NOTIFY_ENTITIES = "entities"
 CONF_NOTIFY_SERVICES = "services"
 CONF_NOTIFY_LEVEL = "level"
+CONF_NOTIFY_SLOTS = "slots"  # only these users, everyone when empty or absent
 NOTIFY_LEVEL_CREDENTIAL = "credential"  # unlocked with a code, card or finger
 NOTIFY_LEVEL_UNLOCK = "unlock"  # every unlock
 NOTIFY_LEVEL_ALL = "unlock_and_lock"

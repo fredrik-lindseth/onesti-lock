@@ -26,7 +26,7 @@ ZHA alene gir deg låsen, batterinivået og de sensorene ZHAs quirk legger til. 
 - En aktivitetssensor som sier for eksempel «Kari låste opp med kode». Den overlever omstart og blir ikke overskrevet når døren låser seg selv.
 - En sensor for hver slot du har gitt navn eller PIN-kode, med navnet og det som er kjent om PIN-koden. En kode som er satt på låsen, får en første gang den åpner døren.
 - En meny under Konfigurer der du setter og fjerner koder og gir slots navn.
-- Hendelsen `onesti_lock_activity` hver gang døren låses eller låses opp, med slot, navn, handling og kilde, og fire [blåkopier](#blåkopier).
+- Hendelsen `onesti_lock_activity` hver gang døren låses eller låses opp, med slot, navn, handling og kilde, og fire [blueprints](#blueprints).
 - En advarsel hvis låsens egen Zigbee-sensor for siste PIN-kode er slått på, for den viser dørkoden din [i klartekst](docs/user-guide.nb.md#dørkoden-i-klartekst).
 - En sak under Reparasjoner når ZHA slutter å levere hendelser, og en diagnostikkfil uten PIN-koder, adresse og slotnavn.
 
@@ -109,27 +109,28 @@ Navnene ligger i Home Assistant, kodene i låsen. Brikker og fingeravtrykk legge
 
 - **Send til**: telefoner med Home Assistant-appen, grupper og alt annet Home Assistant kan sende varsler gjennom. Du kan velge så mange du vil. En tom liste slår varslene av.
 - **Varsle om**: **Opplåsing med kode, brikke eller finger**, **All opplåsing** (standard) eller **All opplåsing og låsing**. Du får aldri varsel om at låsen låste seg selv.
+- **Bare for disse brukerne**: dem du vil ha varsel om. Er feltet tomt, gjelder det alle.
 
 Teksten kommer på språket Home Assistant er satt til, og en endring gjelder fra neste gang døren brukes. Har du alt en automasjon som gjør dette, må du slå den av, ellers får du hvert varsel to ganger.
 
 I [brukerveiledningen](docs/user-guide.nb.md#varsler) står det hva hvert valg sender, og hva som skjer når en telefon er borte. [SECURITY.md](SECURITY.md#notifications) (på engelsk) sier hvor teksten går.
 
-## Blåkopier
+## Blueprints
 
 Vil du ha egen tekst eller egne betingelser i varselet, kan du starte med en av de to første. Holder det med den vanlige teksten, trenger du ingen automasjon, bare [Varsler](#varsler).
 
-Marketplace (HACS før Home Assistant 2026.11) installerer integrasjonen, men ikke blåkopiene (blueprints). Bruk importknappene, eller kopier lenken på et navn og lim den inn under **Innstillinger → Automasjoner og scener → Blåkopier → Importer blåkopi**. Selve blåkopiene er på engelsk, men de to første sender varselet på språket Home Assistant er satt til.
+Marketplace (HACS før Home Assistant 2026.11) installerer integrasjonen, men ikke blueprintene. Bruk importknappene, eller kopier lenken på et navn og lim den inn under **Innstillinger → Automasjoner og scener → Blåkopier → Importer blåkopi**. Selve blueprintene er på engelsk, men de to første sender varselet på språket Home Assistant er satt til.
 
 - [**Varsel ved opplåsing**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_activity_notify.yaml) sender «Kari låste opp med kode» gjennom en varslingstjeneste du skriver inn selv, også en gruppe telefoner. Den leser aktivitetssensoren, så den trenger integrasjonen.<br>
-  [![Importer blåkopi](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Funlock_activity_notify.yaml)
+  [![Importer blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Funlock_activity_notify.yaml)
 - [**Varsel på telefon**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/unlock_phone_notify.yaml) sender det samme til én telefon med Home Assistant-appen, som du velger fra en liste. Den trenger også integrasjonen. Laget av [@csholmq](https://github.com/csholmq) ([#9](https://github.com/fredrik-lindseth/onesti-lock/pull/9)).<br>
-  [![Importer blåkopi](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Funlock_phone_notify.yaml)
+  [![Importer blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Funlock_phone_notify.yaml)
 - [**Varsel om mistet kontakt**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/lock_connectivity_alert.yaml) sier fra når låsen faller ut eller kommer tilbake. Den bruker låsen fra ZHA og virker uten integrasjonen.<br>
-  [![Importer blåkopi](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Flock_connectivity_alert.yaml)
+  [![Importer blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Flock_connectivity_alert.yaml)
 - [**Lås om kvelden**](https://raw.githubusercontent.com/fredrik-lindseth/onesti-lock/main/blueprints/automation/goodnight_lock.yaml) låser døren til et fast klokkeslett. Den bruker også bare låsen fra ZHA.<br>
-  [![Importer blåkopi](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Fgoodnight_lock.yaml)
+  [![Importer blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ffredrik-lindseth%2Fonesti-lock%2Fmain%2Fblueprints%2Fautomation%2Fgoodnight_lock.yaml)
 
-En importert blåkopi er en kopi som ingenting oppdaterer. I v1.3.0 og eldre brukte ikke varselet ved opplåsing og varselet om mistet kontakt innstillingene du ga dem, og i v1.5.0 og eldre mister varselet ved opplåsing den andre av to like opplåsinger på rad. Importerte du dem den gangen, må du importere på nytt og overskrive.
+En importert blueprint er en kopi som ingenting oppdaterer. I v1.3.0 og eldre brukte ikke varselet ved opplåsing og varselet om mistet kontakt innstillingene du ga dem, og i v1.5.0 og eldre mister varselet ved opplåsing den andre av to like opplåsinger på rad. Importerte du dem den gangen, må du importere på nytt og overskrive.
 
 ## Sikkerhet
 

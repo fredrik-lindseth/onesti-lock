@@ -78,6 +78,7 @@ def _notifications(hass: HomeAssistant, entry: OnestiConfigEntry) -> dict[str, A
         "entities": len(settings.entities),
         "services": len(settings.services),
         "level": settings.level,
+        "slots": list(settings.slots),
         "missing": len(missing_channels(hass, settings)),
         "repair_issue": ir.async_get(hass).async_get_issue(DOMAIN, channel_issue_id(entry)) is not None,
     }

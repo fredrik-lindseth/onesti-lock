@@ -115,6 +115,7 @@ async def _write(action: str, slot: int, write: Awaitable[SendOutcome]) -> None:
 
     The coordinator checks the slot and the code again when the write's turn
     comes, and a limit that changed while it waited is an error in the call.
+    A lock removed or given another module meanwhile is not the caller's doing.
     """
     failure: str | None = None
     try:
@@ -123,6 +124,18 @@ async def _write(action: str, slot: int, write: Awaitable[SendOutcome]) -> None:
         raise _invalid_slot(err.first, err.last) from None
     except pin_rules.InvalidPinError as err:
         raise _invalid_pin(err.low, err.high) from None
+    except pin_rules.LockGoneError as err:
+        if err.sent:
+            raise HomeAssistantError(
+                "The lock was removed or got another module after the command was sent",
+                translation_domain=DOMAIN,
+                translation_key="lock_gone_sent",
+            ) from None
+        raise HomeAssistantError(
+            "The lock was removed or got another module, nothing was sent",
+            translation_domain=DOMAIN,
+            translation_key="lock_gone",
+        ) from None
     except Exception as err:
         failure = f"{type(err).__name__}: {redact_digits(err)}"
     if failure is not None:

@@ -20,6 +20,7 @@ from homeassistant.helpers.translation import async_get_translations
 
 from custom_components.onesti_lock import zha
 from custom_components.onesti_lock.const import CONF_RESERVED_SLOTS, DOMAIN
+from custom_components.onesti_lock.pin_rules import LockGoneError
 from tests_ha.conftest import LOCK_IEEE, make_lock_proxy
 from tests_ha.test_services import SECOND_LOCK_IEEE, _setup_lock
 
@@ -254,3 +255,34 @@ async def test_a_call_replaces_a_code_set_while_it_waited(hass: HomeAssistant, m
     await call
     assert transport.slots == [5, 5]
     assert entry.runtime_data.get_slot(5)["name"] == "Kari"
+
+
+@pytest.mark.parametrize(("lost", "key", "sent"), [("waiting", "lock_gone", []), ("sent", "lock_gone_sent", [5])])
+async def test_a_call_whose_lock_got_another_module_says_so(
+    hass: HomeAssistant, mock_zha, lost: str, key: str, sent: list[int]
+) -> None:
+    """The error tells whether the command had gone out, and nothing is stored."""
+    entry, _ = await _setup_lock(hass, LOCK_IEEE)
+    coordinator = entry.runtime_data
+    transport = GatedTransport()
+    coordinator.transport = transport
+    waited_for = [hass.async_create_task(_quietly(coordinator.clear_pin(9)))] if lost == "waiting" else []
+    call = hass.async_create_task(_raised(hass, "set_pin", SET_PIN))
+    await asyncio.sleep(0)
+
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "ieee": SECOND_LOCK_IEEE})
+    transport.gate.set()
+    await asyncio.gather(*waited_for)
+    err = await call
+
+    assert not isinstance(err, ServiceValidationError)
+    assert err.translation_key == key
+    assert [slot for slot in transport.slots if slot != 9] == sent
+    assert "5" not in entry.options.get("slots", {})
+    await _assert_translated(hass, err)
+
+
+async def _quietly(write: Awaitable[Any]) -> None:
+    """Await a write that is expected to lose its lock."""
+    with pytest.raises(LockGoneError):
+        await write

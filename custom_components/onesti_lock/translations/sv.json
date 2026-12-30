@@ -136,7 +136,7 @@
     "error": {
       "invalid_pin": "PIN-koden måste vara {min}-{max} siffror",
       "invalid_pin_slot": "Platsen måste vara ett heltal mellan {first} och {last}",
-      "slot_changed": "Platsen har ändrats sedan du fick frågan. Se vad den har nu innan du går vidare.",
+      "slot_changed": "Platsen har ändrats sedan du öppnade formuläret, så inget har gjorts. Se vad den har nu innan du går vidare.",
       "invalid_slot": "Platsnumret måste vara mellan 0 och 999",
       "lock_unreachable": "Kunde inte nå låset. Väck radion genom att vrida på vredet, eller med en giltig kod + # på knappsatsen, vilket också låser upp dörren. Att röra vid knappsatsen tänder bara belysningen. Försök sedan igen.",
       "lock_rejected": "Låset avvisade kommandot (status {status}). Kontrollera plats och kod och försök igen.",

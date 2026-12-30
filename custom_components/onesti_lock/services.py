@@ -65,6 +65,17 @@ def _invalid_slot(low: int, high: int) -> ServiceValidationError:
     )
 
 
+def _invalid_pin(low: int, high: int) -> ServiceValidationError:
+    # The message leaves the code out: exceptions reach the log and
+    # automation traces.
+    return ServiceValidationError(
+        f"PIN code must be {low}-{high} digits",
+        translation_domain=DOMAIN,
+        translation_key="invalid_pin",
+        translation_placeholders={"min": str(low), "max": str(high)},
+    )
+
+
 def _not_delivered(outcome: SendOutcome) -> HomeAssistantError:
     """The error for a write the lock did not take, by what became of it."""
     if outcome.delivery is Delivery.UNREACHED:
@@ -92,10 +103,17 @@ async def _write(action: str, slot: int, write: Awaitable[SendOutcome]) -> None:
     PIN included. It is logged redacted, without traceback, and replaced by
     an error that carries no reference to it (raised outside the except
     block, so not even as __context__).
+
+    The coordinator checks the slot and the code again when the write's turn
+    comes, and a limit that changed while it waited is an error in the call.
     """
     failure: str | None = None
     try:
         outcome = await write
+    except pin_rules.SlotOutOfRangeError as err:
+        raise _invalid_slot(err.first, err.last) from None
+    except pin_rules.InvalidPinError as err:
+        raise _invalid_pin(err.low, err.high) from None
     except Exception as err:
         failure = f"{type(err).__name__}: {redact_digits(err)}"
     if failure is not None:
@@ -205,15 +223,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         if not first <= slot <= max_slot:
             raise _invalid_slot(first, max_slot)
         if not pin_rules.is_valid_pin(code, coordinator.lock_capabilities):
-            low, high = pin_rules.pin_length_range(coordinator.lock_capabilities)
-            # The message leaves the code out: exceptions reach the log and
-            # automation traces.
-            raise ServiceValidationError(
-                f"PIN code must be {low}-{high} digits",
-                translation_domain=DOMAIN,
-                translation_key="invalid_pin",
-                translation_placeholders={"min": str(low), "max": str(high)},
-            )
+            raise _invalid_pin(*pin_rules.pin_length_range(coordinator.lock_capabilities))
 
         await _write("setting PIN", slot, coordinator.set_pin(slot, name, code))
 

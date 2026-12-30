@@ -33,6 +33,41 @@ PIN_LENGTH_SANE_MIN = 4
 PIN_LENGTH_SANE_MAX = 20
 
 
+# Why the coordinator sent nothing. Raised when a write's turn has come, since
+# what the caller checked may have changed while it waited. No message holds
+# a PIN code or a name.
+
+
+class SlotOutOfRangeError(ValueError):
+    """The slot is reserved, or above what the lock has reported room for."""
+
+    def __init__(self, slot: int, first: int, last: int) -> None:
+        self.first = first
+        self.last = last
+        super().__init__(
+            f"Slot {slot} is a reserved master slot on this lock; "
+            f"PIN writes and clears start at slot {first}"
+            if slot < first
+            else f"Slot {slot} is above slot {last}, the last one on this lock"
+        )
+
+
+class InvalidPinError(ValueError):
+    """The PIN code is not one the lock takes."""
+
+    def __init__(self, low: int, high: int) -> None:
+        self.low = low
+        self.high = high
+        super().__init__(f"PIN code must be {low}-{high} digits")
+
+
+class SlotChangedError(Exception):
+    """The slot no longer holds what the user was shown."""
+
+    def __init__(self, slot: int) -> None:
+        super().__init__(f"Slot {slot} has changed since it was shown")
+
+
 def first_user_slot(options: Mapping[str, object] | None) -> int:
     """Lowest slot set_pin, clear_pin and clear_slot may touch.
 
@@ -59,6 +94,12 @@ def first_user_slot(options: Mapping[str, object] | None) -> int:
     return max(RESERVED_SLOTS_MIN, min(RESERVED_SLOTS_MAX, value))
 
 
+def reported_pin_users(capabilities: Mapping[str, object] | None) -> int | None:
+    """How many PIN slots the lock says it has, or None without a sane answer."""
+    num = (capabilities or {}).get("num_pin_users")
+    return num if isinstance(num, int) and SLOT_FIRST_USER < num <= MAX_SLOTS else None
+
+
 def max_user_slot(capabilities: Mapping[str, object] | None) -> int:
     """Highest slot number set_pin should accept.
 
@@ -72,11 +113,8 @@ def max_user_slot(capabilities: Mapping[str, object] | None) -> int:
     at least one user slot. Anything missing, zero or nonsensical falls
     back to the manual's range: we never refuse on evidence we lack.
     """
-    caps = capabilities or {}
-    num = caps.get("num_pin_users")
-    if isinstance(num, int) and SLOT_FIRST_USER < num <= MAX_SLOTS:
-        return num - 1
-    return MAX_SLOTS - 1
+    num = reported_pin_users(capabilities)
+    return (MAX_SLOTS if num is None else num) - 1
 
 
 def _reported_length(value: object) -> int | None:

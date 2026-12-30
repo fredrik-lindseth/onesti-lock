@@ -35,7 +35,6 @@ from .const import (
     MAX_SLOTS,
     NOTIFY_LEVELS,
     PIN_CLEARED,
-    PIN_UNKNOWN,
     RESERVED_SLOTS_MAX,
     RESERVED_SLOTS_MIN,
     SUPPORTED_MODELS,
@@ -77,10 +76,13 @@ class _FormError(NamedTuple):
     """A failed write as its form shows it: the error key and its placeholders."""
 
     key: str
-    # {status} for the lock_rejected texts. Given to every form that can
-    # show a write error, since the frontend fills an error's placeholders
-    # from the form's description_placeholders.
+    # {status} for the lock_rejected texts, {first} and {last} for a slot out
+    # of range. Given to every form that can show a write error, since the
+    # frontend fills an error's placeholders from the form's
+    # description_placeholders.
     placeholders: dict[str, str]
+    # The Set PIN field the error belongs to, or the form as a whole.
+    field: str = "base"
 
 
 class OnestiLockConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -400,6 +402,10 @@ class OnestiLockOptionsFlow(OptionsFlow):
         self._clear_pin_input: dict[str, Any] | None = None
         self._clear_pin_task: asyncio.Task[_FormError | None] | None = None
         self._clear_pin_error: _FormError | None = None
+        # The slots as the open form lists them, and the one that was picked.
+        self._clear_pin_offered: dict[str, dict[str, Any]] = {}
+        self._clear_pin_seen: dict[str, Any] | None = None
+        self._forget_offered: dict[str, dict[str, Any]] = {}
 
     # -- Helpers --
 
@@ -472,8 +478,7 @@ class OnestiLockOptionsFlow(OptionsFlow):
             ).format(first=first, last=last, slots=known)
         else:
             known_slots = strings.get("slots_none_known_in_range", "").format(first=first, last=last)
-        # The whole range is open only when the lock has reported no limit.
-        capacity_unknown = last == MAX_SLOTS - 1
+        capacity_unknown = pin_rules.reported_pin_users(coordinator.lock_capabilities) is None
         return self.async_show_form(
             step_id="set_pin",
             data_schema=self._build_set_pin_schema(suggested),
@@ -489,18 +494,6 @@ class OnestiLockOptionsFlow(OptionsFlow):
                 **(error_placeholders or {}),
             },
         )
-
-    def _slot_to_replace(self, slot: int, name: str) -> dict[str, Any] | None:
-        """What we know of a slot that a new PIN would replace, or None.
-
-        A slot cleared from here that keeps its name is free to fill again.
-        """
-        data = self._coordinator().get_slot(slot)
-        if data["has_pin"] or (
-            data["name"] and (data["pin"] == PIN_UNKNOWN or data["name"] != name)
-        ):
-            return data
-        return None
 
     def _slot_row(self, strings: Mapping[str, str], slot: int, *, bold: bool = False) -> str:
         """One slot with its name and PIN status, for the slot lists.
@@ -552,6 +545,19 @@ class OnestiLockOptionsFlow(OptionsFlow):
         except TimeoutError:
             _LOGGER.warning("Timeout %s on slot %s for %s", action, slot, entry_id)
             return _FormError("lock_unreachable", {})
+        except (
+            pin_rules.SlotOutOfRangeError,
+            pin_rules.InvalidPinError,
+            pin_rules.SlotChangedError,
+        ) as err:
+            # Something changed while the write waited its turn.
+            _LOGGER.warning("Nothing sent when %s for %s: %s", action, entry_id, err)
+            if isinstance(err, pin_rules.SlotOutOfRangeError):
+                limits = {"first": str(err.first), "last": str(err.last)}
+                return _FormError("invalid_pin_slot", limits, "slot")
+            if isinstance(err, pin_rules.InvalidPinError):
+                return _FormError("invalid_pin", {}, "code")
+            return _FormError("slot_changed", {})
         except Exception as err:
             # No traceback and a redacted message: the transport promises
             # never to raise, and if it breaks that promise the error may
@@ -645,7 +651,7 @@ class OnestiLockOptionsFlow(OptionsFlow):
             error = self._set_pin_error
             self._set_pin_error = None
             return await self._show_set_pin_form(
-                self._set_pin_input, {"base": error.key}, error.placeholders
+                self._set_pin_input, {error.field: error.key}, error.placeholders
             )
         if user_input is None:
             return await self._show_set_pin_form()
@@ -673,8 +679,11 @@ class OnestiLockOptionsFlow(OptionsFlow):
             return await self._show_set_pin_form(inp, range_errors)
 
         slot = inp["slot"]
-        current = self._slot_to_replace(slot, inp["name"])
+        coordinator = self._coordinator()
+        current = coordinator.slot_to_replace(slot, inp["name"])
         if current is None or (user_input is not None and current == self._set_pin_shown):
+            # Checked once more when the write's turn comes.
+            self._set_pin_shown = coordinator.get_slot(slot)
             return await self.async_step_set_pin_progress()
 
         self._set_pin_shown = current
@@ -702,7 +711,9 @@ class OnestiLockOptionsFlow(OptionsFlow):
                 self._write(
                     "setting PIN",
                     slot,
-                    self._coordinator().set_pin(slot, inp["name"], inp["code"]),
+                    self._coordinator().set_pin(
+                        slot, inp["name"], inp["code"], seen=self._set_pin_shown
+                    ),
                 )
             )
 
@@ -745,9 +756,11 @@ class OnestiLockOptionsFlow(OptionsFlow):
         coordinator = self._coordinator()
         first = coordinator.first_user_slot()
         active_slots = {}
+        offered = {}
         for i in coordinator.known_slots():
             slot_data = coordinator.get_slot(i)
             if i >= first and slot_data["pin"] != PIN_CLEARED:
+                offered[str(i)] = slot_data
                 active_slots[str(i)] = format_slot_row(
                     strings, i, slot_data["name"], slot_data["pin"]
                 )
@@ -763,12 +776,17 @@ class OnestiLockOptionsFlow(OptionsFlow):
         if self._clear_pin_error:
             errors["base"] = self._clear_pin_error.key
             error_placeholders = self._clear_pin_error.placeholders
-            suggested = self._clear_pin_input
+            # A slot that is no longer a choice cannot be filled in either.
+            if self._clear_pin_input and self._clear_pin_input["slot"] in active_slots:
+                suggested = self._clear_pin_input
             self._clear_pin_error = None
         elif user_input is not None:
+            # As the form showed the slot, not as it is now.
+            self._clear_pin_seen = self._clear_pin_offered[user_input["slot"]]
             self._clear_pin_input = user_input
             return await self.async_step_clear_pin_progress()
 
+        self._clear_pin_offered = offered
         schema = vol.Schema(
             {vol.Required("slot"): vol.In(active_slots)}
         )
@@ -795,7 +813,7 @@ class OnestiLockOptionsFlow(OptionsFlow):
             slot = int(inp["slot"])
             # clear_pin, not clear_slot: the name stays, as the step text says.
             self._clear_pin_task = self._start_write(
-                self._write("clearing PIN", slot, self._coordinator().clear_pin(slot))
+                self._write("clearing PIN", slot, self._coordinator().clear_pin(slot, seen=self._clear_pin_seen))
             )
 
         if not self._clear_pin_task.done():
@@ -865,18 +883,25 @@ class OnestiLockOptionsFlow(OptionsFlow):
         since those are never cleared from here.
         """
         coordinator = self._coordinator()
+        errors: dict[str, str] = {}
         if user_input is not None:
-            coordinator.forget_slot(int(user_input["slot"]))
-            return self.async_create_entry(data=self.config_entry.options)
+            slot = user_input["slot"]
+            try:
+                coordinator.forget_slot(int(slot), seen=self._forget_offered[slot])
+            except pin_rules.SlotChangedError:
+                errors["base"] = "slot_changed"
+            else:
+                return self.async_create_entry(data=self.config_entry.options)
 
         strings = await async_get_strings(self.hass, self.hass.config.language)
         known = {str(i): self._slot_row(strings, i) for i in coordinator.known_slots()}
         if not known:
             return self.async_abort(reason="no_known_slots")
-        return self.async_show_form(
-            step_id="forget_slot",
-            data_schema=vol.Schema({vol.Required("slot"): vol.In(known)}),
-        )
+        self._forget_offered = {i: coordinator.get_slot(int(i)) for i in known}
+        schema = vol.Schema({vol.Required("slot"): vol.In(known)})
+        if user_input is not None:
+            schema = self.add_suggested_values_to_schema(schema, user_input)
+        return self.async_show_form(step_id="forget_slot", data_schema=schema, errors=errors)
 
     # -- View slots --
 

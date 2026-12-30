@@ -64,6 +64,18 @@ class TestMaxUserSlotCeiling:
         assert pin_rules.max_user_slot({"num_pin_users": 1000}) == 999
 
 
+class TestReportedPinUsers:
+    """Tells a lock with 1000 slots from one that has not said."""
+
+    @pytest.mark.parametrize("reported", [4, 50, 1000])
+    def test_a_sane_count_is_the_answer(self, reported):
+        assert pin_rules.reported_pin_users({"num_pin_users": reported}) == reported
+
+    @pytest.mark.parametrize("capabilities", [None, {}, {"num_pin_users": 0}, {"num_pin_users": 1001}])
+    def test_anything_else_is_no_answer(self, capabilities):
+        assert pin_rules.reported_pin_users(capabilities) is None
+
+
 class _EveryHandlerCoordinator(FakeCoordinator):
     """A lock reporting 50 PIN users, recording all four operations."""
 

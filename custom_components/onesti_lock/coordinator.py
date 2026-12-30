@@ -5,13 +5,13 @@ import asyncio
 import logging
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
-from weakref import WeakSet
+from weakref import WeakKeyDictionary, WeakSet
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from . import notifier, pin_rules, slot_state
-from .const import CONF_IEEE, DEFAULT_SLOT, MAX_SLOTS
+from .const import CONF_IEEE, DEFAULT_SLOT, MAX_SLOTS, PIN_UNKNOWN
 from .zha import SendOutcome, ZhaLockTransport, is_zha_loaded
 
 if TYPE_CHECKING:
@@ -34,6 +34,13 @@ OPTION_CAPABILITIES = "capabilities"
 # later reported its events "arriving again" with no loss ever logged.
 _LOSS_LOGGED: WeakSet[ConfigEntry] = WeakSet()
 
+# One PIN operation at a time per lock. The options flow and the services can
+# both write, and interleaved sends and saves would let local state end up
+# describing the older of two writes. Keyed on the entry for the same reason
+# as above: a write keeps running through a reload, and the coordinator that
+# takes over has to wait for it.
+_PIN_LOCKS: WeakKeyDictionary[ConfigEntry, asyncio.Lock] = WeakKeyDictionary()
+
 
 class OnestiCoordinator:
     """Manages slot data and PIN operations for one Nimly lock."""
@@ -52,10 +59,7 @@ class OnestiCoordinator:
         self._slots: dict[str, dict[str, Any]] = {}
         self._listeners: list[Callable[[], None]] = []
         self._activity_sensor: OnestiActivitySensor | None = None
-        # One PIN operation at a time per lock. The options flow and the
-        # services can both write, and interleaved sends and saves would let
-        # local state end up describing the older of two writes.
-        self._pin_lock = asyncio.Lock()
+        self._pin_lock = _PIN_LOCKS.setdefault(entry, asyncio.Lock())
         # Serialises capability reads, so a refresh asked for while one is in
         # flight waits for it and then finds the answer already stored.
         self._capabilities_lock = asyncio.Lock()
@@ -193,9 +197,13 @@ class OnestiCoordinator:
         # started on and the entry has another one. That one is what the
         # sensors read, so it takes the change over instead of showing the
         # slot as it was until something else writes.
-        current = getattr(self.entry, "runtime_data", None)
-        if isinstance(current, OnestiCoordinator) and current is not self:
+        if (current := self._current()) is not self:
             current.adopt_stored_slots()
+
+    def _current(self) -> OnestiCoordinator:
+        """The coordinator the entry has now: another one after a reload."""
+        current = getattr(self.entry, "runtime_data", None)
+        return current if isinstance(current, OnestiCoordinator) else self
 
     def adopt_stored_slots(self) -> None:
         """Take over slot data another coordinator on this entry just saved."""
@@ -250,19 +258,44 @@ class OnestiCoordinator:
             if (data := self._slots.get(str(slot))) and slot_state.is_known(data)
         ]
 
-    def _check_writable(self, slot: int) -> None:
-        """Refuse PIN writes and clears on reserved master slots.
+    def slot_to_replace(self, slot: int, name: str) -> dict[str, Any] | None:
+        """What we know of a slot that a new PIN would replace, or None.
 
-        services.py and the options flow already stop these with a
-        translated message. This is the last guard, so the rule holds for
-        any future caller too: slot 0 is never written from Home Assistant.
+        A slot cleared from here that keeps its name is free to fill again.
+        """
+        data = self.get_slot(slot)
+        if data["has_pin"] or (
+            data["name"] and (data["pin"] == PIN_UNKNOWN or data["name"] != name)
+        ):
+            return data
+        return None
+
+    # The checks before a PIN operation run with _pin_lock held. A sleeping
+    # lock can keep a write waiting for a long while, and the settings, the
+    # lock's own limits and the slot can all change meanwhile. services.py and
+    # the options flow check the limits too, to answer without the wait.
+    #
+    # They are not repeated before the transport's second attempt. The first
+    # may have reached the lock, and the second is the same command again.
+
+    def _check_writable(self, slot: int, last: int = MAX_SLOTS - 1) -> None:
+        """Refuse reserved master slots, and slots above last.
+
+        Slot 0 is never written from Home Assistant, whoever calls. A clear
+        may go above the reported capacity, as it does no harm there.
         """
         first = self.first_user_slot()
-        if slot < first:
-            raise ValueError(
-                f"Slot {slot} is a reserved master slot on this lock; "
-                f"PIN writes and clears start at slot {first}"
-            )
+        if not first <= slot <= last:
+            raise pin_rules.SlotOutOfRangeError(slot, first, last)
+
+    def _check_same_user(self, slot: int, seen: Mapping[str, Any]) -> None:
+        """Refuse a slot that is no longer what the user was shown.
+
+        An unlock in the meantime is no change of user.
+        """
+        self._load_slots()
+        if self.get_slot(slot) not in (seen, slot_state.with_pin_used(seen)):
+            raise pin_rules.SlotChangedError(slot)
 
     async def set_slot_name(self, slot: int, name: str) -> None:
         """Set name for a slot (does not send ZCL command).
@@ -300,15 +333,21 @@ class OnestiCoordinator:
         self._save_slots()
         self._notify_listeners()
 
-    def forget_slot(self, slot: int) -> None:
+    def forget_slot(self, slot: int, *, seen: Mapping[str, Any] | None = None) -> None:
         """Drop the name and PIN status of a slot, master slots included.
 
         Sends nothing, so a code on the lock keeps working, and using it
         brings the slot back.
+
+        seen is the slot as the user was shown it. If it holds something else
+        now, this raises SlotChangedError. A slot already gone is no error.
         """
         self._load_slots()
-        if self._slots.pop(str(slot), None) is None:
+        if str(slot) not in self._slots:
             return
+        if seen is not None:
+            self._check_same_user(slot, seen)
+        del self._slots[str(slot)]
         self._save_slots()
         self._notify_listeners()
 
@@ -393,12 +432,29 @@ class OnestiCoordinator:
 
     # Each PIN operation returns the transport's outcome, and local state
     # changes only when it was delivered. A refusal leaves the slot as the
-    # lock still has it.
+    # lock still has it. One that is refused here raises an error from
+    # pin_rules and sends nothing.
+    #
+    # `seen` is the slot as a dialog showed it to the user. The services leave
+    # it out, and then the slot is written whatever it holds.
 
-    async def set_pin(self, slot: int, name: str, code: str) -> SendOutcome:
-        """Set PIN code for a slot."""
-        self._check_writable(slot)
+    async def set_pin(
+        self, slot: int, name: str, code: str, *, seen: Mapping[str, Any] | None = None
+    ) -> SendOutcome:
+        """Set PIN code for a slot.
+
+        With seen, a slot that has come to hold something else to replace
+        raises SlotChangedError. One emptied since is filled.
+        """
         async with self._pin_lock:
+            # After a reload, what the lock reports reaches only the new one.
+            capabilities = self._current().lock_capabilities
+            self._check_writable(slot, pin_rules.max_user_slot(capabilities))
+            if not pin_rules.is_valid_pin(code, capabilities):
+                raise pin_rules.InvalidPinError(*pin_rules.pin_length_range(capabilities))
+            self._load_slots()
+            if seen is not None and self.slot_to_replace(slot, name) not in (None, seen):
+                raise pin_rules.SlotChangedError(slot)
             outcome = await self._send(
                 0x0005,
                 {
@@ -415,10 +471,12 @@ class OnestiCoordinator:
                 self._notify_listeners()
             return outcome
 
-    async def clear_pin(self, slot: int) -> SendOutcome:
-        """Clear PIN code for a slot."""
-        self._check_writable(slot)
+    async def clear_pin(self, slot: int, *, seen: Mapping[str, Any] | None = None) -> SendOutcome:
+        """Clear PIN code for a slot, with seen only if its user is the same."""
         async with self._pin_lock:
+            self._check_writable(slot)
+            if seen is not None:
+                self._check_same_user(slot, seen)
             outcome = await self._send(
                 0x0007,
                 {"user_id": slot},
@@ -432,8 +490,8 @@ class OnestiCoordinator:
 
     async def clear_slot(self, slot: int) -> SendOutcome:
         """Clear all credentials and name for a slot."""
-        self._check_writable(slot)
         async with self._pin_lock:
+            self._check_writable(slot)
             outcome = await self._send(
                 0x0007,
                 {"user_id": slot},

@@ -416,8 +416,12 @@ async def test_set_pin_reports_both_fields_at_once(hass: HomeAssistant, entry: M
 
 @pytest.mark.parametrize(
     ("entry_options", "unknown"),
-    [({"slots": {}, "capabilities": NO_LIMIT}, True), ({"slots": {}, "capabilities": FIFTY}, False)],
-
+    [
+        ({"slots": {}, "capabilities": NO_LIMIT}, True),
+        ({"slots": {}, "capabilities": FIFTY}, False),
+        # The same range as with no answer, but the lock has said so.
+        ({"slots": {}, "capabilities": {"num_pin_users": 1000}}, False),
+    ],
 )
 async def test_set_pin_says_when_the_capacity_is_unknown(
     hass: HomeAssistant, entry: MockConfigEntry, unknown: bool
@@ -931,6 +935,38 @@ async def test_forget_slot_drops_a_known_slot_and_sends_nothing(
     assert transport.sent == []
 
 
+@pytest.mark.parametrize("entry_options", [_stored("Kari", "unknown")])
+async def test_forget_slot_leaves_a_new_user_alone(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    result = await _open_step(hass, entry, "forget_slot")
+    await entry.runtime_data.set_slot_name(4, "Nils")
+
+    result = await _submit(hass, result, {"slot": "4"})
+
+    assert result["step_id"] == "forget_slot"
+    assert result["errors"] == {"base": "slot_changed"}
+    assert _slot_choices(result) == {"4": "Slot 4: Nils (PIN status unknown)"}
+    assert _suggested(result) == {"slot": "4"}
+    assert entry.options["slots"]["4"]["name"] == "Nils"
+
+    result = await _submit(hass, result, {"slot": "4"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["slots"] == {}
+
+
+@pytest.mark.parametrize("entry_options", [_stored("Kari", "unknown")])
+@pytest.mark.parametrize("change", ["mark_pin_used", "forget_slot"])
+async def test_forget_slot_goes_on_when_the_user_is_the_same_or_gone(
+    hass: HomeAssistant, entry: MockConfigEntry, change: str
+) -> None:
+    result = await _open_step(hass, entry, "forget_slot")
+    getattr(entry.runtime_data, change)(4)
+
+    result = await _submit(hass, result, {"slot": "4"})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["slots"] == {}
+
+
 async def test_forget_slot_with_nothing_known_aborts(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     result = await _open_step(hass, entry, "forget_slot")
 
@@ -1392,6 +1428,241 @@ async def test_concurrent_set_pin_flows_keep_their_own_input(
         "4": {"name": "Kari", "pin": "set", "has_pin": True},
         "5": {"name": "Ola", "pin": "set", "has_pin": True},
     }
+
+
+# -- What changes while a write waits its turn --
+#
+# Writes to one lock go one at a time, and a sleeping lock can hold the first
+# for a long while. What the dialog checked before it joined the queue may no
+# longer be true when its turn comes.
+
+
+@pytest.fixture
+async def busy(hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport) -> asyncio.Event:
+    """A write to slot 9 that holds the queue until the event is set."""
+    transport.gate = asyncio.Event()
+    hass.async_create_task(entry.runtime_data.set_pin(9, "Per", "2222"))
+    assert _sent_slots(transport) == [9]
+    return transport.gate
+
+
+def _sent_slots(transport: FakeTransport) -> list[int]:
+    return [params["user_id"] for _, params in transport.sent]
+
+
+async def test_two_dialogs_on_one_free_slot(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    transport.gate = asyncio.Event()
+    first = await _open_step(hass, entry, "set_pin")
+    second = await _open_step(hass, entry, "set_pin")
+    first = await _submit(hass, first, {"slot": 4, "name": "Kari", "code": "1234"})
+    user_input = {"slot": 4, "name": "Ola", "code": SECRET}
+    second = await _submit(hass, second, user_input)
+
+    transport.gate.set()
+    first = await _finish_progress(hass, first)
+    second = await _finish_progress(hass, second)
+
+    assert first["type"] is FlowResultType.CREATE_ENTRY
+    assert second["step_id"] == "set_pin"
+    assert second["errors"] == {"base": "slot_changed"}
+    assert _suggested(second) == user_input
+    assert "4 Kari" in second["description_placeholders"]["known_slots"]
+    assert _sent_slots(transport) == [4]
+    assert entry.options["slots"]["4"]["name"] == "Kari"
+    assert SECRET not in caplog.text
+
+    # Going on asks about the code that is there now, and then sends once.
+    second = await _submit(hass, second, user_input)
+    assert second["step_id"] == "set_pin_confirm"
+    assert second["description_placeholders"] == {"slot_status": "Slot 4: Kari (PIN active)"}
+    # The gate is open, so the write is done within the submit.
+    second = await _submit(hass, second, {})
+    assert second["type"] is FlowResultType.CREATE_ENTRY
+    assert transport.sent[1:] == [SEND_SECRET]
+
+
+@pytest.mark.parametrize("entry_options", [_stored("Ola", "set")])
+async def test_a_confirmed_slot_that_changes_in_the_queue_is_not_replaced(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport, busy: asyncio.Event
+) -> None:
+    result = await _open_step(hass, entry, "set_pin")
+    result = await _submit(hass, result, {"slot": 4, "name": "Kari", "code": SECRET})
+    result = await _submit(hass, result, {})
+    await entry.runtime_data.set_slot_name(4, "Nils")
+
+    busy.set()
+    result = await _finish_progress(hass, result)
+
+    assert result["errors"] == {"base": "slot_changed"}
+    assert _sent_slots(transport) == [9]
+
+
+@pytest.mark.parametrize("entry_options", [_stored("Ola", "set")])
+async def test_a_confirmed_slot_emptied_in_the_queue_is_filled(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport, busy: asyncio.Event
+) -> None:
+    result = await _open_step(hass, entry, "set_pin")
+    result = await _submit(hass, result, {"slot": 4, "name": "Kari", "code": SECRET})
+    result = await _submit(hass, result, {})
+    entry.runtime_data.forget_slot(4)
+
+    busy.set()
+    result = await _finish_progress(hass, result)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert _sent_slots(transport) == [9, 4]
+
+
+@pytest.mark.parametrize("entry_options", [{"slots": {}, "capabilities": NO_LIMIT}])
+@pytest.mark.parametrize(
+    ("capabilities", "errors"),
+    [
+        (FIFTY, {"slot": "invalid_pin_slot"}),
+        ({"min_pin_length": 6}, {"code": "invalid_pin"}),
+    ],
+)
+async def test_limits_the_lock_reports_in_the_queue_count_for_set_pin(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    transport: FakeTransport,
+    busy: asyncio.Event,
+    capabilities: dict[str, Any],
+    errors: dict[str, str],
+) -> None:
+    user_input = {"slot": 60, "name": "Kari", "code": "1234"}
+    result = await _open_step(hass, entry, "set_pin")
+    result = await _submit(hass, result, user_input)
+    entry.runtime_data.lock_capabilities = dict(capabilities)
+
+    busy.set()
+    result = await _finish_progress(hass, result)
+
+    assert result["step_id"] == "set_pin"
+    assert result["errors"] == errors
+    assert _suggested(result) == user_input
+    assert _sent_slots(transport) == [9]
+
+
+def _reserve(hass: HomeAssistant, entry: MockConfigEntry, count: int) -> None:
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_RESERVED_SLOTS: count})
+
+
+RESERVED_ONE = {
+    "slots": {"1": {"name": "Kari", "pin": "set"}, "5": {"name": "Ola", "pin": "set"}},
+    CONF_RESERVED_SLOTS: 1,
+    "capabilities": FIFTY,
+}
+
+
+@pytest.mark.parametrize("entry_options", [RESERVED_ONE])
+async def test_a_slot_reserved_in_the_queue_is_not_written_by_set_pin(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport, busy: asyncio.Event
+) -> None:
+    user_input = {"slot": 2, "name": "Nils", "code": SECRET}
+    result = await _open_step(hass, entry, "set_pin")
+    result = await _submit(hass, result, user_input)
+    _reserve(hass, entry, 3)
+
+    busy.set()
+    result = await _finish_progress(hass, result)
+
+    assert result["errors"] == {"slot": "invalid_pin_slot"}
+    assert result["description_placeholders"]["first"] == "3"
+    assert _suggested(result) == user_input
+    assert _sent_slots(transport) == [9]
+
+
+@pytest.mark.parametrize("entry_options", [RESERVED_ONE])
+async def test_a_slot_reserved_in_the_queue_is_not_cleared(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport, busy: asyncio.Event
+) -> None:
+    result = await _open_step(hass, entry, "clear_pin")
+    result = await _submit(hass, result, {"slot": "1"})
+    _reserve(hass, entry, 3)
+
+    busy.set()
+    result = await _finish_progress(hass, result)
+
+    assert result["step_id"] == "clear_pin"
+    assert result["errors"] == {"base": "invalid_pin_slot"}
+    assert result["description_placeholders"] == {"first": "3", "last": "999"}
+    # Slot 1 is no longer among the choices, so it is not filled in either.
+    assert set(_slot_choices(result)) == {"5", "9"}
+    assert _suggested(result) == {}
+    assert _sent_slots(transport) == [9]
+
+
+@pytest.mark.parametrize("queued", [True, False])
+@pytest.mark.parametrize("entry_options", [_stored("Kari", "set")])
+async def test_clear_pin_leaves_a_new_user_alone(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport, busy: asyncio.Event, queued: bool
+) -> None:
+    """Whether the slot changes under the open form or in the queue."""
+    result = await _open_step(hass, entry, "clear_pin")
+    if queued:
+        result = await _submit(hass, result, {"slot": "4"})
+    await entry.runtime_data.set_slot_name(4, "Nils")
+    if not queued:
+        result = await _submit(hass, result, {"slot": "4"})
+
+    busy.set()
+    result = await _finish_progress(hass, result)
+
+    assert result["step_id"] == "clear_pin"
+    assert result["errors"] == {"base": "slot_changed"}
+    assert _slot_choices(result)["4"] == "Slot 4: Nils (PIN active)"
+    assert _suggested(result) == {"slot": "4"}
+    assert _sent_slots(transport) == [9]
+
+    # The gate is open, so the write is done within the submit.
+    result = await _submit(hass, result, {"slot": "4"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert transport.sent[1:] == [(CLEAR_PIN_COMMAND, {"user_id": 4})]
+
+
+@pytest.mark.parametrize("queued", [True, False])
+@pytest.mark.parametrize("entry_options", [_stored("Kari", "unknown")])
+async def test_clear_pin_goes_on_after_an_unlock(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport, busy: asyncio.Event, queued: bool
+) -> None:
+    """The code was used, but it is the same person's."""
+    result = await _open_step(hass, entry, "clear_pin")
+    if queued:
+        result = await _submit(hass, result, {"slot": "4"})
+    entry.runtime_data.mark_pin_used(4)
+    assert entry.runtime_data.get_slot(4)["pin"] == "used"
+    if not queued:
+        result = await _submit(hass, result, {"slot": "4"})
+
+    busy.set()
+    result = await _finish_progress(hass, result)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert _sent_slots(transport) == [9, 4]
+
+
+async def test_a_reload_does_not_let_a_write_jump_the_queue(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport
+) -> None:
+    """The coordinator the reload built waits for the write the old one runs."""
+    transport.gate = asyncio.Event()
+    first = await _open_step(hass, entry, "set_pin")
+    first = await _submit(hass, first, {"slot": 4, "name": "Kari", "code": "1234"})
+    await hass.config_entries.async_reload(entry.entry_id)
+    entry.runtime_data.transport = transport
+    second = await _open_step(hass, entry, "set_pin")
+    second = await _submit(hass, second, {"slot": 4, "name": "Ola", "code": SECRET})
+    assert _sent_slots(transport) == [4]
+
+    transport.gate.set()
+    await _finish_progress(hass, first)
+    second = await _finish_progress(hass, second)
+
+    assert second["errors"] == {"base": "slot_changed"}
+    assert _sent_slots(transport) == [4]
 
 
 # -- notifications --

@@ -136,7 +136,7 @@
     "error": {
       "invalid_pin": "PIN code must be {min}-{max} digits",
       "invalid_pin_slot": "The slot must be a whole number between {first} and {last}",
-      "slot_changed": "The slot has changed since you were asked. Look at what it holds now before you go on.",
+      "slot_changed": "The slot has changed since you opened the form, so nothing was done. Look at what it holds now before you go on.",
       "invalid_slot": "Slot number must be between 0 and 999",
       "lock_unreachable": "Could not reach the lock. Wake the radio by turning the knob, or with a valid code + # on the keypad, which also unlocks the door. Touching the keypad only lights it up. Then try again.",
       "lock_rejected": "The lock refused the command (status {status}). Check the slot and the code, then try again.",

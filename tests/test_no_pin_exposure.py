@@ -233,8 +233,9 @@ class TestNoPinInStorage:
     def test_storage_never_holds_codes(self):
         """Slot storage keeps the name and what we know, never the code itself.
 
-        set_pin uses its code once, as the pin_code of the command, so it
-        cannot be on the way to storage as well.
+        set_pin uses its code twice, for the check that it is a valid PIN and
+        as the pin_code of the command, so it cannot be on the way to storage
+        as well.
         """
         (set_pin,) = [
             node
@@ -250,8 +251,15 @@ class TestNoPinInStorage:
             for key, value in zip(node.keys, node.values, strict=True)
             if isinstance(key, ast.Constant) and key.value == "pin_code"
         ]
-        assert len(uses) == 1
-        assert uses == sent
+        checked = [
+            node.args[0]
+            for node in ast.walk(set_pin)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "is_valid_pin"
+        ]
+        assert len(sent) == len(checked) == 1
+        assert {id(node) for node in uses} == {id(node) for node in sent + checked}
 
     def test_default_slot_has_no_code_key(self):
         """DEFAULT_SLOT defines the persisted shape, so it gates what can be stored."""

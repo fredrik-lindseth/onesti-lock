@@ -36,12 +36,13 @@ PLUGINS = ("pytest-homeassistant", "pytest-homeassistant-custom-component")
 IMAGE_REPOSITORY = "ghcr.io/home-assistant/home-assistant"
 # The seeded locks. No ZHA device has any of them, which is the point: an
 # entry has to load without one, the way a user's entry does while the stick
-# is missing. Four of them, one per stored shape a user can start from.
+# is missing. Five of them, one per stored shape a user can start from.
 E2E_IEEE = "00:0d:6f:00:0e:2e:00:01"
 E2E_MODEL = "NimlyPRO"
 MIGRATED_IEEE = "00:0d:6f:00:0e:2e:00:02"
 LEGACY_IEEE = "00:0d:6f:00:0e:2e:00:03"
 FUTURE_IEEE = "00:0d:6f:00:0e:2e:00:04"
+PREVIOUS_IEEE = "00:0d:6f:00:0e:2e:00:05"
 FUTURE_TITLE = "Onesti Lock (newer release)"
 # What the 2.2 user renamed by hand, and lives in the device registry rather
 # than in anything the integration writes.
@@ -56,10 +57,27 @@ MIGRATED_ENTITIES = (
     ("sensor.front_door_doorbell_log", "activity", "Doorbell log", None),
     ("sensor.front_door_pin_users", "pin-users", None, "integration"),
 )
-# Slot data that user set through the options flow.
+# Slot data that user set through the options flow, and what 2.4 makes of it.
 MIGRATED_SLOTS = {
     "3": {"name": "Kari", "has_pin": True},
     "7": {"name": "Ola", "has_pin": False},
+}
+MIGRATED_SLOTS_AFTER = {
+    "3": {"name": "Kari", "pin": "set", "has_pin": True},
+    "7": {"name": "Ola", "pin": "unknown", "has_pin": False},
+}
+# The 2.3 shape, with a PIN on an unnamed slot and the blank record clear_slot
+# left behind up to 1.6.0.
+PREVIOUS_SLOTS = {
+    "4": {"name": "Berit", "has_pin": True},
+    "5": {"name": "", "has_pin": True},
+    "6": {"name": "Nils", "has_pin": False},
+    "8": {"name": "", "has_pin": False},
+}
+PREVIOUS_SLOTS_AFTER = {
+    "4": {"name": "Berit", "pin": "set", "has_pin": True},
+    "5": {"name": "", "pin": "set", "has_pin": True},
+    "6": {"name": "Nils", "pin": "unknown", "has_pin": False},
 }
 # The 2.1 shape: slots still carry has_rfid, which 2.2 strips.
 LEGACY_SLOT = "5"
@@ -202,22 +220,28 @@ def build_integration(sha: str, run_dir: Path) -> tuple[str, str]:
 
 
 def seed_plan() -> dict:
-    """The four locks this run seeds, as the driver needs to know them.
+    """The five locks this run seeds, as the driver needs to know them.
 
     One entry per stored shape a user can start Home Assistant with: one
-    already at the current version, one at 2.2 with registry rows keyed on
+    already at the current version, one at 2.3 whose slots only say has_pin,
+    one at 2.2 with registry rows keyed on
     the IEEE address and customised by hand, one at 2.1 whose slots still
     carry has_rfid, and one written by a newer major version that this
     release has to refuse rather than guess at.
     """
     return {
         "current": {"entry_id": uuid.uuid4().hex, "ieee": E2E_IEEE},
+        "previous": {
+            "entry_id": uuid.uuid4().hex,
+            "ieee": PREVIOUS_IEEE,
+            "slots_after": PREVIOUS_SLOTS_AFTER,
+        },
         "migrated": {
             "entry_id": uuid.uuid4().hex,
             "device_id": uuid.uuid4().hex,
             "ieee": MIGRATED_IEEE,
             "device_name": MIGRATED_DEVICE_NAME,
-            "slots": MIGRATED_SLOTS,
+            "slots_after": MIGRATED_SLOTS_AFTER,
             "entities": [
                 {"entity_id": entity_id, "key": key, "name": name, "disabled_by": disabled_by}
                 for entity_id, key, name, disabled_by in MIGRATED_ENTITIES
@@ -258,7 +282,7 @@ def seed_config_entry(plan: dict | None = None) -> dict:
     had. Home Assistant's own store migration fills in everything added since,
     so the same file works on the minimum release and on current, and this
     harness does not have to track a storage schema that is not ours. The
-    entry versions inside are ours, and are the point of three of the four.
+    entry versions inside are ours, and are the point of four of the five.
     """
     plan = plan or seed_plan()
     entries = [
@@ -269,6 +293,16 @@ def seed_config_entry(plan: dict | None = None) -> dict:
             version=2,
             minor=minor_version(),
             data={"model": E2E_MODEL},
+        ),
+        # 2.3: slots that only say whether there is a PIN.
+        _entry(
+            plan["previous"]["entry_id"],
+            PREVIOUS_IEEE,
+            title="Onesti Lock (2.3)",
+            version=2,
+            minor=3,
+            data={"model": E2E_MODEL},
+            options={"slots": PREVIOUS_SLOTS, "reserved_slots": 3},
         ),
         # 2.2: no model in data, registry keys on the IEEE address.
         _entry(

@@ -22,14 +22,14 @@ from tests_ha.plugin import MockConfigEntry
 
 SET_PIN = 0x0005
 CLEAR_PIN = 0x0007
-SLOTS = {"5": {"name": "Kari", "has_pin": True}}
+SLOTS = {"5": {"name": "Kari", "pin": "set", "has_pin": True}}
 
 # Each action: a valid call, the commands it sends and the slot afterwards.
 ACTIONS = {
-    "set_pin": ({"slot": 5, "name": "Ola", "code": "4826"}, [SET_PIN], {"name": "Ola", "has_pin": True}),
-    "clear_pin": ({"slot": 5}, [CLEAR_PIN], {"name": "Kari", "has_pin": False}),
-    "set_name": ({"slot": 5, "name": "Ola"}, [], {"name": "Ola", "has_pin": True}),
-    "clear_slot": ({"slot": 5}, [CLEAR_PIN], {"name": "", "has_pin": False}),
+    "set_pin": ({"slot": 5, "name": "Ola", "code": "4826"}, [SET_PIN], {"name": "Ola", "pin": "set", "has_pin": True}),
+    "clear_pin": ({"slot": 5}, [CLEAR_PIN], {"name": "Kari", "pin": "cleared", "has_pin": False}),
+    "set_name": ({"slot": 5, "name": "Ola"}, [], {"name": "Ola", "pin": "set", "has_pin": True}),
+    "clear_slot": ({"slot": 5}, [CLEAR_PIN], {"name": "", "pin": "unknown", "has_pin": False}),
 }
 
 

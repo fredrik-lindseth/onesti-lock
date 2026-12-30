@@ -231,11 +231,27 @@ class TestNoPinInLogs:
 
 class TestNoPinInStorage:
     def test_storage_never_holds_codes(self):
-        """Slot storage keeps the name and flags, never the code itself."""
-        source = _read("coordinator.py")
-        assert 'slot_data["name"]' in source
-        assert 'slot_data["has_pin"]' in source
-        assert 'slot_data["code"' not in source
+        """Slot storage keeps the name and what we know, never the code itself.
+
+        set_pin uses its code once, as the pin_code of the command, so it
+        cannot be on the way to storage as well.
+        """
+        (set_pin,) = [
+            node
+            for node in ast.walk(ast.parse(_read("coordinator.py")))
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "set_pin"
+        ]
+        assert "code" in [arg.arg for arg in set_pin.args.args]
+        uses = [n for n in ast.walk(set_pin) if isinstance(n, ast.Name) and n.id == "code"]
+        sent = [
+            value
+            for node in ast.walk(set_pin)
+            if isinstance(node, ast.Dict)
+            for key, value in zip(node.keys, node.values, strict=True)
+            if isinstance(key, ast.Constant) and key.value == "pin_code"
+        ]
+        assert len(uses) == 1
+        assert uses == sent
 
     def test_default_slot_has_no_code_key(self):
         """DEFAULT_SLOT defines the persisted shape, so it gates what can be stored."""
@@ -253,4 +269,4 @@ class TestNoPinInStorage:
             keys = {k.value for k in node.value.keys if isinstance(k, ast.Constant)}
             found = True
         assert found, "DEFAULT_SLOT not found in const.py"
-        assert keys == {"name", "has_pin"}
+        assert keys == {"name", "pin", "has_pin"}

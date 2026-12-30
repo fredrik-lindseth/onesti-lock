@@ -201,9 +201,22 @@ PIN commands used to fail with `IndexError: tuple index out of range` even thoug
 
 ### Slot data storage
 
-Slot data is stored in the config entry's options (`.storage`), which survives restarts. Keys are strings (`"0"`, `"1"`, ...) because `ConfigEntry.options` serializes to JSON. A stored slot holds `name` and `has_pin` and nothing else; fields outside that schema are dropped on load, so a hand-edited or older save cannot bring them back. The same options hold `reserved_slots` from the settings form and `capabilities` once the lock has reported them.
+Slot data is stored in the config entry's options (`.storage`), which survives restarts. Keys are strings (`"0"`, `"1"`, ...) because `ConfigEntry.options` serializes to JSON. A stored slot holds `name`, `pin` and `has_pin` and nothing else; fields outside that schema are dropped on load, so a hand-edited or older save cannot bring them back. The same options hold `reserved_slots` from the settings form and `capabilities` once the lock has reported them.
 
-The config entry is at version 2.3. `async_migrate_entry` takes a 2.1 entry to 2.2 by stripping `has_rfid` from every stored slot, a field nothing ever set, and a 2.2 entry to 2.3 by storing the model in `entry.data` and moving the registry keys from the IEEE address to the entry id (see [Devices](#devices)). The model is read off ZHA when it is running. An entry migrated while ZHA is still in SETUP_RETRY gets no model, so `async_setup_entry` reads it the next time the entry loads with ZHA up, and writes it to `entry.data` before the update listener is registered. An entry written by a newer major version is refused rather than guessed at.
+`pin` is what Home Assistant knows about the PIN on the slot, never the PIN itself:
+
+| `pin`     | Meaning                                           |
+| --------- | ------------------------------------------------- |
+| `unknown` | Nothing is known. The lock is not asked.          |
+| `set`     | A Set PIN from Home Assistant was delivered       |
+| `used`    | The code opened the door. Nothing writes this yet |
+| `cleared` | A Clear PIN from Home Assistant was delivered     |
+
+`has_pin` is true for `set` and `used`, and is stored only so that 1.6.0 can read the entry after a downgrade. A slot is stored while it has a name or `has_pin` is true, so clearing an unnamed slot removes it. The transitions are in `slot_state.py`.
+
+1.6.0 drops `pin` the first time it saves and leaves the entry version as it is, so no migration step runs on the way back up. The coordinator therefore reads `pin` off `has_pin` on every load when it is missing: true becomes `set`, false `unknown`. The round trip loses the difference between `set` and `used` and between `cleared` and `unknown`, not a name or whether there is a code.
+
+The config entry is at version 2.4. `async_migrate_entry` takes a 2.1 entry to 2.2 by stripping `has_rfid` from every stored slot, a field nothing ever set, and a 2.2 entry to 2.3 by storing the model in `entry.data` and moving the registry keys from the IEEE address to the entry id (see [Devices](#devices)). 2.3 to 2.4 rewrites the slots the way the coordinator loads them: `has_pin` false becomes `unknown`, since it could mean never set, cleared or not known, and blank slots are removed. The model is read off ZHA when it is running. An entry migrated while ZHA is still in SETUP_RETRY gets no model, so `async_setup_entry` reads it the next time the entry loads with ZHA up, and writes it to `entry.data` before the update listener is registered. An entry written by a newer major version is refused rather than guessed at.
 
 ### PIN operations
 

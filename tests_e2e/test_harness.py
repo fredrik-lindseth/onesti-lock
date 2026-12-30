@@ -53,8 +53,9 @@ class TestSeed(unittest.TestCase):
         versions = {
             name: (entries[plan[name]["entry_id"]]["version"],
                    entries[plan[name]["entry_id"]]["minor_version"])
-            for name in ("migrated", "legacy", "future")
+            for name in ("previous", "migrated", "legacy", "future")
         }
+        self.assertEqual(versions["previous"], (2, 3))
         self.assertEqual(versions["migrated"], (2, 2))
         self.assertEqual(versions["legacy"], (2, 1))
         self.assertEqual(versions["future"][0], run.major_version() + 1)

@@ -79,7 +79,7 @@ class OnestiLockConfigFlow(ConfigFlow, domain=DOMAIN):
     """Config flow for Onesti Lock."""
 
     VERSION = 2
-    MINOR_VERSION = 3
+    MINOR_VERSION = 4
 
     # Set by async_step_integration_discovery, read by the confirmation step.
     _discovered_ieee: str = ""

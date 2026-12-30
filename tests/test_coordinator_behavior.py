@@ -168,7 +168,7 @@ class TestClearSlotFailure:
         assert result == DELIVERED
         assert coord.get_slot(5)["name"] == ""
         assert coord.get_slot(5)["has_pin"] is False
-        assert hass.config_entries.written[-1]["slots"]["5"]["name"] == ""
+        assert hass.config_entries.written[-1]["slots"] == {}
 
     def test_failed_set_pin_does_not_mark_has_pin(self):
         hass, _entry, coord = _make_coordinator({"slots": {}}, fail_services=True)
@@ -300,11 +300,27 @@ class TestLoadSlots:
     def test_unknown_keys_are_dropped(self):
         stored = {"slots": {"5": {"name": "Kari", "has_pin": True, "has_rfid": True, "junk": 1}}}
         _hass, _entry, coord = _make_coordinator(stored)
-        assert coord.get_slot(5) == {"name": "Kari", "has_pin": True}
+        assert coord.get_slot(5) == {"name": "Kari", "pin": "set", "has_pin": True}
 
     def test_missing_keys_come_from_the_default(self):
         _hass, _entry, coord = _make_coordinator({"slots": {"5": {"name": "Kari"}}})
-        assert coord.get_slot(5) == {"name": "Kari", "has_pin": False}
+        assert coord.get_slot(5) == {"name": "Kari", "pin": "unknown", "has_pin": False}
+
+    def test_a_blank_slot_is_gone_at_the_next_save(self):
+        """1.6.0 left one behind for every slot it cleared."""
+        hass, _entry, coord = _make_coordinator({"slots": {"5": {"name": "", "has_pin": False}}})
+        asyncio.run(coord.set_slot_name(3, "Kari"))
+        assert list(hass.config_entries.written[-1]["slots"]) == ["3"]
+
+    @pytest.mark.parametrize("pin", ["unknown", "set", "used", "cleared"])
+    def test_naming_leaves_the_pin_alone(self, pin):
+        hass, _entry, coord = _make_coordinator({"slots": {"5": {"name": "Kari", "pin": pin}}})
+        asyncio.run(coord.set_slot_name(5, "Ola"))
+        assert hass.config_entries.written[-1]["slots"]["5"] == {
+            "name": "Ola",
+            "pin": pin,
+            "has_pin": pin in ("set", "used"),
+        }
 
 
 class TestSetupState:

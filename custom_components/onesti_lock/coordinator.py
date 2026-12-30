@@ -10,7 +10,7 @@ from weakref import WeakSet
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from . import notifier, pin_rules
+from . import notifier, pin_rules, slot_state
 from .const import CONF_IEEE, DEFAULT_SLOT, MAX_SLOTS, NUM_USER_SLOTS
 from .zha import SendOutcome, ZhaLockTransport, is_zha_loaded
 
@@ -167,15 +167,16 @@ class OnestiCoordinator:
         own older view back over the change. Nothing suspends between the
         re-read and the save, so the two are one step on the event loop.
         """
-        stored = self.entry.options.get("slots", {})
-        # Only the keys DEFAULT_SLOT defines, so a field the schema dropped
-        # (has_rfid) cannot come back from a hand-edited or older save.
-        self._slots = {
-            k: {**DEFAULT_SLOT, **{f: v[f] for f in DEFAULT_SLOT if f in v}}
-            for k, v in stored.items()
-        }
+        self._slots = slot_state.load_slots(self.entry.options.get("slots", {}))
 
-    async def _save_slots(self) -> None:
+    def _put_slot(self, slot: int, data: dict[str, Any]) -> None:
+        """Replace a slot, or drop it when there is nothing left to know."""
+        if slot_state.is_known(data):
+            self._slots[str(slot)] = data
+        else:
+            self._slots.pop(str(slot), None)
+
+    def _save_slots(self) -> None:
         """Persist slot data to config entry options.
 
         The slot dicts are copied because async_update_entry only writes to
@@ -259,7 +260,7 @@ class OnestiCoordinator:
             for slot in range(MAX_SLOTS)
             if slot not in row
             and (data := self._slots.get(str(slot)))
-            and (data["name"] or data["has_pin"])
+            and slot_state.is_known(data)
         ]
 
     def _check_writable(self, slot: int) -> None:
@@ -279,21 +280,15 @@ class OnestiCoordinator:
     async def set_slot_name(self, slot: int, name: str) -> None:
         """Set name for a slot (does not send ZCL command).
 
-        An empty name removes the name. A slot left with no name and no
-        credentials is dropped from storage rather than kept as a blank
-        record.
+        An empty name removes the name, and with it the slot unless we know
+        of a PIN on it.
         """
         self._load_slots()
-        key = str(slot)
-        if name:
-            self._slots.setdefault(key, {**DEFAULT_SLOT})["name"] = name
-        elif key in self._slots:
-            self._slots[key]["name"] = ""
-            if self._slots[key] == DEFAULT_SLOT:
-                del self._slots[key]
-        else:
+        stored = self._slots.get(str(slot))
+        if stored is None and not name:
             return
-        await self._save_slots()
+        self._put_slot(slot, slot_state.with_name(stored, name))
+        self._save_slots()
         self._notify_listeners()
 
     # -- Activity sensor --
@@ -394,10 +389,8 @@ class OnestiCoordinator:
             )
             if outcome.delivered:
                 self._load_slots()
-                slot_data = self._slots.setdefault(str(slot), {**DEFAULT_SLOT})
-                slot_data["name"] = name
-                slot_data["has_pin"] = True
-                await self._save_slots()
+                self._put_slot(slot, slot_state.with_pin_set(name))
+                self._save_slots()
                 self._notify_listeners()
             return outcome
 
@@ -411,8 +404,8 @@ class OnestiCoordinator:
             )
             if outcome.delivered:
                 self._load_slots()
-                self._slots.setdefault(str(slot), {**DEFAULT_SLOT})["has_pin"] = False
-                await self._save_slots()
+                self._put_slot(slot, slot_state.with_pin_cleared(self._slots.get(str(slot))))
+                self._save_slots()
                 self._notify_listeners()
             return outcome
 
@@ -429,8 +422,8 @@ class OnestiCoordinator:
                 # the slot after a failed or refused send would show it as
                 # vacant while the lock still accepts the old code.
                 self._load_slots()
-                self._slots[str(slot)] = {**DEFAULT_SLOT}
-                await self._save_slots()
+                self._slots.pop(str(slot), None)
+                self._save_slots()
                 self._notify_listeners()
             return outcome
 

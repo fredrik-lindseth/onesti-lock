@@ -103,11 +103,21 @@ USER_STATUS_DISABLED = 3
 # ZCL User type
 USER_TYPE_UNRESTRICTED = 0
 
+# What Home Assistant knows about the PIN on a slot. The lock is never asked,
+# so "unknown" is the honest start. slot_state.py has the transitions.
+PIN_UNKNOWN = "unknown"
+PIN_SET = "set"  # a Set PIN from here was delivered
+PIN_USED = "used"  # the code opened the door
+PIN_CLEARED = "cleared"  # a Clear PIN from here was delivered
+PIN_STATES = (PIN_UNKNOWN, PIN_SET, PIN_USED, PIN_CLEARED)
+
 # Default empty slot. Its keys are the whole stored slot schema: anything else
-# found in stored options is dropped on load. has_rfid used to be here, but no
-# Zigbee report tells whether a slot holds a card, so it was always False.
+# found in stored options is dropped on load. has_pin follows from pin and is
+# stored for releases up to 1.6.0 (slot_state.py). has_rfid used to be here,
+# but no Zigbee report tells whether a slot holds a card, so it was always False.
 DEFAULT_SLOT = {
     "name": "",
+    "pin": PIN_UNKNOWN,
     "has_pin": False,
 }
 

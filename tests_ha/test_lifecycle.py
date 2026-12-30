@@ -66,7 +66,7 @@ def _entry(**kwargs) -> MockConfigEntry:
     defaults = {
         "domain": DOMAIN,
         "version": 2,
-        "minor_version": 3,
+        "minor_version": 4,
         "unique_id": LOCK_IEEE,
         "title": "Onesti Lock (11:22:33:44)",
         "data": {CONF_IEEE: LOCK_IEEE, CONF_MODEL: LOCK_MODEL},
@@ -161,21 +161,86 @@ async def test_migration_strips_has_rfid_and_bumps_minor(hass: HomeAssistant, mo
     await _setup(hass, entry)
 
     assert entry.state is ConfigEntryState.LOADED
-    assert (entry.version, entry.minor_version) == (2, 3)
+    assert (entry.version, entry.minor_version) == (2, 4)
     assert entry.options["slots"] == {
-        "4": {"name": "Ola", "has_pin": False},
-        "5": {"name": "Kari", "has_pin": True},
+        "4": {"name": "Ola", "pin": "unknown", "has_pin": False},
+        "5": {"name": "Kari", "pin": "set", "has_pin": True},
     }
     # Everything outside the slots is left alone.
     assert entry.options[CONF_RESERVED_SLOTS] == 2
 
 
 async def test_current_entry_is_not_rewritten(hass: HomeAssistant, mock_zha) -> None:
-    options = {"slots": {"5": {"name": "Kari", "has_pin": True}}}
+    options = {
+        "slots": {
+            "4": {"name": "Ola", "pin": "cleared", "has_pin": False},
+            "5": {"name": "Kari", "pin": "used", "has_pin": True},
+        }
+    }
     entry = await _setup(hass, _entry(options=options))
 
     assert entry.state is ConfigEntryState.LOADED
     assert entry.options["slots"] == options["slots"]
+
+
+async def test_migration_from_2_3_says_what_is_known_about_each_pin(hass: HomeAssistant, mock_zha) -> None:
+    """2.3 -> 2.4: has_pin becomes a state, and blank slots go."""
+    entry = _entry(
+        minor_version=3,
+        options={
+            "slots": {
+                "4": {"name": "Ola", "has_pin": False},
+                "5": {"name": "Kari", "has_pin": True},
+                "6": {"name": "", "has_pin": True},
+                # What clear_slot left behind up to 1.6.0.
+                "7": {"name": "", "has_pin": False},
+            },
+            CONF_RESERVED_SLOTS: 2,
+        },
+    )
+
+    await _setup(hass, entry)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert (entry.version, entry.minor_version) == (2, 4)
+    assert entry.options["slots"] == {
+        "4": {"name": "Ola", "pin": "unknown", "has_pin": False},
+        "5": {"name": "Kari", "pin": "set", "has_pin": True},
+        "6": {"name": "", "pin": "set", "has_pin": True},
+    }
+    assert entry.options[CONF_RESERVED_SLOTS] == 2
+
+
+async def test_slots_saved_by_1_6_0_after_a_downgrade_load(hass: HomeAssistant, mock_zha) -> None:
+    """1.6.0 drops `pin` when it saves and leaves the entry at 2.4.
+
+    So no migration step runs when the user upgrades again, and the slots
+    are read off has_pin on load. The next write stores the current shape.
+    """
+    entry = _entry(
+        minor_version=4,
+        options={
+            "slots": {
+                "4": {"name": "Ola", "has_pin": False},
+                "5": {"name": "Kari", "has_pin": True},
+                "7": {"name": "", "has_pin": False},
+            }
+        },
+    )
+
+    await _setup(hass, entry)
+
+    coordinator = entry.runtime_data
+    kari = {"name": "Kari", "pin": "set", "has_pin": True}
+    assert coordinator.get_slot(4) == {"name": "Ola", "pin": "unknown", "has_pin": False}
+    assert coordinator.get_slot(5) == kari
+
+    await coordinator.set_slot_name(4, "Per")
+
+    assert entry.options["slots"] == {
+        "4": {"name": "Per", "pin": "unknown", "has_pin": False},
+        "5": kari,
+    }
 
 
 async def test_migration_to_entry_id_keys_keeps_the_entities(
@@ -239,7 +304,7 @@ async def test_migration_to_entry_id_keys_keeps_the_entities(
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
-    assert (entry.version, entry.minor_version) == (2, 3)
+    assert (entry.version, entry.minor_version) == (2, 4)
     # The model is read off ZHA, so the device has it without a reconfigure.
     assert entry.data[CONF_MODEL] == LOCK_MODEL
     assert dr.async_get(hass).async_get(device.id).identifiers == (
@@ -273,7 +338,7 @@ async def test_migration_without_zha_leaves_the_model_empty(
 
     await _setup(hass, entry)
 
-    assert (entry.version, entry.minor_version) == (2, 3)
+    assert (entry.version, entry.minor_version) == (2, 4)
     assert entry.data[CONF_MODEL] == ""
 
 
@@ -392,7 +457,7 @@ async def test_a_migration_whose_version_bump_was_lost_is_a_no_op_for_the_regist
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
-    assert (entry.version, entry.minor_version) == (2, 3)
+    assert (entry.version, entry.minor_version) == (2, 4)
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
     assert [(row.id, row.identifiers) for row in devices] == [(device.id, {(DOMAIN, entry.entry_id)})]
     for key, entity_id in before.items():
@@ -409,7 +474,7 @@ async def test_an_upgrade_from_a_lived_in_install_keeps_what_the_user_made(
 
     1.4.0 stored entries as 2.2 and older releases as 2.1, both with the
     registries keyed on the address, and ZHA has a device of its own for the
-    lock. With 2.1 the two migration steps run after each other.
+    lock. The migration steps run after each other up to the current version.
 
     The row the user kept from an earlier reserved_slots setting, slot 12
     here, is outside 1-10 and empty, so it goes. Everything else the user
@@ -471,13 +536,13 @@ async def test_an_upgrade_from_a_lived_in_install_keeps_what_the_user_made(
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
-    assert (entry.version, entry.minor_version) == (2, 3)
+    assert (entry.version, entry.minor_version) == (2, 4)
     assert entry.data == {CONF_IEEE: LOCK_IEEE, CONF_MODEL: LOCK_MODEL}
     assert entry.options == {
         "slots": {
-            "1": {"name": "Cleaner", "has_pin": True},
-            "5": {"name": "Kari", "has_pin": True},
-            "7": {"name": "Ola", "has_pin": False},
+            "1": {"name": "Cleaner", "pin": "set", "has_pin": True},
+            "5": {"name": "Kari", "pin": "set", "has_pin": True},
+            "7": {"name": "Ola", "pin": "unknown", "has_pin": False},
         },
         CONF_RESERVED_SLOTS: 1,
         "capabilities": capabilities,

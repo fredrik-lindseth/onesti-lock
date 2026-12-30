@@ -143,7 +143,7 @@ class Driver:
         self.translations = json.loads(
             (INSTALLED / "translations/en.json").read_text(encoding="utf-8")
         )
-        # What run.py seeded: the four entries and the registry rows the 2.2
+        # What run.py seeded: the five entries and the registry rows the 2.2
         # one was given.
         self.seed = json.loads(SEED.read_text(encoding="utf-8"))
         self.entry_version = entry_version()
@@ -768,7 +768,7 @@ class Driver:
         """Every entry below the current version comes up at it, and loaded."""
         entries = await self.api(f"/api/config/config_entries/entry?domain={DOMAIN}")
         states = {row["entry_id"]: row["state"] for row in entries}
-        for name in ("current", "migrated", "legacy"):
+        for name in ("current", "previous", "migrated", "legacy"):
             entry_id = self.seed[name]["entry_id"]
             row = stored.get(entry_id)
             if row is None:
@@ -782,7 +782,7 @@ class Driver:
                 raise CheckFailed(f"the {name} entry is {states.get(entry_id)}, not loaded")
         self.record(
             "migration_reaches_current_version",
-            f"the 2.1 and 2.2 entries migrated to {self._version_text()} and set up",
+            f"the 2.1, 2.2 and 2.3 entries migrated to {self._version_text()} and set up",
         )
 
     async def check_migration_strips_has_rfid(self, stored: dict[str, dict]) -> None:
@@ -794,12 +794,24 @@ class Driver:
             raise CheckFailed(f"slot {legacy['slot']} is gone from the 2.1 entry")
         if "has_rfid" in slot:
             raise CheckFailed(f"the migrated slot still carries has_rfid: {slot}")
-        if slot.get("name") != "Per" or slot.get("has_pin") is not True:
+        if slot != {"name": "Per", "pin": "set", "has_pin": True}:
             raise CheckFailed(f"the migrated slot lost the user's own data: {slot}")
         self.record(
             "migration_2_1_strips_has_rfid",
             "an entry that skipped 2.2 came through with has_rfid gone and the slot kept",
             slot=slot,
+        )
+
+    async def check_migration_states_the_pin(self, stored: dict[str, dict]) -> None:
+        """2.3 -> 2.4 says what is known about each PIN and drops blank slots."""
+        previous = self.seed["previous"]
+        slots = stored[previous["entry_id"]]["options"]["slots"]
+        if slots != previous["slots_after"]:
+            raise CheckFailed(f"the slots of the 2.3 entry came through as {slots}")
+        self.record(
+            "migration_2_3_states_the_pin",
+            "a slot with a PIN is set, a named one without is unknown, and a blank one is gone",
+            slots=slots,
         )
 
     async def check_registry_keys_rewritten(self, registry: list[dict]) -> None:
@@ -893,7 +905,7 @@ class Driver:
         # The slot data itself is in the entry, not in the state: without a
         # radio the sensors are unavailable and carry no attributes.
         slots = stored[entry_id]["options"]["slots"]
-        if slots != migrated["slots"]:
+        if slots != migrated["slots_after"]:
             raise CheckFailed(f"the slots the user filled in came through as {slots}")
         self.record(
             "migration_keeps_what_the_user_set",
@@ -962,6 +974,7 @@ class Driver:
         registry = await self.ws("config/entity_registry/list")
         await self.check_migrated_entries_load(stored)
         await self.check_migration_strips_has_rfid(stored)
+        await self.check_migration_states_the_pin(stored)
         await self.check_registry_keys_rewritten(registry)
         await self.check_migration_keeps_customisation(registry, stored)
         await self.check_newer_entry_refused(registry)

@@ -57,6 +57,7 @@ class TestConstants:
         c = _load_const()
         slot = c["DEFAULT_SLOT"]
         assert slot["name"] == ""
+        assert slot["pin"] == "unknown"
         assert slot["has_pin"] is False
         # No Zigbee report says whether a slot holds a card or a finger.
         assert "has_rfid" not in slot

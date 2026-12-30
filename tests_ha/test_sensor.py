@@ -350,7 +350,8 @@ async def test_clear_pin_on_an_unused_slot_updates_its_sensor(hass: HomeAssistan
     state = hass.states.get(_entity_id(hass, "slot-8"))
     assert state.state == "Vacant"
     assert state.attributes["has_pin"] is False
-    assert entry.options["slots"]["8"]["has_pin"] is False
+    # Nothing is known about the slot, so nothing is stored for it.
+    assert "8" not in entry.options["slots"]
 
 
 # -- Activity sensor --

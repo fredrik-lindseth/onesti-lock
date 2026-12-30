@@ -267,7 +267,7 @@ async def test_set_pin_valid_code_runs_progress_and_saves(
     assert transport.sent == [
         (SET_PIN_COMMAND, {"user_id": 4, "user_status": 1, "user_type": 0, "pin_code": "1234"})
     ]
-    assert entry.options["slots"]["4"] == {"name": "Kari", "has_pin": True}
+    assert entry.options["slots"]["4"] == {"name": "Kari", "pin": "set", "has_pin": True}
 
 
 @pytest.mark.parametrize(
@@ -319,7 +319,7 @@ async def test_set_pin_can_retry_after_failure(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert len(transport.sent) == 2
-    assert entry.options["slots"]["5"] == {"name": "Ola", "has_pin": True}
+    assert entry.options["slots"]["5"] == {"name": "Ola", "pin": "set", "has_pin": True}
 
 
 async def test_set_pin_labels_slots_from_storage(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -408,7 +408,7 @@ async def test_clear_pin_clears_the_slot(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert transport.sent == [(CLEAR_PIN_COMMAND, {"user_id": 4})]
     # clear_pin, not clear_slot: the name stays.
-    assert entry.options["slots"]["4"] == {"name": "Kari", "has_pin": False}
+    assert entry.options["slots"]["4"] == {"name": "Kari", "pin": "cleared", "has_pin": False}
 
 
 @pytest.mark.parametrize(
@@ -466,7 +466,7 @@ async def test_clear_pin_failure_returns_to_form_with_input(
     assert result["step_id"] == "clear_pin"
     assert result["errors"] == {"base": error}
     assert _suggested(result) == {"slot": "4"}
-    assert entry.options["slots"]["4"] == {"name": "Kari", "has_pin": True}
+    assert entry.options["slots"]["4"] == {"name": "Kari", "pin": "set", "has_pin": True}
 
 
 @pytest.mark.parametrize("entry_options", [{"slots": {"4": {"name": "Kari", "has_pin": True}}}])
@@ -546,7 +546,7 @@ async def test_name_slot_accepts_every_slot(hass: HomeAssistant, entry: MockConf
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"slot": slot, "name": " Kari "})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options["slots"][str(slot)] == {"name": "Kari", "has_pin": False}
+    assert entry.options["slots"][str(slot)] == {"name": "Kari", "pin": "unknown", "has_pin": False}
 
 
 @pytest.mark.parametrize("slot", [1000, -1])
@@ -574,7 +574,7 @@ async def test_name_slot_empty_name_removes_it(hass: HomeAssistant, entry: MockC
         assert result["type"] is FlowResultType.CREATE_ENTRY
 
     # A slot left with neither name nor PIN is dropped, one with a PIN stays.
-    assert entry.options["slots"] == {"4": {"name": "", "has_pin": True}}
+    assert entry.options["slots"] == {"4": {"name": "", "pin": "set", "has_pin": True}}
 
 
 async def test_name_slot_name_defaults_to_empty(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -741,7 +741,14 @@ async def test_settings_default_is_current_value(
 
 @pytest.mark.parametrize(
     "entry_options",
-    [{"slots": {"0": {"name": "Kari", "has_pin": True}, "4": {"name": "Ola", "has_pin": True}}}],
+    [
+        {
+            "slots": {
+                "0": {"name": "Kari", "pin": "set", "has_pin": True},
+                "4": {"name": "Ola", "pin": "set", "has_pin": True},
+            }
+        }
+    ],
 )
 @pytest.mark.parametrize("submitted", [1, "1"])
 async def test_settings_stores_reserved_slots_and_keeps_slots(
@@ -777,8 +784,8 @@ async def test_settings_rejects_out_of_bounds(hass: HomeAssistant, entry: MockCo
 @pytest.mark.parametrize(
     ("step", "user_input", "action", "saved"),
     [
-        ("set_pin", {"slot": "5", "name": "Ola", "code": "56789"}, "setting PIN", {"name": "Ola", "has_pin": True}),
-        ("clear_pin", {"slot": "4"}, "clearing PIN", {"name": "Kari", "has_pin": False}),
+        ("set_pin", {"slot": "5", "name": "Ola", "code": "56789"}, "setting PIN", {"name": "Ola", "pin": "set", "has_pin": True}),
+        ("clear_pin", {"slot": "4"}, "clearing PIN", {"name": "Kari", "pin": "cleared", "has_pin": False}),
     ],
     ids=["set_pin", "clear_pin"],
 )
@@ -850,7 +857,7 @@ async def test_set_pin_failure_does_not_reach_clear_pin(
     await hass.async_block_till_done()
     await flow.async_step_set_pin_progress()
     assert transport.sent[-1][1]["user_id"] == 5
-    assert entry.options["slots"]["5"] == {"name": "Ola", "has_pin": True}
+    assert entry.options["slots"]["5"] == {"name": "Ola", "pin": "set", "has_pin": True}
 
 
 # -- Two dialogs at once --
@@ -880,8 +887,8 @@ async def test_concurrent_flows_keep_both_writes(
     # Each result dialog saved the options as they stood when it finished,
     # so neither wrote the other's change back out.
     assert entry.options["slots"] == {
-        "4": {"name": "Kari", "has_pin": False},
-        "5": {"name": "Ola", "has_pin": True},
+        "4": {"name": "Kari", "pin": "cleared", "has_pin": False},
+        "5": {"name": "Ola", "pin": "set", "has_pin": True},
     }
 
 
@@ -951,17 +958,17 @@ async def test_reload_during_a_write_keeps_it(
 
     transport.gate.set()
     await hass.async_block_till_done()
-    assert entry.options["slots"]["5"] == {"name": "Ola", "has_pin": True}
+    assert entry.options["slots"]["5"] == {"name": "Ola", "pin": "set", "has_pin": True}
     # The sensors read the coordinator the reload built, so it holds the
     # write too, not only the entry.
-    assert reloaded.get_slot(5) == {"name": "Ola", "has_pin": True}
+    assert reloaded.get_slot(5) == {"name": "Ola", "pin": "set", "has_pin": True}
 
     # Its own next write goes on top, rather than over, the saved write.
     await reloaded.clear_pin(4)
 
     assert entry.options["slots"] == {
-        "4": {"name": "Kari", "has_pin": False},
-        "5": {"name": "Ola", "has_pin": True},
+        "4": {"name": "Kari", "pin": "cleared", "has_pin": False},
+        "5": {"name": "Ola", "pin": "set", "has_pin": True},
     }
 
 
@@ -984,8 +991,8 @@ async def test_concurrent_set_pin_flows_keep_their_own_input(
 
     assert sorted(params["user_id"] for _, params in transport.sent) == [4, 5]
     assert entry.options["slots"] == {
-        "4": {"name": "Kari", "has_pin": True},
-        "5": {"name": "Ola", "has_pin": True},
+        "4": {"name": "Kari", "pin": "set", "has_pin": True},
+        "5": {"name": "Ola", "pin": "set", "has_pin": True},
     }
 
 
@@ -1074,7 +1081,7 @@ async def test_two_channels_with_one_name_can_be_told_apart(hass: HomeAssistant,
     assert sorted(_channel_choices(result).values()) == ["Phone (notify.phone)", "Phone (notify.phone_2)"]
 
 
-SLOTS_AND_SETTINGS = {"slots": {"5": {"name": "Kari", "has_pin": True}}, "reserved_slots": 1}
+SLOTS_AND_SETTINGS = {"slots": {"5": {"name": "Kari", "pin": "set", "has_pin": True}}, "reserved_slots": 1}
 
 
 @pytest.mark.parametrize("entry_options", [SLOTS_AND_SETTINGS])

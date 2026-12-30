@@ -25,10 +25,27 @@ def test_a_built_slot_has_the_stored_schema():
 
 class TestNormalize:
     @pytest.mark.parametrize("pin", STATES)
-    @pytest.mark.parametrize("has_pin", [True, False, None])
-    def test_pin_decides_and_has_pin_follows(self, pin, has_pin):
+    def test_a_slot_in_the_current_shape_is_kept(self, pin):
+        assert slot_state.normalize(_slot("Kari", pin)) == _slot("Kari", pin)
+
+    @pytest.mark.parametrize("pin", STATES)
+    @pytest.mark.parametrize("stored", [{}, {"has_pin": None}])
+    def test_pin_stands_alone_without_has_pin(self, pin, stored):
+        assert slot_state.normalize({"name": "Kari", "pin": pin, **stored}) == _slot("Kari", pin)
+
+    @pytest.mark.parametrize(
+        ("pin", "has_pin", "after"),
+        [
+            ("unknown", True, "set"),
+            ("cleared", True, "set"),
+            ("set", False, "unknown"),
+            ("used", False, "unknown"),
+        ],
+    )
+    def test_has_pin_wins_where_the_two_disagree(self, pin, has_pin, after):
+        """1.3.0 and older keep a `pin` they do not know and change only has_pin."""
         stored = {"name": "Kari", "pin": pin, "has_pin": has_pin}
-        assert slot_state.normalize(stored) == _slot("Kari", pin)
+        assert slot_state.normalize(stored) == _slot("Kari", after)
 
     @pytest.mark.parametrize(("has_pin", "pin"), [(True, "set"), (False, "unknown")])
     def test_a_slot_from_1_6_0_has_only_has_pin(self, has_pin, pin):

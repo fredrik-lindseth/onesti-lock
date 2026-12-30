@@ -246,6 +246,42 @@ async def test_slots_saved_by_1_6_0_after_a_downgrade_load(hass: HomeAssistant, 
     }
 
 
+async def test_slots_saved_by_1_3_0_after_a_downgrade_load(hass: HomeAssistant, mock_zha) -> None:
+    """1.3.0 and older keep `pin` as it was and change only has_pin.
+
+    So `pin` is out of date on a slot that got or lost its code there. Read as
+    it stands, slot 4 would say cleared while its code opens the door.
+    """
+    entry = _entry(
+        minor_version=4,
+        options={
+            "slots": {
+                "4": {"name": "Ola", "pin": "cleared", "has_pin": True},
+                "5": {"name": "Kari", "pin": "set", "has_pin": False},
+                "6": {"name": "Per", "pin": "used", "has_pin": True},
+                "7": {"name": "", "pin": "used", "has_pin": False},
+            }
+        },
+    )
+
+    await _setup(hass, entry)
+
+    assert entry.state is ConfigEntryState.LOADED
+    ola = {"name": "Ola", "pin": "set", "has_pin": True}
+    per = {"name": "Per", "pin": "used", "has_pin": True}
+    coordinator = entry.runtime_data
+    assert coordinator.get_slot(4) == ola
+    assert coordinator.get_slot(5) == {"name": "Kari", "pin": "unknown", "has_pin": False}
+
+    await coordinator.set_slot_name(5, "Eva")
+
+    assert entry.options["slots"] == {
+        "4": ola,
+        "5": {"name": "Eva", "pin": "unknown", "has_pin": False},
+        "6": per,
+    }
+
+
 async def test_migration_to_entry_id_keys_keeps_the_entities(
     hass: HomeAssistant, mock_zha
 ) -> None:

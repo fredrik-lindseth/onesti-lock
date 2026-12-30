@@ -19,9 +19,11 @@ A slot has a sensor as long as Home Assistant has a name for it or knows of a PI
 | `pin_status` | `has_pin` | Meaning                                                      |
 | ------------ | --------- | ------------------------------------------------------------ |
 | `set`        | `true`    | The code was set from Home Assistant                         |
-| `used`       | `true`    | The code has opened the door. Home Assistant did not set it  |
+| `used`       | `true`    | The code has opened the door                                 |
 | `cleared`    | `false`   | The code was cleared from Home Assistant                     |
 | `unknown`    | `null`    | Home Assistant does not know. The slot may well have a code  |
+
+`used` is usually a code set on the lock or in an app. A code set from Home Assistant gets it too if you forget or clear its slot and the code opens the door afterwards.
 
 `has_pin` is only `false` after a clear from here, so a template that asks whether a slot has a code should test for `true` or use `pin_status`.
 

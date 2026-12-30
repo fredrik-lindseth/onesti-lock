@@ -4,11 +4,12 @@ Pure logic with no Home Assistant import. The coordinator and the 2.4
 migration both read stored slots through load_slots(), so a save from an older
 release means the same whichever of them meets it first.
 
-`pin` holds one of the four PIN_* states in const.py and is the truth.
-`has_pin` mirrors it and is written for releases up to 1.6.0, which read
-nothing else. They also drop `pin` on their first save and leave the entry
-version alone, so an entry can say 2.4 with no `pin` in it. No migration step
-runs for such an entry, which is why the state is derived on every load.
+`pin` holds one of the four PIN_* states in const.py. `has_pin` mirrors it and
+is written for releases up to 1.6.0, which read and write nothing else. They
+leave the entry version alone, so no migration step runs on the way back up
+and the state is worked out on every load. 1.4.0 to 1.6.0 drop `pin` on their
+first save. 1.3.0 and older keep it as it was and change only `has_pin`, so
+where the two disagree, `has_pin` is the newer.
 """
 from __future__ import annotations
 
@@ -18,9 +19,13 @@ from typing import Any
 from .const import PIN_CLEARED, PIN_SET, PIN_STATES, PIN_UNKNOWN, PIN_USED
 
 
+def _has_pin(pin: str) -> bool:
+    return pin in (PIN_SET, PIN_USED)
+
+
 def _record(name: str, pin: str) -> dict[str, Any]:
     """The one place a slot is built, so has_pin cannot disagree with pin."""
-    return {"name": name, "pin": pin, "has_pin": pin in (PIN_SET, PIN_USED)}
+    return {"name": name, "pin": pin, "has_pin": _has_pin(pin)}
 
 
 # DEFAULT_SLOT in const.py; tests/test_slot_state.py holds the two equal.
@@ -35,12 +40,13 @@ def is_known(slot: Mapping[str, Any]) -> bool:
 def normalize(stored: Mapping[str, Any]) -> dict[str, Any]:
     """A stored slot in the current shape, whichever release wrote it.
 
-    An old has_pin of False meant never set from here, cleared from here or
-    not known, with nothing to tell them apart, so it becomes unknown.
+    has_pin decides when `pin` is missing or says otherwise. An old has_pin of
+    False meant never set from here, cleared from here or not known, with
+    nothing to tell them apart, so it becomes unknown.
     """
-    pin = stored.get("pin")
-    if pin not in PIN_STATES:
-        pin = PIN_SET if stored.get("has_pin") else PIN_UNKNOWN
+    pin, has_pin = stored.get("pin"), stored.get("has_pin")
+    if pin not in PIN_STATES or (has_pin is not None and has_pin != _has_pin(pin)):
+        pin = PIN_SET if has_pin else PIN_UNKNOWN
     return _record(stored.get("name", ""), pin)
 
 

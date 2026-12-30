@@ -19,9 +19,11 @@ En slot har en sensor så lenge Home Assistant har et navn på den eller kjenner
 | `pin_status` | `has_pin` | Betydning                                                 |
 | ------------ | --------- | --------------------------------------------------------- |
 | `set`        | `true`    | Koden er satt fra Home Assistant                          |
-| `used`       | `true`    | Koden har åpnet døren. Home Assistant har ikke satt den   |
+| `used`       | `true`    | Koden har åpnet døren                                     |
 | `cleared`    | `false`   | Koden er fjernet fra Home Assistant                       |
 | `unknown`    | `null`    | Home Assistant vet ikke. Sloten kan godt ha en kode       |
+
+`used` er som regel en kode som er satt på låsen eller i en app. En kode satt fra Home Assistant får det også hvis du glemmer sloten eller fjerner koden, og koden åpner døren etterpå.
 
 `has_pin` er bare `false` etter at koden er fjernet herfra. En mal som spør om sloten har en kode, bør derfor se etter `true` eller bruke `pin_status`.
 

@@ -120,6 +120,16 @@ class TestTransitions:
     def test_a_used_code_on_a_slot_with_nothing_stored(self):
         assert slot_state.with_pin_used(None) == _slot("", "used")
 
+    @pytest.mark.parametrize(
+        ("before", "after"),
+        [("unknown", "unknown"), ("cleared", "unknown"), ("set", "set"), ("used", "used")],
+    )
+    def test_a_pin_the_lock_never_confirmed(self, before, after):
+        assert slot_state.with_pin_unconfirmed(_slot("Kari", before)) == _slot("Kari", after)
+
+    def test_an_unconfirmed_pin_on_a_slot_with_nothing_stored(self):
+        assert not slot_state.is_known(slot_state.with_pin_unconfirmed(None))
+
     def test_the_slot_passed_in_is_not_touched(self):
         before = _slot("Kari", "unknown")
         slot_state.with_name(before, "Ola")

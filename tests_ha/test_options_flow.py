@@ -740,6 +740,22 @@ async def test_clear_pin_reaches_a_code_nobody_has_used(
     assert entry.options["slots"]["5"] == {"name": "Kari", "pin": "cleared", "has_pin": False}
 
 
+@pytest.mark.parametrize("entry_options", [_stored("Kari", "cleared")])
+async def test_a_cleared_slot_can_be_cleared_after_an_unanswered_set_pin(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport
+) -> None:
+    """The lock may have taken the code, so it must not be out of reach."""
+    transport.result = SEND_UNREACHED
+    result = await _open_step(hass, entry, "set_pin")
+    result = await _submit(hass, result, {"slot": 4, "name": "Kari", "code": SECRET})
+    result = await _finish_progress(hass, result)
+    assert result["errors"] == {"base": "lock_unreachable"}
+
+    result = await _open_step(hass, entry, "clear_pin")
+
+    assert _slot_choices(result) == {"4": "Slot 4: Kari (PIN status unknown)"}
+
+
 @pytest.mark.parametrize("entry_options", [{"slots": {"5": {"name": "Tag", "pin": "cleared"}}}])
 async def test_clear_pin_with_only_cleared_slots_aborts(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     result = await _open_step(hass, entry, "clear_pin")

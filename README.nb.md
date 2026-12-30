@@ -30,7 +30,7 @@ ZHA alene gir deg låsen, batterinivået og de sensorene ZHAs quirk legger til. 
 - En advarsel hvis låsens egen Zigbee-sensor for siste PIN-kode er slått på, for den viser dørkoden din [i klartekst](docs/user-guide.nb.md#dørkoden-i-klartekst).
 - En sak under Reparasjoner når ZHA slutter å levere hendelser, og en diagnostikkfil uten PIN-koder, adresse og slotnavn.
 
-Fire handlinger, `onesti_lock.set_pin`, `clear_pin`, `set_name` og `clear_slot`, gjør det samme fra automasjoner og skript som menyen gjør for hånd. De når også slots utenfor de ti i skjemaet for å sette PIN-kode: `set_name` tar alle slots fra 0 til 999, `clear_pin` og `clear_slot` alle brukerslots, og `set_pin` stopper ved antallet PIN-plasser låsen oppgir ([Fra handlinger](docs/user-guide.nb.md#fra-handlinger)). Bare administratorer og automasjoner kan bruke dem.
+Fire handlinger, `onesti_lock.set_pin`, `clear_pin`, `set_name` og `clear_slot`, gjør det samme fra automasjoner og skript som menyen gjør for hånd: `set_name` tar alle slots fra 0 til 999, `clear_pin` og `clear_slot` alle brukerslots, og `set_pin` stopper ved antallet PIN-plasser låsen oppgir ([Fra handlinger](docs/user-guide.nb.md#fra-handlinger)). Bare administratorer og automasjoner kan bruke dem.
 
 Attributter, hendelsen og eksempler på automasjoner står i [brukerveiledningen](docs/user-guide.nb.md). Tekstene finnes på engelsk, norsk (bokmål), svensk og dansk, og følger språket Home Assistant-serveren er satt til.
 

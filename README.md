@@ -30,7 +30,7 @@ ZHA alone gives you the lock entity, the battery level and whatever sensors its 
 - A warning if the lock's own Zigbee sensor for the last PIN code is turned on, since it shows your door code [in plain text](docs/user-guide.md#the-door-code-in-plain-text).
 - A repair issue when ZHA stops delivering events, and a diagnostics download with no PIN, no address and no slot names.
 
-Four actions, `onesti_lock.set_pin`, `clear_pin`, `set_name` and `clear_slot`, do from automations and scripts what the Configure menu does by hand, and reach slots beyond the ten in the Set PIN form: `set_name` takes any slot from 0 to 999, `clear_pin` and `clear_slot` any user slot, and `set_pin` stops at the PIN capacity the lock reports ([From services](docs/user-guide.md#from-services)). Only administrators and automations can use them.
+Four actions, `onesti_lock.set_pin`, `clear_pin`, `set_name` and `clear_slot`, do from automations and scripts what the Configure menu does by hand: `set_name` takes any slot from 0 to 999, `clear_pin` and `clear_slot` any user slot, and `set_pin` stops at the PIN capacity the lock reports ([From services](docs/user-guide.md#from-services)). Only administrators and automations can use them.
 
 Attributes, the event and automation examples are in the [user guide](docs/user-guide.md). Strings come in English, Norwegian (bokmål), Swedish and Danish, following the Home Assistant server language.
 

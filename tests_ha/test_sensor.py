@@ -1027,23 +1027,22 @@ async def test_a_code_used_on_the_lock_gives_its_slot_a_sensor(
 ) -> None:
     entry = await _setup_entry(hass)
     coordinator = _coordinator(hass, entry)
-    writes: list[dict] = []
 
-    async def _on_update(hass: HomeAssistant, entry: MockConfigEntry) -> None:
-        writes.append(dict(entry.options))
-
-    entry.async_on_unload(entry.add_update_listener(_on_update))
-
-    for _ in range(100):
-        _cluster(mock_zha).deliver(ATTR_OPERATION_EVENT, 0x02020000 | slot)
-    await hass.async_block_till_done()
+    # The call is counted, not the update listener: Home Assistant drops a
+    # write that changes nothing before the listener hears of it.
+    with patch.object(
+        hass.config_entries, "async_update_entry", wraps=hass.config_entries.async_update_entry
+    ) as update_entry:
+        for _ in range(100):
+            _cluster(mock_zha).deliver(ATTR_OPERATION_EVENT, 0x02020000 | slot)
+        await hass.async_block_till_done()
 
     assert _slot_unique_ids(hass, entry) == {slot}
     state = hass.states.get(_entity_id(hass, f"slot-{slot}"))
     assert state.state == shown
     assert dict(state.attributes) | {"slot_id": slot, "has_pin": True, "pin_status": "used"} == dict(state.attributes)
     # One write, no reload, and nothing sent to the lock.
-    assert len(writes) == 1
+    assert update_entry.call_count == 1
     assert _coordinator(hass, entry) is coordinator
     assert zha_commands == []
 

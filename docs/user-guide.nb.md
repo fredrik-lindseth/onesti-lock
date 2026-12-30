@@ -29,7 +29,7 @@ Tømmer du en slot og tar den i bruk igjen senere, har eldre utgaver av Home Ass
 
 En kode som er lagt inn på låsen eller i en app, får sensor første gang den åpner døren, og det samme gjelder en masterkode. En brikke eller finger får det ikke, for den sier ingenting om en PIN-kode. Gi sloten navn under **Konfigurer → Navngi bruker**. Vet du ikke nummeret, bruker du den én gang og leser `user_slot` på aktivitetssensoren. Integrasjonen leter ikke etter disse slotene selv. Låsen sover og går på batteri, og for å finne dem måtte den spørres om opptil tusen slots over Zigbee, med én forespørsel for hver. En lås som ikke svarer, vekkes med en låsekommando, og den låser en ulåst dør.
 
-Vil du bli kvitt en slotsensor uten å røre låsen, bruker du **Konfigurer → Glem en slot**. Den fjerner navnet og PIN-statusen her, og en kode i sloten åpner fortsatt døren. Brukes koden igjen, kommer sensoren tilbake. For en masterslot er dette eneste vei, for masterkoder fjernes aldri herfra.
+Vil du bli kvitt en slotsensor uten å røre låsen, bruker du **Konfigurer → Glem en slot**. Den fjerner navnet og PIN-statusen her, og en kode i sloten åpner fortsatt døren. Brukes koden igjen, kommer sensoren tilbake. For en masterslot med kjent kode er dette eneste vei, for masterkoder fjernes aldri herfra. Har den bare et navn, forsvinner sensoren også når du tømmer navnet.
 
 ### Aktivitetssensor
 

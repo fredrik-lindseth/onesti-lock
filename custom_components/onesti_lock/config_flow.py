@@ -464,10 +464,14 @@ class OnestiLockOptionsFlow(OptionsFlow):
             for slot in coordinator.known_slots()
             if first <= slot <= last
         )
+        # Both texts name the range: slots outside it can be known too, and the
+        # form must not read as if they were not.
         if known:
-            known_slots = strings.get("slots_known", "Known slots: {slots}").format(slots=known)
+            known_slots = strings.get(
+                "slots_known", "Known slots from {first} to {last}: {slots}"
+            ).format(first=first, last=last, slots=known)
         else:
-            known_slots = strings.get("slots_none_known", "")
+            known_slots = strings.get("slots_none_known_in_range", "").format(first=first, last=last)
         # The whole range is open only when the lock has reported no limit.
         capacity_unknown = last == MAX_SLOTS - 1
         return self.async_show_form(

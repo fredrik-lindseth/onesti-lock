@@ -145,7 +145,7 @@
       "unknown": "Ett oväntat fel uppstod. Kontrollera loggarna."
     },
     "abort": {
-      "no_active_slots": "Ingen användarplats har en PIN-kod som Home Assistant känner till",
+      "no_active_slots": "Ingen användarplats har en PIN-kod som Home Assistant känner till, eller ett namn med okänd PIN-status",
       "no_known_slots": "Ingen plats har ett namn eller en känd PIN-kod, så det finns inget att glömma.",
       "lock_not_loaded": "Det här låset körs inte just nu, så användare, PIN-koder, aviseringar och inställningar kan inte ändras. Integrationssidan visar varför. Om Home Assistant inte hittar låset bland sina Zigbee-enheter görs konfigurationen om tills det är tillbaka."
     }
@@ -361,8 +361,9 @@
     "slot_status_pin_unknown": "(okänd PIN-status)",
     "slot_status_no_pin": "(ingen PIN)",
     "slot_status_master": "(master)",
-    "slots_known": "Platser med ett namn eller en känd PIN-kod: {slots}",
+    "slots_known": "Platser {first}-{last} med ett namn eller en känd PIN-kod: {slots}",
     "slots_none_known": "Ingen användarplats har ett namn eller en känd PIN-kod.",
+    "slots_none_known_in_range": "Ingen plats från {first} till {last} har ett namn eller en känd PIN-kod.",
     "set_pin_capacity_unknown": "Låset har inte uppgett hur många platser det har, så det kan avvisa ett högt nummer.",
     "lock_keypad": "{name} låste med kod",
     "unlock_keypad": "{name} låste upp med kod",

@@ -438,35 +438,37 @@ async def test_set_pin_can_send_slot_999_when_the_capacity_is_unknown(
     assert [params["user_id"] for _, params in transport.sent] == [999]
 
 
+# Named and with a code, but above what a lock with fifty slots takes.
+OUT_OF_REACH = {"666": {"name": "Tag", "has_pin": True}, "999": {"name": "Guest", "has_pin": True}}
+IN_REACH = {
+    "3": {"name": "Kari", "has_pin": True},
+    "17": {"name": "", "pin": "used", "has_pin": True},
+    "49": {"name": "Ola", "has_pin": False},
+}
+NONE_IN_REACH = "No slot from 3 to 49 has a name or a known PIN code."
+
+
 @pytest.mark.parametrize(
-    "entry_options",
+    ("entry_options", "expected"),
     [
-        {
-            "slots": {
-                "1": {"name": "Admin", "has_pin": True},
-                "3": {"name": "Kari", "has_pin": True},
-                "17": {"name": "", "pin": "used", "has_pin": True},
-                "49": {"name": "Ola", "has_pin": False},
-                "666": {"name": "Tag", "has_pin": False},
-            },
-            "capabilities": FIFTY,
-        }
+        pytest.param({"slots": slots, "capabilities": FIFTY}, expected, id=case)
+        for case, slots, expected in (
+            ("none", {}, NONE_IN_REACH),
+            ("only_out_of_reach", OUT_OF_REACH, NONE_IN_REACH),
+            (
+                "both",
+                {"1": {"name": "Admin", "has_pin": True}, **IN_REACH, **OUT_OF_REACH},
+                "Slots 3-49 with a name or a known PIN code: 3 Kari, 17, 49 Ola",
+            ),
+        )
     ],
 )
-async def test_set_pin_shows_the_known_slots_it_can_reach(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+async def test_set_pin_shows_the_known_slots_it_can_reach(
+    hass: HomeAssistant, entry: MockConfigEntry, expected: str
+) -> None:
+    """The text says which slots it covers, so it is true of 666 and 999 too."""
     result = await _open_step(hass, entry, "set_pin")
-    assert (
-        result["description_placeholders"]["known_slots"]
-        == "Slots with a name or a known PIN code: 3 Kari, 17, 49 Ola"
-    )
-
-
-async def test_set_pin_without_known_slots_says_so(hass: HomeAssistant, entry: MockConfigEntry) -> None:
-    result = await _open_step(hass, entry, "set_pin")
-    assert (
-        result["description_placeholders"]["known_slots"]
-        == "No user slot has a name or a known PIN code."
-    )
+    assert result["description_placeholders"]["known_slots"] == expected
 
 
 # -- set_pin: replacing what a slot holds --

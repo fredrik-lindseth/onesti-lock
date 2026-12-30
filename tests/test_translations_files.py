@@ -210,6 +210,13 @@ class TestSetPin:
         assert _placeholders(step["data_description"]["slot"]) == {"first", "last"}
 
     @pytest.mark.parametrize("filename", FILES)
+    def test_the_known_slots_are_given_with_the_range(self, filename):
+        """Slots above the range can be known too, so neither text may cover them."""
+        runtime = _load(filename)[RUNTIME_SECTION]
+        assert _placeholders(runtime["slots_known"]) == {"first", "last", "slots"}
+        assert _placeholders(runtime["slots_none_known_in_range"]) == {"first", "last"}
+
+    @pytest.mark.parametrize("filename", FILES)
     def test_the_confirmation_shows_only_the_slot(self, filename):
         step = _load(filename)["options"]["step"]["set_pin_confirm"]
         assert _placeholders(step["title"] + step["description"]) == {"slot_status"}

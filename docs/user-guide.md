@@ -29,7 +29,7 @@ If you empty a slot and fill it again later, older Home Assistant releases have 
 
 A code added on the lock or in an app gets a sensor the first time it opens the door, and the same goes for a master code. A tag or a finger does not, since it says nothing about a PIN: name its slot under **Configure → Name a user slot**. If you do not know the number, use it once and read `user_slot` on the activity sensor. The integration does not go looking for these slots: the lock sleeps and runs on batteries, and finding them would mean asking it about up to a thousand slots over Zigbee, one request each. A lock that does not answer is woken with a lock command, which locks an unlocked door.
 
-To get rid of a slot sensor without touching the lock, use **Configure → Forget a slot**. It removes the name and the PIN status here, and a code in the slot still opens the door. The sensor comes back if that code is used again. For a master slot this is the only way, since master codes are never cleared from here.
+To get rid of a slot sensor without touching the lock, use **Configure → Forget a slot**. It removes the name and the PIN status here, and a code in the slot still opens the door. The sensor comes back if that code is used again. A master slot with a known code can only be removed this way, since master codes are never cleared from here. One with only a name also loses its sensor when you empty the name.
 
 ### Activity sensor
 

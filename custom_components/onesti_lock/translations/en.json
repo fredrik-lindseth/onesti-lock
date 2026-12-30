@@ -145,7 +145,7 @@
       "unknown": "An unexpected error occurred. Check the logs."
     },
     "abort": {
-      "no_active_slots": "No user slot has a PIN code that Home Assistant knows of",
+      "no_active_slots": "No user slot has a PIN code that Home Assistant knows of, or a name with an unknown PIN status",
       "no_known_slots": "No slot has a name or a known PIN code, so there is nothing to forget.",
       "lock_not_loaded": "This lock is not running right now, so users, PIN codes, notifications and settings cannot be changed. The integration page says why. If Home Assistant cannot find the lock among its Zigbee devices, setup is retried until it is back."
     }
@@ -361,8 +361,9 @@
     "slot_status_pin_unknown": "(PIN status unknown)",
     "slot_status_no_pin": "(no PIN)",
     "slot_status_master": "(master)",
-    "slots_known": "Slots with a name or a known PIN code: {slots}",
+    "slots_known": "Slots {first}-{last} with a name or a known PIN code: {slots}",
     "slots_none_known": "No user slot has a name or a known PIN code.",
+    "slots_none_known_in_range": "No slot from {first} to {last} has a name or a known PIN code.",
     "set_pin_capacity_unknown": "The lock has not said how many slots it has, so it may refuse a high number.",
     "lock_keypad": "{name} locked with code",
     "unlock_keypad": "{name} unlocked with code",

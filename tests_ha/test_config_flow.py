@@ -367,7 +367,7 @@ async def test_cancelled_write_shows_the_unknown_error(hass: HomeAssistant, mock
         result["flow_id"], {"next_step_id": "set_pin"}
     )
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"slot": "4", "name": "Kari", "code": "1234"}
+        result["flow_id"], {"slot": 4, "name": "Kari", "code": "1234"}
     )
     assert result["type"] is FlowResultType.SHOW_PROGRESS
 

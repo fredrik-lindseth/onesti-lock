@@ -32,12 +32,6 @@ class TestConstants:
         c = _load_const()
         assert c["MAX_SLOTS"] == 1000
 
-    def test_num_user_slots(self):
-        """The Set PIN list has 10 slots (3-12)."""
-        c = _load_const()
-        assert c["NUM_USER_SLOTS"] == 10
-        assert c["SLOT_FIRST_USER"] + c["NUM_USER_SLOTS"] == 13
-
     def test_supported_models(self):
         """All known Onesti whitelabel models."""
         c = _load_const()

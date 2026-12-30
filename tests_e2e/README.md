@@ -37,7 +37,7 @@ arm64 laptop.
 | `entity_names_translated` | Frontend names are the ones in the ZIP's `translations/en.json` |
 | `services_registered` | All four services exist, with the fields from `services.yaml` |
 | `config_flow_runs` | The config flow starts and aborts with `zha_not_found` |
-| `options_flow_opens` | The PIN menu opens with exactly the options the translations name |
+| `options_flow_opens` | The PIN menu opens with exactly the options the translations name, and Set PIN has an empty number field that refuses a slot outside the range |
 | `translations_load` | Every English string in the ZIP is served by `frontend/get_translations` |
 | `blueprints_parse` | Home Assistant loads all four blueprints without an error |
 | `blueprints_instantiate` | An automation built from each blueprint validates and runs |

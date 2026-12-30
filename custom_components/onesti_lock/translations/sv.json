@@ -54,17 +54,21 @@
       },
       "set_pin": {
         "title": "Ställ in PIN-kod",
-        "description": "Välj plats och ange namn och PIN-kod. Platsnumren är låsets egna användarplatser (ZCL DoorLock), och listan börjar efter masterplatserna som anges under Inställningar. Om låset svarar att det avvisade koden får du ett felmeddelande som säger varför. Vilka svar Nimly-låsen faktiskt skickar har inte kontrollerats på ett riktigt lås, så en avvisad kod kan ändå se ut som satt. Prova den nya koden på knappsatsen. Om låset sover får första försöket timeout, och integrationen väcker det med ett låskommando. Då låses en olåst dörr fysiskt, så stäng dörren innan du börjar.",
+        "description": "{known_slots}\n\nKoder som ställts in på låset eller i en app visas inte förrän de har använts. Om platsen har en sådan kod ersätts den utan att du får frågan. {capacity_unknown}\n\nAnge plats, namn och PIN-kod. Platsnumren är låsets egna användarplatser (ZCL DoorLock), och de börjar efter masterplatserna som anges under Inställningar. Om låset svarar att det avvisade koden får du ett felmeddelande som säger varför. Vilka svar Nimly-låsen faktiskt skickar har inte kontrollerats på ett riktigt lås, så en avvisad kod kan ändå se ut som satt. Prova den nya koden på knappsatsen. Om låset sover får första försöket timeout, och integrationen väcker det med ett låskommando. Då låses en olåst dörr fysiskt, så stäng dörren innan du börjar.",
         "data": {
           "slot": "Användarplats",
           "name": "Namn",
           "code": "PIN-kod"
         },
         "data_description": {
-          "slot": "Var i låset koden sparas. Listan har tio platser och visar namnet på varje.",
+          "slot": "Var i låset koden sparas, {first}-{last}.",
           "name": "Visas när någon använder platsen. Namnet sparas i Home Assistant, inte i låset.",
           "code": "{min}-{max} siffror. Koden sparas i låset, och integrationen sparar den inte."
         }
+      },
+      "set_pin_confirm": {
+        "title": "Ersätta det som finns på platsen?",
+        "description": "{slot_status}\n\nDen nya PIN-koden ersätter den som eventuellt finns på platsen, och namnet du angav ersätter det gamla. Om platsen också har en tagg eller ett fingeravtryck har det inte provats vad som händer med dem.\n\nInget har skickats till låset ännu. Stäng dialogrutan om du vill lämna platsen som den är."
       },
       "clear_pin": {
         "title": "Ta bort PIN-kod",
@@ -131,6 +135,8 @@
     },
     "error": {
       "invalid_pin": "PIN-koden måste vara {min}-{max} siffror",
+      "invalid_pin_slot": "Platsen måste vara ett heltal mellan {first} och {last}",
+      "slot_changed": "Platsen har ändrats sedan du fick frågan. Se vad den har nu innan du går vidare.",
       "invalid_slot": "Platsnumret måste vara mellan 0 och 999",
       "lock_unreachable": "Kunde inte nå låset. Väck radion genom att vrida på vredet, eller med en giltig kod + # på knappsatsen, vilket också låser upp dörren. Att röra vid knappsatsen tänder bara belysningen. Försök sedan igen.",
       "lock_rejected": "Låset avvisade kommandot (status {status}). Kontrollera plats och kod och försök igen.",
@@ -347,7 +353,6 @@
   },
   "common": {
     "unknown_user": "Okänd",
-    "slot_vacant": "Ledig",
     "slot_fallback_name": "Plats {slot}",
     "slot_fallback_master": "Master",
     "slot_label": "Plats {slot}: {name}",
@@ -356,7 +361,9 @@
     "slot_status_pin_unknown": "(okänd PIN-status)",
     "slot_status_no_pin": "(ingen PIN)",
     "slot_status_master": "(master)",
+    "slots_known": "Platser med ett namn eller en känd PIN-kod: {slots}",
     "slots_none_known": "Ingen användarplats har ett namn eller en känd PIN-kod.",
+    "set_pin_capacity_unknown": "Låset har inte uppgett hur många platser det har, så det kan avvisa ett högt nummer.",
     "lock_keypad": "{name} låste med kod",
     "unlock_keypad": "{name} låste upp med kod",
     "lock_fingerprint": "{name} låste med fingeravtryck",

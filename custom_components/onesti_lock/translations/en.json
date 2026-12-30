@@ -54,17 +54,21 @@
       },
       "set_pin": {
         "title": "Set PIN code",
-        "description": "Pick a slot, then enter a name and a PIN code. Slot numbers are the lock's own user slots (ZCL DoorLock), and the list starts after the master slots set under Settings. If the lock answers that it refused the code, you get an error saying why. Which answers Nimly locks actually send has not been checked on a real lock, so a refused code may still look set: try the new code on the keypad. If the lock is asleep, the first attempt times out and the integration wakes it with a lock command, which physically locks an unlocked door. Close the door before you start.",
+        "description": "{known_slots}\n\nCodes set at the lock or in an app are not shown before they have been used. If the slot holds such a code, the new one replaces it without asking. {capacity_unknown}\n\nEnter a slot, a name and a PIN code. Slot numbers are the lock's own user slots (ZCL DoorLock), and they start after the master slots set under Settings. If the lock answers that it refused the code, you get an error saying why. Which answers Nimly locks actually send has not been checked on a real lock, so a refused code may still look set: try the new code on the keypad. If the lock is asleep, the first attempt times out and the integration wakes it with a lock command, which physically locks an unlocked door. Close the door before you start.",
         "data": {
           "slot": "User slot",
           "name": "Name",
           "code": "PIN code"
         },
         "data_description": {
-          "slot": "Where on the lock the code is stored. The list has ten slots and shows the name on each.",
+          "slot": "Where on the lock the code is stored, {first}-{last}.",
           "name": "Shown when someone uses the slot. The name is stored in Home Assistant, not on the lock.",
           "code": "{min}-{max} digits. The code is stored on the lock, and this integration does not save it."
         }
+      },
+      "set_pin_confirm": {
+        "title": "Replace what is in the slot?",
+        "description": "{slot_status}\n\nThe new PIN code replaces the one in the slot, if there is one, and the name you entered replaces the old name. If the slot also has a tag or a fingerprint, what happens to that has not been tried.\n\nNothing has been sent to the lock yet. To leave the slot as it is, close this dialog."
       },
       "clear_pin": {
         "title": "Clear PIN code",
@@ -131,6 +135,8 @@
     },
     "error": {
       "invalid_pin": "PIN code must be {min}-{max} digits",
+      "invalid_pin_slot": "The slot must be a whole number between {first} and {last}",
+      "slot_changed": "The slot has changed since you were asked. Look at what it holds now before you go on.",
       "invalid_slot": "Slot number must be between 0 and 999",
       "lock_unreachable": "Could not reach the lock. Wake the radio by turning the knob, or with a valid code + # on the keypad, which also unlocks the door. Touching the keypad only lights it up. Then try again.",
       "lock_rejected": "The lock refused the command (status {status}). Check the slot and the code, then try again.",
@@ -347,7 +353,6 @@
   },
   "common": {
     "unknown_user": "Unknown",
-    "slot_vacant": "Vacant",
     "slot_fallback_name": "Slot {slot}",
     "slot_fallback_master": "Master",
     "slot_label": "Slot {slot}: {name}",
@@ -356,7 +361,9 @@
     "slot_status_pin_unknown": "(PIN status unknown)",
     "slot_status_no_pin": "(no PIN)",
     "slot_status_master": "(master)",
+    "slots_known": "Slots with a name or a known PIN code: {slots}",
     "slots_none_known": "No user slot has a name or a known PIN code.",
+    "set_pin_capacity_unknown": "The lock has not said how many slots it has, so it may refuse a high number.",
     "lock_keypad": "{name} locked with code",
     "unlock_keypad": "{name} unlocked with code",
     "lock_fingerprint": "{name} locked with fingerprint",

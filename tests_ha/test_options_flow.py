@@ -151,6 +151,16 @@ def _suggested(result: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _pin_length(result: dict[str, Any]) -> tuple[str, str]:
+    """{min} and {max} as the form sends them."""
+    placeholders = result["description_placeholders"]
+    return placeholders["min"], placeholders["max"]
+
+
+async def _submit(hass: HomeAssistant, result: dict[str, Any], user_input: dict[str, Any]) -> dict[str, Any]:
+    return await hass.config_entries.options.async_configure(result["flow_id"], user_input)
+
+
 # -- Menu --
 
 
@@ -178,14 +188,14 @@ async def test_set_pin_invalid_code_shows_error(
     hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport, code: str
 ) -> None:
     result = await _open_step(hass, entry, "set_pin")
-    user_input = {"slot": "4", "name": "Kari", "code": code}
+    user_input = {"slot": 4, "name": "Kari", "code": code}
 
     result = await hass.config_entries.options.async_configure(result["flow_id"], user_input)
 
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "set_pin"
     assert result["errors"] == {"code": "invalid_pin"}
-    assert result["description_placeholders"] == {"min": "4", "max": "8"}
+    assert _pin_length(result) == ("4", "8")
     assert _suggested(result) == user_input
     assert transport.sent == []
 
@@ -194,7 +204,7 @@ async def test_set_pin_form_carries_the_length_range(hass: HomeAssistant, entry:
     result = await _open_step(hass, entry, "set_pin")
 
     # Sent with the first render too, so the form never shows a bare {min}.
-    assert result["description_placeholders"] == {"min": "4", "max": "8"}
+    assert _pin_length(result) == ("4", "8")
 
 
 REPORTED_6_TO_10 = {"slots": {}, "capabilities": {"min_pin_length": 6, "max_pin_length": 10}}
@@ -208,11 +218,11 @@ async def test_set_pin_outside_reported_range_is_invalid_pin_with_placeholders(
     result = await _open_step(hass, entry, "set_pin")
 
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"slot": "4", "name": "Kari", "code": code}
+        result["flow_id"], {"slot": 4, "name": "Kari", "code": code}
     )
 
     assert result["errors"] == {"code": "invalid_pin"}
-    assert result["description_placeholders"] == {"min": "6", "max": "10"}
+    assert _pin_length(result) == ("6", "10")
     assert transport.sent == []
     # The frontend fills the error text from the form's placeholders. Doing
     # the same with the translations HA loaded shows no brace survives.
@@ -228,7 +238,7 @@ async def test_set_pin_inside_reported_range_is_sent(
     result = await _open_step(hass, entry, "set_pin")
 
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"slot": "4", "name": "Kari", "code": "1234567890"}
+        result["flow_id"], {"slot": 4, "name": "Kari", "code": "1234567890"}
     )
     result = await _finish_progress(hass, result)
 
@@ -242,7 +252,7 @@ async def test_set_pin_completes_through_ha(
     result = await _open_step(hass, entry, "set_pin")
 
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"slot": "4", "name": "Kari", "code": "1234"}
+        result["flow_id"], {"slot": 4, "name": "Kari", "code": "1234"}
     )
     result = await _finish_progress(hass, result)
 
@@ -256,7 +266,7 @@ async def test_set_pin_valid_code_runs_progress_and_saves(
     assert result["type"] is FlowResultType.FORM
 
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"slot": "4", "name": "Kari", "code": "1234"}
+        result["flow_id"], {"slot": 4, "name": "Kari", "code": "1234"}
     )
     assert result["step_id"] == "set_pin_progress"
     assert result["progress_action"] == "set_pin_progress"
@@ -291,7 +301,7 @@ async def test_set_pin_failure_returns_to_form_with_input(
     error: str,
 ) -> None:
     transport.result = outcome
-    user_input = {"slot": "5", "name": "Ola", "code": "56789"}
+    user_input = {"slot": 5, "name": "Ola", "code": "56789"}
     result = await _open_step(hass, entry, "set_pin")
 
     result = await hass.config_entries.options.async_configure(result["flow_id"], user_input)
@@ -308,7 +318,7 @@ async def test_set_pin_can_retry_after_failure(
     hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport
 ) -> None:
     transport.result = SEND_UNREACHED
-    user_input = {"slot": "5", "name": "Ola", "code": "56789"}
+    user_input = {"slot": 5, "name": "Ola", "code": "56789"}
     result = await _open_step(hass, entry, "set_pin")
     result = await hass.config_entries.options.async_configure(result["flow_id"], user_input)
     result = await _finish_progress(hass, result)
@@ -323,36 +333,305 @@ async def test_set_pin_can_retry_after_failure(
     assert entry.options["slots"]["5"] == {"name": "Ola", "pin": "set", "has_pin": True}
 
 
-async def test_set_pin_labels_slots_from_storage(hass: HomeAssistant, entry: MockConfigEntry) -> None:
-    await entry.runtime_data.set_slot_name(4, "Kari")
-    entry.runtime_data.mark_pin_used(5)
+# -- set_pin: which slot --
 
-    result = await _open_step(hass, entry, "set_pin")
-
-    choices = _slot_choices(result)
-    assert choices["3"] == "Slot 3: Vacant"
-    assert choices["4"] == "Slot 4: Kari"
-    assert choices["5"] == "Slot 5 (PIN used on the lock)"
+FIFTY = {"num_pin_users": 50}
+# The lock answered without naming a limit. With no key at all, the mocked
+# lock is asked during setup and says 50.
+NO_LIMIT: dict[str, Any] = {}
 
 
-# -- Reserved slots --
+def _slot_field(result: dict[str, Any]) -> tuple[Any, Any]:
+    """The marker and the selector of the slot field."""
+    ((marker, selector),) = [
+        (key, value) for key, value in result["data_schema"].schema.items() if key == "slot"
+    ]
+    return marker, selector
 
 
 @pytest.mark.parametrize(
-    ("entry_options", "first"),
+    ("entry_options", "first", "last"),
     [
-        ({"slots": {}}, 3),
-        ({"slots": {}, CONF_RESERVED_SLOTS: 1}, 1),
-        ({"slots": {}, CONF_RESERVED_SLOTS: 2}, 2),
+        ({"slots": {}, "capabilities": NO_LIMIT}, 3, 999),
+        ({"slots": {}, "capabilities": FIFTY}, 3, 49),
+        ({"slots": {}, "capabilities": FIFTY, CONF_RESERVED_SLOTS: 1}, 1, 49),
+        ({"slots": {}, "capabilities": FIFTY, CONF_RESERVED_SLOTS: 2}, 2, 49),
     ],
 )
-async def test_set_pin_never_offers_reserved_slots(
-    hass: HomeAssistant, entry: MockConfigEntry, first: int
+async def test_set_pin_slot_is_an_empty_number_field(
+    hass: HomeAssistant, entry: MockConfigEntry, first: int, last: int
 ) -> None:
     result = await _open_step(hass, entry, "set_pin")
 
-    choices = [int(slot) for slot in _slot_choices(result)]
-    assert choices == list(range(first, first + 10))
+    marker, selector = _slot_field(result)
+    assert selector.serialize() == {
+        "selector": {"number": {"min": first, "max": last, "step": 1, "mode": "box"}}
+    }
+    # Nothing is filled in: a slot we know nothing about may hold a code.
+    assert marker.default is vol.UNDEFINED
+    assert _suggested(result) == {}
+
+
+@pytest.mark.parametrize("entry_options", [{"slots": {}, "capabilities": FIFTY}])
+async def test_set_pin_reaches_the_last_slot(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport
+) -> None:
+    result = await _open_step(hass, entry, "set_pin")
+    # As it comes from the frontend's JSON by way of the selector: a float.
+    result = await _submit(hass, result, {"slot": 49.0, "name": "Kari", "code": "1234"})
+    result = await _finish_progress(hass, result)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    ((_, params),) = transport.sent
+    assert params["user_id"] == 49
+    assert isinstance(params["user_id"], int)
+
+
+@pytest.mark.parametrize("slot", [-1, 0, 2, 4.5, 50, 999, float("inf"), float("nan")])
+@pytest.mark.parametrize("entry_options", [{"slots": {}, "capabilities": FIFTY}])
+async def test_set_pin_refuses_a_slot_outside_the_range(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport, slot: float
+) -> None:
+    result = await _open_step(hass, entry, "set_pin")
+
+    result = await _submit(hass, result, {"slot": slot, "name": "Kari", "code": "1234"})
+
+    assert result["step_id"] == "set_pin"
+    assert result["errors"] == {"slot": "invalid_pin_slot"}
+    assert _suggested(result)["name"] == "Kari"
+    assert transport.sent == []
+    translations = await async_get_translations(hass, "en", "options", {DOMAIN})
+    message = translations[f"component.{DOMAIN}.options.error.invalid_pin_slot"]
+    assert (
+        message.format(**result["description_placeholders"])
+        == "The slot must be a whole number between 3 and 49"
+    )
+
+
+async def test_set_pin_reports_both_fields_at_once(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    result = await _open_step(hass, entry, "set_pin")
+    result = await _submit(hass, result, {"slot": 1, "name": "Kari", "code": "12"})
+    assert result["errors"] == {"slot": "invalid_pin_slot", "code": "invalid_pin"}
+
+
+@pytest.mark.parametrize(
+    ("entry_options", "unknown"),
+    [({"slots": {}, "capabilities": NO_LIMIT}, True), ({"slots": {}, "capabilities": FIFTY}, False)],
+
+)
+async def test_set_pin_says_when_the_capacity_is_unknown(
+    hass: HomeAssistant, entry: MockConfigEntry, unknown: bool
+) -> None:
+    result = await _open_step(hass, entry, "set_pin")
+    text = result["description_placeholders"]["capacity_unknown"]
+    assert ("may refuse a high number" in text) is unknown
+    assert bool(text) is unknown
+
+
+@pytest.mark.parametrize("entry_options", [{"slots": {}, "capabilities": NO_LIMIT}])
+async def test_set_pin_can_send_slot_999_when_the_capacity_is_unknown(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport
+) -> None:
+    result = await _open_step(hass, entry, "set_pin")
+    result = await _submit(hass, result, {"slot": 999, "name": "Kari", "code": "1234"})
+    await _finish_progress(hass, result)
+    assert [params["user_id"] for _, params in transport.sent] == [999]
+
+
+@pytest.mark.parametrize(
+    "entry_options",
+    [
+        {
+            "slots": {
+                "1": {"name": "Admin", "has_pin": True},
+                "3": {"name": "Kari", "has_pin": True},
+                "17": {"name": "", "pin": "used", "has_pin": True},
+                "49": {"name": "Ola", "has_pin": False},
+                "666": {"name": "Tag", "has_pin": False},
+            },
+            "capabilities": FIFTY,
+        }
+    ],
+)
+async def test_set_pin_shows_the_known_slots_it_can_reach(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    result = await _open_step(hass, entry, "set_pin")
+    assert (
+        result["description_placeholders"]["known_slots"]
+        == "Slots with a name or a known PIN code: 3 Kari, 17, 49 Ola"
+    )
+
+
+async def test_set_pin_without_known_slots_says_so(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    result = await _open_step(hass, entry, "set_pin")
+    assert (
+        result["description_placeholders"]["known_slots"]
+        == "No user slot has a name or a known PIN code."
+    )
+
+
+# -- set_pin: replacing what a slot holds --
+
+SECRET = "83729164"
+SEND_SECRET = (SET_PIN_COMMAND, {"user_id": 4, "user_status": 1, "user_type": 0, "pin_code": SECRET})
+
+
+def _stored(name: str, pin: str) -> dict[str, Any]:
+    return {"slots": {"4": {"name": name, "pin": pin, "has_pin": pin in ("set", "used")}}}
+
+
+@pytest.mark.parametrize(
+    ("entry_options", "row"),
+    [
+        (_stored("Kari", "set"), "Slot 4: Kari (PIN active)"),
+        (_stored("", "set"), "Slot 4 (PIN active)"),
+        (_stored("Kari", "used"), "Slot 4: Kari (PIN used on the lock)"),
+        (_stored("", "used"), "Slot 4 (PIN used on the lock)"),
+        (_stored("Kari", "unknown"), "Slot 4: Kari (PIN status unknown)"),
+        (_stored("Ola", "unknown"), "Slot 4: Ola (PIN status unknown)"),
+        (_stored("Ola", "cleared"), "Slot 4: Ola (no PIN)"),
+    ],
+)
+async def test_set_pin_asks_before_replacing(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    transport: FakeTransport,
+    caplog: pytest.LogCaptureFixture,
+    row: str,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    result = await _open_step(hass, entry, "set_pin")
+    result = await _submit(hass, result, {"slot": 4, "name": "Kari", "code": SECRET})
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "set_pin_confirm"
+    assert result["errors"] == {}
+    assert result["description_placeholders"] == {"slot_status": row}
+    assert SECRET not in repr(result)
+    assert transport.sent == []
+
+    result = await _submit(hass, result, {})
+    result = await _finish_progress(hass, result)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert transport.sent == [SEND_SECRET]
+    assert entry.options["slots"]["4"] == {"name": "Kari", "pin": "set", "has_pin": True}
+    assert SECRET not in caplog.text
+
+
+@pytest.mark.parametrize("entry_options", [_stored("Kari", "cleared"), {"slots": {}}])
+@pytest.mark.parametrize("name", ["Kari", " Kari "])
+async def test_set_pin_does_not_ask_about_a_free_slot(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport, name: str
+) -> None:
+    result = await _open_step(hass, entry, "set_pin")
+    result = await _submit(hass, result, {"slot": 4, "name": name, "code": SECRET})
+    assert result["type"] is FlowResultType.SHOW_PROGRESS
+    await _finish_progress(hass, result)
+    assert transport.sent == [SEND_SECRET]
+    assert entry.options["slots"]["4"]["name"] == "Kari"
+
+
+@pytest.mark.parametrize("instant", [True, False])
+@pytest.mark.parametrize("entry_options", [_stored("Ola", "set")])
+async def test_a_confirmed_set_pin_is_sent_once_and_a_retry_once_more(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport, instant: bool
+) -> None:
+    """Through the confirmation, a failure and a retry.
+
+    When the task is done on the first call, HA routes on within the submit
+    of the confirmation and hands the next step that submit's empty input.
+    """
+    async def confirm(result: dict[str, Any]) -> dict[str, Any]:
+        assert result["step_id"] == "set_pin_confirm"
+        result = await _submit(hass, result, {})
+        return result if instant else await _finish_progress(hass, result)
+
+    transport.instant = instant
+    transport.result = SEND_UNREACHED
+    user_input = {"slot": 4, "name": "Kari", "code": SECRET}
+    result = await _open_step(hass, entry, "set_pin")
+    result = await confirm(await _submit(hass, result, user_input))
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "set_pin"
+    assert result["errors"] == {"base": "lock_unreachable"}
+    assert _suggested(result) == user_input
+    assert SECRET not in repr(result["description_placeholders"])
+    assert transport.sent == [SEND_SECRET]
+    assert entry.options["slots"]["4"] == {"name": "Ola", "pin": "set", "has_pin": True}
+
+    transport.result = SEND_DELIVERED
+    result = await confirm(await _submit(hass, result, user_input))
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert transport.sent == [SEND_SECRET] * 2
+    assert entry.options["slots"]["4"] == {"name": "Kari", "pin": "set", "has_pin": True}
+
+
+async def test_a_slot_used_while_the_form_is_open_is_asked_about(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport
+) -> None:
+    result = await _open_step(hass, entry, "set_pin")
+    entry.runtime_data.mark_pin_used(4)
+    result = await _submit(hass, result, {"slot": 4, "name": "Kari", "code": SECRET})
+    assert result["step_id"] == "set_pin_confirm"
+    assert transport.sent == []
+
+
+@pytest.mark.parametrize("entry_options", [_stored("Ola", "unknown")])
+async def test_a_slot_that_changes_during_the_confirmation_is_shown_again(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport
+) -> None:
+    result = await _open_step(hass, entry, "set_pin")
+    result = await _submit(hass, result, {"slot": 4, "name": "Kari", "code": SECRET})
+    await entry.runtime_data.set_slot_name(4, "Nils")
+
+    result = await _submit(hass, result, {})
+
+    assert result["step_id"] == "set_pin_confirm"
+    assert result["errors"] == {"base": "slot_changed"}
+    assert result["description_placeholders"] == {"slot_status": "Slot 4: Nils (PIN status unknown)"}
+    assert transport.sent == []
+
+    result = await _submit(hass, result, {})
+    await _finish_progress(hass, result)
+    assert transport.sent == [SEND_SECRET]
+
+
+@pytest.mark.parametrize("entry_options", [_stored("Ola", "set")])
+async def test_a_slot_emptied_during_the_confirmation_is_filled(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport
+) -> None:
+    result = await _open_step(hass, entry, "set_pin")
+    result = await _submit(hass, result, {"slot": 4, "name": "Kari", "code": SECRET})
+    entry.runtime_data.forget_slot(4)
+    result = await _submit(hass, result, {})
+    await _finish_progress(hass, result)
+    assert transport.sent == [SEND_SECRET]
+
+
+@pytest.mark.parametrize(
+    "entry_options",
+    [{"slots": {"60": {"name": "Ola", "pin": "set", "has_pin": True}}, "capabilities": NO_LIMIT}],
+)
+async def test_a_capacity_read_during_the_confirmation_counts(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport
+) -> None:
+    user_input = {"slot": 60, "name": "Kari", "code": SECRET}
+    result = await _open_step(hass, entry, "set_pin")
+    result = await _submit(hass, result, user_input)
+    assert result["step_id"] == "set_pin_confirm"
+    entry.runtime_data.lock_capabilities = dict(FIFTY)
+
+    result = await _submit(hass, result, {})
+
+    assert result["step_id"] == "set_pin"
+    assert result["errors"] == {"slot": "invalid_pin_slot"}
+    assert _suggested(result) == user_input
+    assert transport.sent == []
+
+
+# -- Reserved slots --
 
 
 @pytest.mark.parametrize(
@@ -526,7 +805,7 @@ async def test_set_pin_instant_task(
 ) -> None:
     transport.instant = True
     transport.result = outcome
-    user_input = {"slot": "5", "name": "Ola", "code": "56789"}
+    user_input = {"slot": 5, "name": "Ola", "code": "56789"}
     result = await _open_step(hass, entry, "set_pin")
 
     result = await hass.config_entries.options.async_configure(result["flow_id"], user_input)
@@ -797,15 +1076,13 @@ PIN_WITHOUT_A_NAME = {"slots": {"4": {"name": "", "has_pin": True}}}
 async def test_a_pin_without_a_name_is_not_listed_as_vacant(
     hass: HomeAssistant, entry: MockConfigEntry
 ) -> None:
-    """In View user slots, and in Set PIN, where it would invite overwriting a live code."""
+    """In View user slots, and in Set PIN, where it holds a live code."""
     result = await _open_step(hass, entry, "view_slots")
     lines = result["description_placeholders"]["slot_status"].split("\n")
     assert lines[3:] == ["Slot 4 (PIN active)"]
 
     result = await _open_step(hass, entry, "set_pin")
-    choices = _slot_choices(result)
-    assert choices["3"] == "Slot 3: Vacant"
-    assert choices["4"] == "Slot 4 (PIN active)"
+    assert result["description_placeholders"]["known_slots"].endswith(": 4")
 
 
 KNOWN_FAR_APART = {
@@ -903,7 +1180,7 @@ async def test_settings_rejects_out_of_bounds(hass: HomeAssistant, entry: MockCo
 @pytest.mark.parametrize(
     ("step", "user_input", "action", "saved"),
     [
-        ("set_pin", {"slot": "5", "name": "Ola", "code": "56789"}, "setting PIN", {"name": "Ola", "pin": "set", "has_pin": True}),
+        ("set_pin", {"slot": 5, "name": "Ola", "code": "56789"}, "setting PIN", {"name": "Ola", "pin": "set", "has_pin": True}),
         ("clear_pin", {"slot": "4"}, "clearing PIN", {"name": "Kari", "pin": "cleared", "has_pin": False}),
     ],
     ids=["set_pin", "clear_pin"],
@@ -934,7 +1211,7 @@ async def test_closing_the_dialog_lets_the_write_finish(
     transport.gate.set()
     await hass.async_block_till_done()
 
-    assert entry.options["slots"][user_input["slot"]] == saved
+    assert entry.options["slots"][str(user_input["slot"])] == saved
     assert f"Finished {action} on slot {user_input['slot']}" in caplog.text
 
 
@@ -951,7 +1228,7 @@ async def test_set_pin_failure_does_not_reach_clear_pin(
     called directly here. That is the object both paths once shared state on.
     """
     transport.result = SEND_UNREACHED
-    set_input = {"slot": "5", "name": "Ola", "code": "56789"}
+    set_input = {"slot": 5, "name": "Ola", "code": "56789"}
     result = await _open_step(hass, entry, "set_pin")
     flow = _flow(hass, result)
     result = await hass.config_entries.options.async_configure(result["flow_id"], set_input)
@@ -990,7 +1267,7 @@ async def test_concurrent_flows_keep_both_writes(
     set_result = await _open_step(hass, entry, "set_pin")
     clear_result = await _open_step(hass, entry, "clear_pin")
     set_result = await hass.config_entries.options.async_configure(
-        set_result["flow_id"], {"slot": "5", "name": "Ola", "code": "56789"}
+        set_result["flow_id"], {"slot": 5, "name": "Ola", "code": "56789"}
     )
     clear_result = await hass.config_entries.options.async_configure(clear_result["flow_id"], {"slot": "4"})
     assert set_result["type"] is FlowResultType.SHOW_PROGRESS
@@ -1065,7 +1342,7 @@ async def test_reload_during_a_write_keeps_it(
     transport.gate = asyncio.Event()
     result = await _open_step(hass, entry, "set_pin")
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"slot": "5", "name": "Ola", "code": "56789"}
+        result["flow_id"], {"slot": 5, "name": "Ola", "code": "56789"}
     )
     assert result["type"] is FlowResultType.SHOW_PROGRESS
 
@@ -1098,10 +1375,10 @@ async def test_concurrent_set_pin_flows_keep_their_own_input(
     first = await _open_step(hass, entry, "set_pin")
     second = await _open_step(hass, entry, "set_pin")
     first = await hass.config_entries.options.async_configure(
-        first["flow_id"], {"slot": "4", "name": "Kari", "code": "1234"}
+        first["flow_id"], {"slot": 4, "name": "Kari", "code": "1234"}
     )
     second = await hass.config_entries.options.async_configure(
-        second["flow_id"], {"slot": "5", "name": "Ola", "code": "56789"}
+        second["flow_id"], {"slot": 5, "name": "Ola", "code": "56789"}
     )
 
     transport.gate.set()

@@ -185,7 +185,10 @@ async def _flow_set_pin(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str
     flow = hass.config_entries.options
     result = await flow.async_init(entry.entry_id)
     result = await flow.async_configure(result["flow_id"], {"next_step_id": "set_pin"})
-    result = await flow.async_configure(result["flow_id"], {"slot": str(SLOT), "name": "Ola", "code": CODE})
+    result = await flow.async_configure(result["flow_id"], {"slot": SLOT, "name": "Ola", "code": CODE})
+    # The slot has a name, and whether it has a code is not known.
+    assert result["step_id"] == "set_pin_confirm"
+    result = await flow.async_configure(result["flow_id"], {})
     if result["type"] is FlowResultType.SHOW_PROGRESS:
         await hass.async_block_till_done(wait_background_tasks=True)
         result = await flow.async_configure(result["flow_id"])

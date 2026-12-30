@@ -90,7 +90,7 @@ lists an Onesti Products AS smart plug, `S4RX-110` "Relax", which passes the
 manufacturer filter and fails the cluster one. If a Keybox does answer with the
 cluster, the config flow offers it, and most of what follows holds: events
 decode as on a lock, and `reserved_slots` has to be set to 1, its minimum, since
-only slot 000 is reserved there, which starts the Set PIN list at 001. What
+only slot 000 is reserved there, which lets Set PIN code start at 001. What
 does not fit is `wake()`, which locks through ZHA's lock entity; on a Keybox that
 is a relock of a lid that relocks itself when shut. None of it has been tried.
 

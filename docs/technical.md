@@ -240,6 +240,8 @@ The config entry is at version 2.4. `async_migrate_entry` takes a 2.1 entry to 2
 
 In the options flow, a PIN write runs as its own task, and the progress task HA shows only waits for it through `asyncio.shield`. HA cancels the progress task when the dialog closes, and by then the command may have reached the lock, so cancelling it before the save would leave storage describing the old code. The write finishes on its own and logs its outcome, and the flow logs at info level when a dialog closes while a write is running.
 
+Set PIN code goes by `set_pin_confirm` when the slot is `set` or `used`, when it has a name and is `unknown`, and when its name is another than the one typed. The slot is read again when the confirmation is submitted, and shown once more if it has changed since the user saw it.
+
 ### Listener pattern
 
 The slot sensors register callbacks with `add_listener(callback)`. When slot data changes, the coordinator calls `_notify_listeners()`, which runs `async_write_ha_state()` in each sensor. The sensor platform registers one listener of its own, first, which adds and removes slot sensors.

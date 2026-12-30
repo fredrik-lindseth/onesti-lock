@@ -200,6 +200,26 @@ class TestNotifications:
         assert not same, f"{filename} still has the English {same}"
 
 
+class TestSetPin:
+    """The form has no list to pick from, so the text has to say what is known."""
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_the_form_shows_the_slots_and_the_range(self, filename):
+        step = _load(filename)["options"]["step"]["set_pin"]
+        assert _placeholders(step["description"]) == {"known_slots", "capacity_unknown"}
+        assert _placeholders(step["data_description"]["slot"]) == {"first", "last"}
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_the_confirmation_shows_only_the_slot(self, filename):
+        step = _load(filename)["options"]["step"]["set_pin_confirm"]
+        assert _placeholders(step["title"] + step["description"]) == {"slot_status"}
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_a_refused_slot_names_the_range(self, filename):
+        message = _load(filename)["options"]["error"]["invalid_pin_slot"]
+        assert _placeholders(message) == {"first", "last"}
+
+
 class TestOptionsMenu:
     """Notifications are behind the same menu as the PIN codes."""
 
@@ -420,7 +440,8 @@ class TestRuntimeKeysUsedInCode:
     def test_collector_finds_something(self):
         """Guard against the ast collector silently matching nothing."""
         keys = _keys_used_in_code()
-        assert "slot_vacant" in keys
+        assert "slots_known" in keys
+        assert "set_pin_capacity_unknown" in keys
         assert "slots_none_known" in keys
         assert "slot_label" in keys
         assert "slot_fallback_name" in keys

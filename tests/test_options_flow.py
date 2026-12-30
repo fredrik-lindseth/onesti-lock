@@ -33,6 +33,8 @@ class TestOptionsFlowErrorStrings:
         errors = _load_strings()["options"]["error"]
         for code in (
             "invalid_pin",
+            "invalid_pin_slot",
+            "slot_changed",
             "invalid_slot",
             "lock_unreachable",
             "lock_rejected",

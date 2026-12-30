@@ -92,7 +92,7 @@ After the first lock, newly paired ones turn up under **Discovered** on the inte
 
 Change the factory master code on the keypad before anything else. Everything below is under **Settings → Devices & Services → Onesti Lock → Configure**:
 
-- **Set PIN code**: pick one of the first ten user slots, enter a name and a code.
+- **Set PIN code**: enter a slot, a name and a code. Any user slot the lock has room for will do. You are asked first if Home Assistant knows of something in the slot. A code set at the lock or in an app that has not been used yet is replaced without a question.
 - **Clear PIN code**: removes the code from a slot. The name stays. The list has the slots with a code Home Assistant knows of, and the named ones where it does not know.
 - **Name a user slot**: any slot from 0 to 999, master slots included, for tags, fingerprints, the master code and so on. An empty name removes it.
 - **Forget a slot**: removes a slot's name, PIN status and sensor from Home Assistant, master slots included. Nothing is sent to the lock, so a code in the slot still opens the door.

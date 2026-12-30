@@ -15,7 +15,14 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.selector import SelectOptionDict, SelectSelector, SelectSelectorConfig
+from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+)
 
 from . import notifier, pin_rules, slot_state
 from .const import (
@@ -27,8 +34,8 @@ from .const import (
     DOMAIN,
     MAX_SLOTS,
     NOTIFY_LEVELS,
-    NUM_USER_SLOTS,
     PIN_CLEARED,
+    PIN_UNKNOWN,
     RESERVED_SLOTS_MAX,
     RESERVED_SLOTS_MIN,
     SUPPORTED_MODELS,
@@ -37,7 +44,6 @@ from .localize import (
     async_get_strings,
     format_pin_status,
     format_reserved_slot_row,
-    format_slot_label,
     format_slot_row,
 )
 from .notify_rules import Channel, parse_settings, stored_settings
@@ -361,6 +367,20 @@ class OnestiLockConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
+class _SlotSelector(NumberSelector):
+    """A number field that leaves the range check to the step.
+
+    The base class refuses a number outside min and max itself, with an
+    English "Value 60.0 is too large". The step refuses it with a translated
+    text that names the range.
+    """
+
+    def __call__(self, data: Any) -> float:
+        """Take any number."""
+        value: float = vol.Coerce(float)(data)
+        return value
+
+
 class OnestiLockOptionsFlow(OptionsFlow):
     """Options flow for Onesti Lock: PIN code management UI.
 
@@ -373,6 +393,8 @@ class OnestiLockOptionsFlow(OptionsFlow):
     def __init__(self) -> None:
         super().__init__()
         self._set_pin_input: dict[str, Any] | None = None
+        # The slot as the confirm step last showed it.
+        self._set_pin_shown: dict[str, Any] | None = None
         self._set_pin_task: asyncio.Task[_FormError | None] | None = None
         self._set_pin_error: _FormError | None = None
         self._clear_pin_input: dict[str, Any] | None = None
@@ -390,28 +412,23 @@ class OnestiLockOptionsFlow(OptionsFlow):
         low, high = pin_rules.pin_length_range(self._coordinator().lock_capabilities)
         return {"min": str(low), "max": str(high)}
 
-    def _build_set_pin_schema(
-        self,
-        strings: Mapping[str, str],
-        suggested: dict[str, Any] | None = None,
-    ) -> vol.Schema:
-        """Build set_pin form schema, optionally pre-filling values."""
+    def _set_pin_range(self) -> tuple[int, int]:
+        """First and last slot the Set PIN form takes."""
         coordinator = self._coordinator()
-        vacant = strings.get("slot_vacant", "Vacant")
-        first = coordinator.first_user_slot()
-        slot_options = {}
-        for i in range(first, first + NUM_USER_SLOTS):
-            slot_data = coordinator.get_slot(i)
-            name = slot_data["name"]
-            if not name and slot_data["has_pin"]:
-                # Not vacant: picking it replaces a code that opens the door.
-                slot_options[str(i)] = format_slot_row(strings, i, name, slot_data["pin"])
-            else:
-                slot_options[str(i)] = format_slot_label(strings, i, name or vacant)
+        return coordinator.first_user_slot(), coordinator.max_user_slot()
 
+    def _build_set_pin_schema(self, suggested: dict[str, Any] | None) -> vol.Schema:
+        """Build set_pin form schema, optionally pre-filling values.
+
+        The slot starts empty. Any number filled in for the user could be a
+        slot with a code Home Assistant has not seen used.
+        """
+        first, last = self._set_pin_range()
         schema = vol.Schema(
             {
-                vol.Required("slot", default=str(first)): vol.In(slot_options),
+                vol.Required("slot"): _SlotSelector(
+                    NumberSelectorConfig(min=first, max=last, step=1, mode=NumberSelectorMode.BOX)
+                ),
                 vol.Required("name"): str,
                 vol.Required("code"): str,
             }
@@ -419,6 +436,67 @@ class OnestiLockOptionsFlow(OptionsFlow):
         if suggested:
             schema = self.add_suggested_values_to_schema(schema, suggested)
         return schema
+
+    def _set_pin_errors(self, user_input: Mapping[str, Any]) -> dict[str, str]:
+        """Field errors for a submitted set_pin form, empty when it can be sent."""
+        errors: dict[str, str] = {}
+        slot = user_input["slot"]
+        first, last = self._set_pin_range()
+        # The selector hands over a float. Truncating 4.5 would write slot 4.
+        if not first <= slot <= last or slot != int(slot):
+            errors["slot"] = "invalid_pin_slot"
+        if not pin_rules.is_valid_pin(user_input["code"], self._coordinator().lock_capabilities):
+            errors["code"] = "invalid_pin"
+        return errors
+
+    async def _show_set_pin_form(
+        self,
+        suggested: dict[str, Any] | None = None,
+        errors: dict[str, str] | None = None,
+        error_placeholders: Mapping[str, str] | None = None,
+    ) -> ConfigFlowResult:
+        """The set_pin form, with the slots we know of and what we cannot know."""
+        strings = await async_get_strings(self.hass, self.hass.config.language)
+        coordinator = self._coordinator()
+        first, last = self._set_pin_range()
+        known = ", ".join(
+            f"{slot} {coordinator.get_slot(slot)['name']}".rstrip()
+            for slot in coordinator.known_slots()
+            if first <= slot <= last
+        )
+        if known:
+            known_slots = strings.get("slots_known", "Known slots: {slots}").format(slots=known)
+        else:
+            known_slots = strings.get("slots_none_known", "")
+        # The whole range is open only when the lock has reported no limit.
+        capacity_unknown = last == MAX_SLOTS - 1
+        return self.async_show_form(
+            step_id="set_pin",
+            data_schema=self._build_set_pin_schema(suggested),
+            errors=errors or {},
+            # Always sent, not only with an error: the frontend fills the
+            # ranges in the error texts from the form's placeholders.
+            description_placeholders={
+                **self._pin_length_placeholders(),
+                "first": str(first),
+                "last": str(last),
+                "known_slots": known_slots,
+                "capacity_unknown": strings.get("set_pin_capacity_unknown", "") if capacity_unknown else "",
+                **(error_placeholders or {}),
+            },
+        )
+
+    def _slot_to_replace(self, slot: int, name: str) -> dict[str, Any] | None:
+        """What we know of a slot that a new PIN would replace, or None.
+
+        A slot cleared from here that keeps its name is free to fill again.
+        """
+        data = self._coordinator().get_slot(slot)
+        if data["has_pin"] or (
+            data["name"] and (data["pin"] == PIN_UNKNOWN or data["name"] != name)
+        ):
+            return data
+        return None
 
     def _slot_row(self, strings: Mapping[str, str], slot: int, *, bold: bool = False) -> str:
         """One slot with its name and PIN status, for the slot lists.
@@ -551,45 +629,57 @@ class OnestiLockOptionsFlow(OptionsFlow):
             ],
         )
 
-    # -- Set PIN: form → progress → result --
+    # -- Set PIN: form → confirm, if the slot is taken → progress → result --
 
     async def async_step_set_pin(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Set a PIN code: show form, validate, start background task."""
-        errors: dict[str, str] = {}
-        suggested: dict[str, Any] | None = None
-        error_placeholders: dict[str, str] = {}
-
+        """Set a PIN code: show form, validate, ask or start the write."""
         # Returning from a failed progress step: show the error with the input
         # preserved. Checked before user_input, since HA can route back here
-        # with the submitted input still attached (see async_step_clear_pin).
+        # with submitted input still attached (see async_step_clear_pin). After
+        # a confirmation that input is the confirm step's empty form.
         if self._set_pin_error:
-            errors["base"] = self._set_pin_error.key
-            error_placeholders = self._set_pin_error.placeholders
-            suggested = self._set_pin_input
+            error = self._set_pin_error
             self._set_pin_error = None
-        elif user_input is not None:
-            if not pin_rules.is_valid_pin(
-                user_input["code"], self._coordinator().lock_capabilities
-            ):
-                errors["code"] = "invalid_pin"
-                suggested = user_input
-            else:
-                self._set_pin_input = user_input
-                return await self.async_step_set_pin_progress()
+            return await self._show_set_pin_form(
+                self._set_pin_input, {"base": error.key}, error.placeholders
+            )
+        if user_input is None:
+            return await self._show_set_pin_form()
+        if errors := self._set_pin_errors(user_input):
+            return await self._show_set_pin_form(user_input, errors)
+        self._set_pin_input = {
+            **user_input,
+            "slot": int(user_input["slot"]),
+            "name": user_input["name"].strip(),
+        }
+        return await self.async_step_set_pin_confirm()
 
-        # The schema builder is synchronous, so the strings are resolved here
-        # and passed in.
+    async def async_step_set_pin_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask before replacing what a slot holds, or go straight on.
+
+        The dialog can stand open for as long as the user likes, so everything
+        is read again on submit. Only what the user was shown is confirmed: a
+        slot that has changed since is shown once more.
+        """
+        inp = self._set_pin_input
+        assert inp is not None
+        if user_input is not None and (range_errors := self._set_pin_errors(inp)):
+            return await self._show_set_pin_form(inp, range_errors)
+
+        slot = inp["slot"]
+        current = self._slot_to_replace(slot, inp["name"])
+        if current is None or (user_input is not None and current == self._set_pin_shown):
+            return await self.async_step_set_pin_progress()
+
+        self._set_pin_shown = current
         strings = await async_get_strings(self.hass, self.hass.config.language)
         return self.async_show_form(
-            step_id="set_pin",
-            data_schema=self._build_set_pin_schema(strings, suggested),
-            errors=errors,
-            # Always sent, not only with the error: the frontend fills
-            # {min}-{max} in invalid_pin from the form's placeholders.
-            description_placeholders={
-                **self._pin_length_placeholders(),
-                **error_placeholders,
-            },
+            step_id="set_pin_confirm",
+            data_schema=vol.Schema({}),
+            errors={} if user_input is None else {"base": "slot_changed"},
+            description_placeholders={"slot_status": self._slot_row(strings, slot)},
         )
 
     async def async_step_set_pin_progress(
@@ -603,7 +693,7 @@ class OnestiLockOptionsFlow(OptionsFlow):
         if not self._set_pin_task:
             inp = self._set_pin_input
             assert inp is not None
-            slot = int(inp["slot"])
+            slot = inp["slot"]
             self._set_pin_task = self._start_write(
                 self._write(
                     "setting PIN",

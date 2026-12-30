@@ -224,7 +224,7 @@ Engelsk, norsk (bokmål), svensk og dansk. Sensortilstander, entitetsnavn, menye
 
 4. **RFID-brikker og fingeravtrykk** kan bare legges inn på tastaturet eller i BLE-appen, ikke over Zigbee.
 
-5. **Slots kan komme i utakt.** «Vis brukerslots» og slotsensorene viser det Home Assistant vet, ikke det som er i låsen. En kode som settes på tastaturet eller i en annen app, vises når den har åpnet døren. En kode som slettes der, oppdages ikke: sloten står som `set` eller `used` til du fjerner koden eller glemmer sloten her. At en kode byttes der, oppdages heller ikke. En slot kan også bli `used` rett etter at du fjernet koden. Da er koden brukt etterpå og virker fortsatt, eller så kom rapporten om en tidligere opplåsing sent. Prøv koden på tastaturet for å finne det ut, og fjern den på nytt hvis den virker.[^replay]
+5. **Slots kan komme i utakt.** «Vis brukerslots» og slotsensorene viser det Home Assistant vet, ikke det som er i låsen. En kode som settes på tastaturet eller i en annen app, vises når den har åpnet døren. En kode som slettes der, oppdages ikke: sloten står som `set` eller `used` til du fjerner koden eller glemmer sloten her. At en kode byttes der, oppdages heller ikke. **Sett PIN-kode** spør før den erstatter noe Home Assistant vet om, så en kode ingen har brukt ennå, blir erstattet uten spørsmål. En slot kan også bli `used` rett etter at du fjernet koden. Da er koden brukt etterpå og virker fortsatt, eller så kom rapporten om en tidligere opplåsing sent. Prøv koden på tastaturet for å finne det ut, og fjern den på nytt hvis den virker.[^replay]
 
 6. **Ingen fastvareoppdatering over Zigbee.** Modulen kan spørre etter en, men det finnes ingen fastvare til den i den felles zigbee-OTA-indeksen, så ZHA har ingenting å tilby.[^ota]
 

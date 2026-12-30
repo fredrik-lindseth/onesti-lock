@@ -224,7 +224,7 @@ English, Norwegian (bokmål), Swedish and Danish. Sensor states, entity names, t
 
 4. **RFID and fingerprint enrollment** only works from the keypad or the BLE app, not over Zigbee.
 
-5. **Slot state drift.** "View user slots" and the slot sensors show what Home Assistant knows, not what is on the lock. A code set on the keypad or in another app shows up when it has opened the door. A code that is deleted there is not noticed: the slot stays `set` or `used` until you clear or forget it here. A code that is changed there is not noticed either. A slot can also turn `used` right after you cleared it. Then the code was used after the clear and still works, or the report of an earlier unlock came late. Try the code on the keypad to find out, and clear it again if it works.[^replay]
+5. **Slot state drift.** "View user slots" and the slot sensors show what Home Assistant knows, not what is on the lock. A code set on the keypad or in another app shows up when it has opened the door. A code that is deleted there is not noticed: the slot stays `set` or `used` until you clear or forget it here. A code that is changed there is not noticed either. **Set PIN code** asks before it replaces something Home Assistant knows of, so a code nobody has used yet is replaced without a question. A slot can also turn `used` right after you cleared it. Then the code was used after the clear and still works, or the report of an earlier unlock came late. Try the code on the keypad to find out, and clear it again if it works.[^replay]
 
 6. **No OTA firmware updates over Zigbee.** The module can ask for them, but no firmware image for it exists in the community zigbee-OTA index, so ZHA has nothing to offer.[^ota]
 

@@ -383,12 +383,25 @@ class Driver:
         shown = set(result.get("menu_options", []))
         if shown != expected:
             raise CheckFailed(f"the menu shows {sorted(shown)}, translations describe {sorted(expected)}")
-        await self.api(
-            f"/api/config/config_entries/options/flow/{result['flow_id']}", method="DELETE"
-        )
+        flow = f"/api/config/config_entries/options/flow/{result['flow_id']}"
+        form = await self.api(flow, {"next_step_id": "set_pin"})
+        slot = next(field for field in form["data_schema"] if field["name"] == "slot")
+        # This lock has never answered, so every slot from the first user slot
+        # is open and the form says why.
+        number = {"min": 3, "max": 999, "step": 1, "mode": "box"}
+        if slot.get("selector") != {"number": number} or "default" in slot:
+            raise CheckFailed(f"the slot field in Set PIN is {slot}")
+        if not form["description_placeholders"].get("capacity_unknown"):
+            raise CheckFailed("Set PIN does not say that the number of slots is unknown")
+        # Refused before anything is sent, and by our own translated error.
+        refused = await self.api(flow, {"slot": 1000, "name": "Kari", "code": "1234"})
+        if refused.get("errors") != {"slot": "invalid_pin_slot"}:
+            raise CheckFailed(f"slot 1000 was answered with {refused.get('errors')}")
+        await self.api(flow, method="DELETE")
         self.record(
             "options_flow_opens",
-            "the PIN management menu opens with every option the translations name",
+            "the PIN management menu opens with every option the translations name, "
+            "and Set PIN takes a slot number within the range",
             menu_options=sorted(shown),
         )
 

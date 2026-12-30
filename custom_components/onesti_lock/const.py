@@ -52,7 +52,6 @@ MAX_SLOTS = 1000  # ZCL slots 0-999 (per Nimly manual)
 # cannot pick between them (issue #5), so 3 is the safe default and the user
 # lowers it per lock.
 SLOT_FIRST_USER = 3
-NUM_USER_SLOTS = 10  # Length of the Set PIN list, from the first user slot
 # Known model_id strings from zigbee-herdsman-converters (onesti.ts). This list
 # is informational: it labels the hardware we know about and lets config flow
 # warn about a model string nobody has seen before. It is not a discovery

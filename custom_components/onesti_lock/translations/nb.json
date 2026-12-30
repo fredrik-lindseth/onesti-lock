@@ -54,17 +54,21 @@
       },
       "set_pin": {
         "title": "Sett PIN-kode",
-        "description": "Velg slot, og skriv inn navn og PIN-kode. Slot-numrene er låsens egne brukerslots (ZCL DoorLock), og listen starter etter masterslotene som er satt under Innstillinger. Svarer låsen at den avviste koden, får du en feilmelding som sier hvorfor. Hvilke svar Nimly-låsene faktisk sender, er ikke sjekket på en ekte lås, så en avvist kode kan likevel se ut som satt. Prøv den nye koden på tastaturet. Sover låsen, går første forsøk ut på tid, og integrasjonen vekker den med en låsekommando. Da blir en ulåst dør låst fysisk, så lukk døren før du starter.",
+        "description": "{known_slots}\n\nKoder som er satt på låsen eller i en app, vises ikke før de er brukt. Har sloten en slik kode, blir den erstattet uten spørsmål. {capacity_unknown}\n\nSkriv inn slot, navn og PIN-kode. Slot-numrene er låsens egne brukerslots (ZCL DoorLock), og de starter etter masterslotene som er satt under Innstillinger. Svarer låsen at den avviste koden, får du en feilmelding som sier hvorfor. Hvilke svar Nimly-låsene faktisk sender, er ikke sjekket på en ekte lås, så en avvist kode kan likevel se ut som satt. Prøv den nye koden på tastaturet. Sover låsen, går første forsøk ut på tid, og integrasjonen vekker den med en låsekommando. Da blir en ulåst dør låst fysisk, så lukk døren før du starter.",
         "data": {
           "slot": "Brukerslot",
           "name": "Navn",
           "code": "PIN-kode"
         },
         "data_description": {
-          "slot": "Hvor på låsen koden lagres. Listen har ti slots og viser navnet på hver.",
+          "slot": "Hvor på låsen koden lagres, {first}-{last}.",
           "name": "Vises når noen bruker sloten. Navnet lagres i Home Assistant, ikke på låsen.",
           "code": "{min}-{max} siffer. Koden lagres på låsen, og integrasjonen tar ikke vare på den."
         }
+      },
+      "set_pin_confirm": {
+        "title": "Erstatte det som er i sloten?",
+        "description": "{slot_status}\n\nDen nye PIN-koden erstatter den som eventuelt er i sloten, og navnet du skrev inn, erstatter det gamle. Har sloten også en brikke eller et fingeravtrykk, er det ikke prøvd hva som skjer med dem.\n\nIngenting er sendt til låsen ennå. Vil du la sloten være som den er, lukker du dialogen."
       },
       "clear_pin": {
         "title": "Fjern PIN-kode",
@@ -131,6 +135,8 @@
     },
     "error": {
       "invalid_pin": "PIN-koden må være {min}-{max} siffer",
+      "invalid_pin_slot": "Slot må være et helt tall mellom {first} og {last}",
+      "slot_changed": "Sloten er endret siden du fikk spørsmålet. Se hva den har nå, før du går videre.",
       "invalid_slot": "Slot-nummer må være mellom 0 og 999",
       "lock_unreachable": "Fikk ikke kontakt med låsen. Vekk radioen ved å vri på vrideren, eller med en gyldig kode + # på tastaturet, som også låser opp døren. Å ta på tastaturet tenner bare lyset. Prøv så igjen.",
       "lock_rejected": "Låsen avviste kommandoen (status {status}). Sjekk slot og kode, og prøv igjen.",
@@ -347,7 +353,6 @@
   },
   "common": {
     "unknown_user": "Ukjent",
-    "slot_vacant": "Ledig",
     "slot_fallback_name": "Slot {slot}",
     "slot_fallback_master": "Master",
     "slot_label": "Slot {slot}: {name}",
@@ -356,7 +361,9 @@
     "slot_status_pin_unknown": "(ukjent PIN-status)",
     "slot_status_no_pin": "(ingen PIN)",
     "slot_status_master": "(master)",
+    "slots_known": "Slots med navn eller kjent PIN-kode: {slots}",
     "slots_none_known": "Ingen brukerslot har navn eller kjent PIN-kode.",
+    "set_pin_capacity_unknown": "Låsen har ikke oppgitt hvor mange slots den har, så den kan avvise et høyt nummer.",
     "lock_keypad": "{name} låste med kode",
     "unlock_keypad": "{name} låste opp med kode",
     "lock_fingerprint": "{name} låste med fingeravtrykk",

@@ -64,7 +64,7 @@ async def _pin_length_placeholders(hass: HomeAssistant, entry: MockConfigEntry) 
         result["flow_id"], {"next_step_id": "set_pin"}
     )
     assert result["type"] is FlowResultType.FORM
-    return result["description_placeholders"]
+    return {key: result["description_placeholders"][key] for key in ("min", "max")}
 
 
 # -- Events the decoder has to make sense of --

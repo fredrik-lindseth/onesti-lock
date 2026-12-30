@@ -92,7 +92,7 @@ Når den første låsen er på plass, dukker nye låser opp under **Oppdaget** p
 
 Bytt masterkoden fra fabrikken på tastaturet før du gjør noe annet. Alt nedenfor ligger under **Innstillinger → Enheter og tjenester → Onesti Lock → Konfigurer**:
 
-- **Sett PIN-kode**: velg en av de ti første brukerslotene, og skriv inn navn og kode.
+- **Sett PIN-kode**: skriv inn slot, navn og kode. Du kan bruke alle brukerslots låsen har plass til. Vet Home Assistant om noe i sloten, får du spørsmål først. En kode som er satt på låsen eller i en app og ikke er brukt ennå, blir erstattet uten spørsmål.
 - **Fjern PIN-kode**: fjerner koden fra en slot. Navnet blir stående. Listen har slots med en kode Home Assistant kjenner til, og slots med navn der den ikke vet.
 - **Navngi bruker**: alle slots fra 0 til 999, også masterslots. Bruk det for brikker, fingeravtrykk, masterkoden og så videre. Tomt navn fjerner navnet.
 - **Glem en slot**: fjerner navnet, PIN-statusen og sensoren til en slot fra Home Assistant, også for masterslots. Ingenting sendes til låsen, så en kode i sloten åpner fortsatt døren.

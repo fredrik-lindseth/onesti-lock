@@ -238,17 +238,17 @@ class TestAsyncGetStringsCache:
         first = asyncio.run(localize.async_get_strings(hass, "nb"))
         second = asyncio.run(localize.async_get_strings(hass, "nb"))
         assert first is second
-        assert first.get("slot_vacant")
+        assert first.get("slots_none_known")
 
     def test_cached_strings_are_read_only(self):
         hass = FakeHass()
         strings = asyncio.run(localize.async_get_strings(hass, "en"))
         with pytest.raises(TypeError):
-            strings["slot_vacant"] = "poisoned"
+            strings["slots_none_known"] = "poisoned"
 
     def test_languages_get_separate_entries(self):
         hass = FakeHass()
         en = asyncio.run(localize.async_get_strings(hass, "en"))
         nb = asyncio.run(localize.async_get_strings(hass, "no"))
         assert en is not nb
-        assert nb.get("slot_vacant") != en.get("slot_vacant")
+        assert nb.get("slots_none_known") != en.get("slots_none_known")

@@ -256,7 +256,7 @@ issue_registry.async_delete_issue = lambda hass, domain, issue_id: hass.issues.p
 event_helpers = _module("homeassistant.helpers.event")
 event_helpers.async_track_state_change_event = lambda hass, entity_ids, action: lambda: None
 
-# The notifications form in config_flow.py is driven in tests_ha, where the
+# The forms in config_flow.py are driven in tests_ha, where the
 # real selectors validate it.
 selector = _module("homeassistant.helpers.selector")
 
@@ -267,7 +267,10 @@ class SelectSelector:
 
 
 selector.SelectSelector = SelectSelector
+selector.NumberSelector = type("NumberSelector", (SelectSelector,), {})
+selector.NumberSelectorMode = types.SimpleNamespace(BOX="box")
 # TypedDicts in Home Assistant, so dicts at runtime.
+selector.NumberSelectorConfig = dict
 selector.SelectSelectorConfig = dict
 selector.SelectOptionDict = dict
 

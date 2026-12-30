@@ -159,7 +159,8 @@ async def test_services_outlive_every_entry(hass: HomeAssistant, mock_zha) -> No
     assert set(hass.services.async_services().get(DOMAIN, {})) == SERVICES
     with pytest.raises(HomeAssistantError) as excinfo:
         await hass.services.async_call(DOMAIN, "set_name", {"slot": 5, "name": "Kari"}, blocking=True)
-    assert excinfo.value.translation_key == "lock_not_found"
+    # Two locks are still configured, so the call has to say which one it means.
+    assert excinfo.value.translation_key == "multiple_locks"
 
 
 async def test_services_find_only_loaded_locks(hass: HomeAssistant, mock_zha) -> None:

@@ -1,7 +1,7 @@
 """Which lock a service call reaches: device_id, ieee, or the only lock.
 
 Runs the real handlers from services.py under the shared stubs, with a fake
-hass that holds any number of loaded locks and a device registry. The
+hass that holds any number of locks and a device registry. The
 coordinators record what they are asked to do, so every test can assert
 that a refused call touched no lock at all. tests_ha/test_services.py runs
 the same lookup against a real Home Assistant.
@@ -12,6 +12,7 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ServiceValidationError
 
 from .conftest import load_component_module
@@ -78,12 +79,28 @@ class FakeServiceRegistry:
 
 
 class FakeConfigEntries:
-    def __init__(self, coordinators):
+    def __init__(self, coordinators, not_loaded):
         self._entries = [
-            SimpleNamespace(runtime_data=c, entry_id=c.entry.entry_id) for c in coordinators
+            SimpleNamespace(
+                runtime_data=c,
+                entry_id=c.entry.entry_id,
+                state=ConfigEntryState.LOADED,
+                data={"ieee": c.ieee},
+            )
+            for c in coordinators
+        ]
+        # No runtime_data: reading it off such an entry is an error in HA too.
+        self._entries += [
+            SimpleNamespace(
+                entry_id=_entry_id(ieee),
+                state=ConfigEntryState.SETUP_RETRY,
+                data={"ieee": ieee},
+            )
+            for ieee in not_loaded
         ]
 
-    def async_loaded_entries(self, domain):
+    def async_entries(self, domain, include_ignore=True):
+        assert not include_ignore
         return list(self._entries) if domain == DOMAIN else []
 
 
@@ -115,10 +132,10 @@ SERVICE_CALLS = {
 }
 
 
-def _setup(*ieees):
+def _setup(*ieees, not_loaded=()):
     coordinators = [FakeCoordinator(ieee) for ieee in ieees]
     hass = SimpleNamespace(
-        config_entries=FakeConfigEntries(coordinators),
+        config_entries=FakeConfigEntries(coordinators, not_loaded),
         services=FakeServiceRegistry(),
         device_registry=FakeDeviceRegistry(DEVICES),
     )
@@ -194,7 +211,33 @@ class TestLockLookup:
         assert error.translation_key == "lock_not_found"
         assert front.calls == []
 
-    def test_no_lock_loaded(self, service):
+    def test_a_lock_that_is_not_loaded_still_makes_the_target_ambiguous(self, service):
+        handlers, (back,) = _setup(BACK, not_loaded=[FRONT])
+        error = _refused(handlers, service)
+        assert error.translation_key == "multiple_locks"
+        assert error.translation_placeholders == {"ieees": f"{FRONT}, {BACK}"}
+        assert back.calls == []
+
+    def test_naming_the_loaded_lock_works_while_the_other_is_not(self, service):
+        handlers, (back,) = _setup(BACK, not_loaded=[FRONT])
+        _call(handlers, service, ieee=BACK)
+        _call(handlers, service, device_id="back_device")
+        assert back.calls == [(service, 5)] * 2
+
+    @pytest.mark.parametrize(
+        ("target", "key"),
+        [({"ieee": FRONT}, "lock_not_found_ieee"), ({"device_id": "front_device"}, "lock_not_found")],
+    )
+    def test_naming_the_lock_that_is_not_loaded(self, service, target, key):
+        handlers, (back,) = _setup(BACK, not_loaded=[FRONT])
+        assert _refused(handlers, service, **target).translation_key == key
+        assert back.calls == []
+
+    def test_the_only_lock_is_not_loaded(self, service):
+        handlers, _ = _setup(not_loaded=[FRONT])
+        assert _refused(handlers, service).translation_key == "lock_not_found"
+
+    def test_no_lock_configured(self, service):
         handlers, _ = _setup()
         error = _refused(handlers, service)
         assert error.translation_key == "lock_not_found"

@@ -11,6 +11,7 @@ on how zha.py reaches ZHA.
 from __future__ import annotations
 
 import pytest
+from homeassistant.config_entries import SOURCE_IGNORE, ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
@@ -176,6 +177,63 @@ async def test_one_lock_needs_no_target(hass: HomeAssistant, mock_zha) -> None:
     await _set_name(hass)
 
     assert _named(entry)
+
+
+async def _refused_without_a_target(hass: HomeAssistant) -> ServiceValidationError:
+    with pytest.raises(ServiceValidationError) as excinfo:
+        await hass.services.async_call(
+            DOMAIN, "set_pin", {"slot": 5, "name": "Kari", "code": "1234"}, blocking=True
+        )
+    return excinfo.value
+
+
+async def test_a_retrying_lock_still_needs_a_target(hass: HomeAssistant, mock_zha, two_locks) -> None:
+    """The code meant for the front door must not go to the back door."""
+    (front, _), (back, back_transport) = two_locks
+    del mock_zha.device_proxies[LOCK_IEEE]
+    await hass.config_entries.async_reload(front.entry_id)
+    assert front.state is ConfigEntryState.SETUP_RETRY
+
+    err = await _refused_without_a_target(hass)
+
+    assert err.translation_key == "multiple_locks"
+    assert err.translation_placeholders == {"ieees": f"{LOCK_IEEE}, {SECOND_LOCK_IEEE}"}
+    assert back_transport.sent == []
+
+    await _set_name(hass, ieee=SECOND_LOCK_IEEE)
+    assert _named(back)
+    await hass.config_entries.async_unload(front.entry_id)
+
+
+async def test_a_disabled_lock_still_needs_a_target(hass: HomeAssistant, two_locks) -> None:
+    (front, _), (_, back_transport) = two_locks
+    await hass.config_entries.async_set_disabled_by(front.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+
+    err = await _refused_without_a_target(hass)
+
+    assert err.translation_key == "multiple_locks"
+    assert LOCK_IEEE in str(err)
+    assert back_transport.sent == []
+
+
+async def test_an_ignored_discovery_is_not_a_lock(hass: HomeAssistant, mock_zha) -> None:
+    entry, _ = await _setup_lock(hass, LOCK_IEEE)
+    MockConfigEntry(domain=DOMAIN, unique_id=SECOND_LOCK_IEEE, source=SOURCE_IGNORE).add_to_hass(hass)
+
+    await _set_name(hass)
+
+    assert _named(entry)
+
+
+async def test_a_lock_without_a_stored_address_is_listed_by_title(hass: HomeAssistant, mock_zha) -> None:
+    """An entry from a newer major version does not load, and may look different."""
+    await _setup_lock(hass, LOCK_IEEE)
+    MockConfigEntry(domain=DOMAIN, version=3, title="Back door", data={}).add_to_hass(hass)
+
+    err = await _refused_without_a_target(hass)
+
+    assert err.translation_placeholders == {"ieees": f"{LOCK_IEEE}, Back door"}
 
 
 async def test_invalid_pin_names_the_lock_s_range(hass: HomeAssistant, mock_zha) -> None:

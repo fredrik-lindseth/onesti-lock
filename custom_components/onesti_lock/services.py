@@ -6,13 +6,14 @@ from collections.abc import Awaitable
 from typing import TYPE_CHECKING
 
 import homeassistant.helpers.config_validation as cv
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.service import async_register_admin_service
 
 from . import pin_rules
-from .const import DOMAIN, MAX_SLOTS
+from .const import CONF_IEEE, DOMAIN, MAX_SLOTS
 from .coordinator import OnestiCoordinator
 from .redact import redact_digits
 from .zha import Delivery, SendOutcome
@@ -156,15 +157,20 @@ def _get_coordinator(hass: HomeAssistant, call: ServiceCall) -> OnestiCoordinato
     """The lock a service call targets.
 
     device_id wins over ieee when both are given. Without either, the call
-    only goes through when exactly one lock is loaded: with two or more,
+    only goes through when exactly one lock is configured: with two or more,
     guessing would program a code into the wrong door.
 
-    Only loaded entries count. A lock whose entry is still setting up or
-    retrying has no working transport yet, so it is reported as not found
-    rather than handed a command that cannot reach it.
+    Every configured lock counts there, loaded or not. One that is retrying
+    or disabled is still a door the caller may have meant, and the other must
+    not get its code meanwhile. An ignored discovery is not a lock.
+
+    Only a loaded lock is returned. The others have no working transport, so
+    they are reported as not found rather than handed a command that cannot
+    reach them.
     """
+    entries = hass.config_entries.async_entries(DOMAIN, include_ignore=False)
     coordinators: list[OnestiCoordinator] = [
-        entry.runtime_data for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+        entry.runtime_data for entry in entries if entry.state is ConfigEntryState.LOADED
     ]
 
     device_id = call.data.get(ATTR_DEVICE_ID)
@@ -182,10 +188,9 @@ def _get_coordinator(hass: HomeAssistant, call: ServiceCall) -> OnestiCoordinato
             raise _lock_not_found_ieee(ieee)
         return coordinator
 
-    if not coordinators:
-        raise _lock_not_found()
-    if len(coordinators) > 1:
-        ieees = ", ".join(sorted(c.ieee for c in coordinators))
+    if len(entries) > 1:
+        # An entry from a newer major version may keep its address elsewhere.
+        ieees = ", ".join(sorted(entry.data.get(CONF_IEEE) or entry.title for entry in entries))
         raise ServiceValidationError(
             f"More than one Onesti lock is set up ({ieees}). Pick the lock "
             "with device_id or ieee.",
@@ -193,6 +198,8 @@ def _get_coordinator(hass: HomeAssistant, call: ServiceCall) -> OnestiCoordinato
             translation_key="multiple_locks",
             translation_placeholders={"ieees": ieees},
         )
+    if not coordinators:
+        raise _lock_not_found()
     return coordinators[0]
 
 

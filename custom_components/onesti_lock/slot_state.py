@@ -82,6 +82,16 @@ def with_pin_set(name: str) -> SlotData:
     return _record(name, PIN_SET)
 
 
+def with_pin_unconfirmed(slot: SlotData | None) -> SlotData:
+    """A Set PIN went out and the lock never answered.
+
+    It may have taken the code, so a slot cleared from here is no longer known
+    to be without one. A slot that had a code still has one, old or new.
+    """
+    slot = slot or _EMPTY
+    return _record(slot["name"], PIN_UNKNOWN if slot["pin"] == PIN_CLEARED else slot["pin"])
+
+
 def with_pin_cleared(slot: SlotData | None) -> SlotData:
     """The lock took a clear from Home Assistant. The name stays."""
     return _record((slot or _EMPTY)["name"], PIN_CLEARED)

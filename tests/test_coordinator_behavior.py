@@ -388,6 +388,29 @@ class TestPinUsed:
         asyncio.run(scenario())
         assert entry.options["slots"] == {"5": {"name": "", "pin": "used", "has_pin": True}}
 
+    @pytest.mark.parametrize(
+        ("result", "pin"), [(UNREACHED, "unknown"), (zha_mod.rejected(0x0005, object(), 1), "cleared")]
+    )
+    def test_only_a_refused_set_pin_leaves_a_slot_cleared(self, result, pin):
+        """Without an answer the lock may have the code, so "cleared" is a guess."""
+
+        class Answering(GatedTransport):
+            async def send(self, command, params):
+                await super().send(command, params)
+                return result
+
+        transport = Answering()
+        transport.gate.set()
+        stored = {"5": {"name": "Kari", "pin": "cleared", "has_pin": False}}
+        _hass, entry, coord = _make_coordinator({"slots": stored}, transport=transport)
+        heard = []
+        coord.add_listener(lambda: heard.append(coord.get_slot(5)["pin"]))
+
+        asyncio.run(coord.set_pin(5, "Ola", "1234"))
+
+        assert entry.options["slots"] == {"5": {"name": "Kari", "pin": pin, "has_pin": False}}
+        assert heard == (["unknown"] if pin == "unknown" else [])
+
     @pytest.mark.parametrize("operation", ["clear_pin", "clear_slot"])
     def test_an_unlock_right_after_a_clear_counts(self, operation):
         """send() takes an unreadable answer as delivered, and then this is the

@@ -477,8 +477,9 @@ class OnestiCoordinator:
 
     # Each PIN operation returns the transport's outcome, and local state
     # changes only when it was delivered. A refusal leaves the slot as the
-    # lock still has it. One that is refused here raises an error from
-    # pin_rules and sends nothing.
+    # lock still has it. The exception is a set that got no answer: a cleared
+    # slot may have a code after it, so its status becomes unknown.
+    # One that is refused here raises an error from pin_rules and sends nothing.
     #
     # `seen` is the slot as a dialog showed it to the user, from slot_target().
     # The services leave it out, and then the slot is written whatever it holds.
@@ -515,6 +516,14 @@ class OnestiCoordinator:
                 self._put_slot(slot, slot_state.with_pin_set(name))
                 self._save_slots()
                 self._notify_listeners()
+            elif outcome.delivery is Delivery.UNREACHED:
+                self._load_slots()
+                stored = self._slots.get(str(slot))
+                unconfirmed = slot_state.with_pin_unconfirmed(stored)
+                if stored is not None and unconfirmed != stored:
+                    self._put_slot(slot, unconfirmed)
+                    self._save_slots()
+                    self._notify_listeners()
             return outcome
 
     async def clear_pin(self, slot: int, *, seen: SlotTarget | None = None) -> SendOutcome:

@@ -25,11 +25,11 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 ### Bug fixes
 
 - **A PIN no longer goes to the other door when one lock is unavailable.** With two locks set up and one of them not running, an action without `device_id` or `ieee` went to the one that was. It is now refused, and the error lists both. <!--short-->
-- **The actions refuse a slot number that is not whole.** Slot 5.9 was read as slot 5, and `true` as slot 1. <!--short-->
+- **The actions refuse a slot number that is not whole.** Slot 5.9 was read as slot 5, and `true` as slot 1.
 - **A PIN command does not go to a lock you have removed or given a new Connect Module.** A command that waited for a sleeping lock was sent anyway, and the result was stored as if the new module had received it. Now it is not sent. If it had already gone to the old module, the result is not stored and the dialog says so. An open Configure dialog ends instead of going on with the new module. <!--short-->
 - **A failed Clear PIN code is always told.** If the slot had left the list in the meantime, the dialog said that no slot had a PIN code, and not that the code may still open the door. <!--short-->
 - **A Configure dialog says why when the lock stops running.** Going on in an open dialog gave "Unknown error". <!--short-->
-- **A new Connect Module is asked how many codes it takes.** The highest slot and the PIN length of the old one were kept. <!--short-->
+- **A new Connect Module is asked how many codes it takes.** The highest slot and the PIN length of the old one were kept.
 - **The forms under Configure only take whole numbers.** Through Home Assistant's API, 1.9 was read as 1, and so was `true`.
 
 ## [1.6.0] - 2026-12-29

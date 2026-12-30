@@ -46,6 +46,7 @@
           "set_pin": "Set PIN code",
           "clear_pin": "Clear PIN code",
           "name_slot": "Name a user slot",
+          "forget_slot": "Forget a slot",
           "view_slots": "View user slots",
           "notifications": "Notifications",
           "settings": "Settings"
@@ -53,31 +54,35 @@
       },
       "set_pin": {
         "title": "Set PIN code",
-        "description": "Pick a slot, then enter a name and a PIN code. Slot numbers are the lock's own user slots (ZCL DoorLock), and the list starts after the master slots set under Settings. If the lock answers that it refused the code, you get an error saying why. Which answers Nimly locks actually send has not been checked on a real lock, so a refused code may still look set: try the new code on the keypad. If the lock is asleep, the first attempt times out and the integration wakes it with a lock command, which physically locks an unlocked door. Close the door before you start.",
+        "description": "{known_slots}\n\nCodes set at the lock or in an app are not shown before they have been used. If the slot holds such a code, the new one replaces it without asking. {capacity_unknown}\n\nEnter a slot, a name and a PIN code. Slot numbers are the lock's own user slots (ZCL DoorLock), and they start after the master slots set under Settings. If the lock answers that it refused the code, you get an error saying why. Which answers Nimly locks actually send has not been checked on a real lock, so a refused code may still look set: try the new code on the keypad. If the lock is asleep, the first attempt times out and the integration wakes it with a lock command, which physically locks an unlocked door. Close the door before you start.",
         "data": {
           "slot": "User slot",
           "name": "Name",
           "code": "PIN code"
         },
         "data_description": {
-          "slot": "Where on the lock the code is stored. The list has ten slots and shows the name on each.",
+          "slot": "Where on the lock the code is stored, {first}-{last}.",
           "name": "Shown when someone uses the slot. The name is stored in Home Assistant, not on the lock.",
           "code": "{min}-{max} digits. The code is stored on the lock, and this integration does not save it."
         }
       },
+      "set_pin_confirm": {
+        "title": "Replace what is in the slot?",
+        "description": "{slot_status}\n\nThe new PIN code replaces the one in the slot, if there is one, and the name you entered replaces the old name. If the slot also has a tag or a fingerprint, what happens to that has not been tried.\n\nNothing has been sent to the lock yet. To leave the slot as it is, close this dialog."
+      },
       "clear_pin": {
         "title": "Clear PIN code",
-        "description": "Pick the user whose PIN code to remove. Only slots with a PIN code are listed. The name stays, so remove it under Name a user slot if the slot is no longer in use. If the lock is asleep, the integration wakes it with a lock command, which physically locks an unlocked door.",
+        "description": "Pick the user whose PIN code to remove. The list has the slots with a PIN code Home Assistant knows of, and the slots with a name where it does not know if there is one. The name stays, so remove it under Name a user slot if the slot is no longer in use. If the lock is asleep, the integration wakes it with a lock command, which physically locks an unlocked door.",
         "data": {
           "slot": "User"
         },
         "data_description": {
-          "slot": "Slots where a code was set from Home Assistant. A code set on the keypad is not listed."
+          "slot": "The text in brackets says what Home Assistant knows. A code set on the keypad or in an app is listed once it has opened the door, or once its slot has a name. A slot of unknown status may hold only a tag or a fingerprint. What clearing the PIN code does to those has not been tried."
         }
       },
       "name_slot": {
         "title": "Name a user slot",
-        "description": "Give a slot (0-999) a name. Use it for RFID tags, fingerprints, the master codes and anything else not set through the PIN menu. A named slot outside the ten in the list gets a sensor of its own. Leave the name empty to remove it.",
+        "description": "Give a slot (0-999) a name. Use it for RFID tags, fingerprints, the master codes and anything else not set through the PIN menu. A named slot gets a sensor of its own. Leave the name empty to remove it.",
         "data": {
           "slot": "Slot number",
           "name": "Name"
@@ -87,9 +92,19 @@
           "name": "Shown when someone uses the slot. The name is stored in Home Assistant, not on the lock."
         }
       },
+      "forget_slot": {
+        "title": "Forget a slot",
+        "description": "Removes the slot's name, PIN status and sensor from Home Assistant. Nothing is sent to the lock, so a PIN code, tag or fingerprint in the slot keeps opening the door. To take away someone's access, use Clear PIN code first. Master codes cannot be cleared from here, only changed on the lock. If a code in the slot is used again, the slot comes back.",
+        "data": {
+          "slot": "Slot"
+        },
+        "data_description": {
+          "slot": "Every slot with a name or a known PIN code, master slots included."
+        }
+      },
       "view_slots": {
         "title": "User slots",
-        "description": "{slot_status}"
+        "description": "The master slots, and the user slots with a name or a PIN code Home Assistant knows of.\n\n{slot_status}"
       },
       "notifications": {
         "title": "Notifications",
@@ -120,7 +135,9 @@
     },
     "error": {
       "invalid_pin": "PIN code must be {min}-{max} digits",
-      "invalid_slot": "Slot number must be between 0 and 999",
+      "invalid_pin_slot": "The slot must be a whole number between {first} and {last}",
+      "slot_changed": "The slot has changed, or may have, since you opened the form, so nothing was done. Look at what it holds now before you go on.",
+      "invalid_slot": "The slot must be a whole number between 0 and 999",
       "lock_unreachable": "Could not reach the lock. Wake the radio by turning the knob, or with a valid code + # on the keypad, which also unlocks the door. Touching the keypad only lights it up. Then try again.",
       "lock_rejected": "The lock refused the command (status {status}). Check the slot and the code, then try again.",
       "lock_rejected_duplicate": "The lock refused the code because another slot already uses it. Pick a different code.",
@@ -128,8 +145,17 @@
       "unknown": "An unexpected error occurred. Check the logs."
     },
     "abort": {
-      "no_active_slots": "No active PIN codes to remove",
-      "lock_not_loaded": "This lock is not running right now, so users, PIN codes, notifications and settings cannot be changed. The integration page says why. If Home Assistant cannot find the lock among its Zigbee devices, setup is retried until it is back."
+      "no_active_slots": "No user slot has a PIN code that Home Assistant knows of, or a name with an unknown PIN status",
+      "no_known_slots": "No slot has a name or a known PIN code, so there is nothing to forget.",
+      "lock_not_loaded": "This lock is not running right now, so users, PIN codes, notifications and settings cannot be changed. The integration page says why. If Home Assistant cannot find the lock among its Zigbee devices, setup is retried until it is back.",
+      "lock_gone": "This lock was removed from the integration, or set to another Zigbee module, while the dialog was open. Nothing was sent to a lock, and nothing was changed. Open Configure again to go on with the module the lock has now.",
+      "lock_gone_sent": "This lock was removed from the integration, or set to another Zigbee module, after the command had gone to the old module. Home Assistant has not stored the result and does not know whether the lock carried it out. Nothing was sent to the new module. Try the code on the keypad to find out what works.",
+      "set_pin_failed": "The PIN code was not set, or the lock did not confirm it. The lock has also stopped running here, so the form cannot be shown again. The integration page says why. Try the code on the keypad to find out whether it works.",
+      "slot_changed": "The slot you picked has changed and can no longer be cleared from here. Nothing was sent to the lock, so a PIN code in the slot may still open the door.",
+      "invalid_pin_slot": "The slot you picked is now a reserved master slot. Nothing was sent to the lock, so the PIN code in it may still open the door. The slots that can be cleared start at {first}. Change that under Settings.",
+      "lock_unreachable": "Could not reach the lock, so the PIN code was not confirmed cleared and may still open the door. Wake the radio by turning the knob, or with a valid code + # on the keypad, which also unlocks the door. Then try Clear PIN code again. If the slot is not in the list, give it a name first, or change the number of master slots under Settings.",
+      "lock_rejected": "The lock refused to clear the PIN code (status {status}), so the code may still open the door. Try Clear PIN code again. If the slot is not in the list, give it a name first, or change the number of master slots under Settings.",
+      "unknown": "An unexpected error occurred, and the PIN code may still open the door. Check the logs."
     }
   },
   "selector": {
@@ -144,7 +170,18 @@
   "entity": {
     "sensor": {
       "slot": {
-        "name": "Slot {slot}"
+        "name": "Slot {slot}",
+        "state_attributes": {
+          "pin_status": {
+            "name": "PIN status",
+            "state": {
+              "set": "Set from Home Assistant",
+              "used": "Used on the lock",
+              "cleared": "Cleared from Home Assistant",
+              "unknown": "Unknown"
+            }
+          }
+        }
       },
       "last_activity": {
         "name": "Last activity"
@@ -193,6 +230,12 @@
     },
     "lock_not_in_zha": {
       "message": "The lock {ieee} is not among the devices in Zigbee Home Automation (ZHA). If it was removed or its Zigbee module replaced, pair it there again. Setup is retried until the lock is back."
+    },
+    "lock_gone": {
+      "message": "The lock was removed from the integration, or set to another Zigbee module, while the command waited. Nothing was sent."
+    },
+    "lock_gone_sent": {
+      "message": "The lock was removed from the integration, or set to another Zigbee module, after the command had gone to the old module. Home Assistant has not stored the result. Try the code on the keypad to find out what works."
     }
   },
   "issues": {
@@ -283,7 +326,7 @@
     },
     "set_name": {
       "name": "Set slot name",
-      "description": "Set or change the name for a slot without changing the PIN. A slot outside the ten that always have a sensor gets one while it has a name or a PIN. Only administrators can use this action.",
+      "description": "Set or change the name for a slot without changing the PIN. A slot has a sensor while it has a name or a PIN. Only administrators can use this action.",
       "fields": {
         "slot": {
           "name": "Slot",
@@ -324,13 +367,18 @@
   },
   "common": {
     "unknown_user": "Unknown",
-    "slot_vacant": "Vacant",
     "slot_fallback_name": "Slot {slot}",
     "slot_fallback_master": "Master",
     "slot_label": "Slot {slot}: {name}",
     "slot_status_pin_active": "(PIN active)",
+    "slot_status_pin_used": "(PIN used on the lock)",
+    "slot_status_pin_unknown": "(PIN status unknown)",
     "slot_status_no_pin": "(no PIN)",
     "slot_status_master": "(master)",
+    "slots_known": "Slots {first}-{last} with a name or a known PIN code: {slots}",
+    "slots_none_known": "No user slot has a name or a known PIN code.",
+    "slots_none_known_in_range": "No slot from {first} to {last} has a name or a known PIN code.",
+    "set_pin_capacity_unknown": "The lock has not said how many slots it has, so it may refuse a high number.",
     "lock_keypad": "{name} locked with code",
     "unlock_keypad": "{name} unlocked with code",
     "lock_fingerprint": "{name} locked with fingerprint",

@@ -159,6 +159,7 @@ def zigbee_reports(data: bytes) -> None:
 
     fired: list[dict[str, object]] = []
     shown: list[tuple[object, ...]] = []
+    used: list[int] = []
     cluster = _Cluster()
     coordinator = SimpleNamespace(
         ieee="00:00:00:00:00:00:00:00",
@@ -169,6 +170,7 @@ def zigbee_reports(data: bytes) -> None:
         wake_echo_pending=lambda: bool(data[2] & 0x80),
         update_activity=lambda *activity: shown.append(activity),
         notify_activity=lambda decoded, *, system_lock: None,
+        mark_pin_used=used.append,
     )
     hass = SimpleNamespace(bus=SimpleNamespace(async_fire=lambda name, event: fired.append(event)))
 
@@ -189,12 +191,18 @@ def zigbee_reports(data: bytes) -> None:
 
     if attribute != events.ATTR_OPERATION_EVENT:
         # 0x0101 is the last PIN used. Nothing but the operation event may
-        # reach the log, the event bus or the sensor.
-        assert not records.lines and not fired and not shown
+        # reach the log, the event bus, the sensor or storage.
+        assert not records.lines and not fired and not shown and not used
         return
     for event in fired:
         assert event["user_slot"] is None or 0 <= event["user_slot"] <= 0xFFFF
     assert len(shown) <= len(fired) <= 1
+    # Only a keypad unlock on a slot a lock can have is stored.
+    assert used == [
+        event["user_slot"]
+        for event in fired
+        if (event["action"], event["source"]) == ("unlock", "keypad") and event["user_slot"] <= 999
+    ]
 
 
 TARGETS: dict[str, Callable[[bytes], None]] = {

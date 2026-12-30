@@ -11,12 +11,14 @@ on how zha.py reaches ZHA.
 from __future__ import annotations
 
 import pytest
+import voluptuous as vol
+from homeassistant.config_entries import SOURCE_IGNORE, ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.translation import async_get_translations
 
-from custom_components.onesti_lock.const import CONF_IEEE, DOMAIN
+from custom_components.onesti_lock.const import CONF_IEEE, CONF_RESERVED_SLOTS, DOMAIN
 from custom_components.onesti_lock.zha import SEND_DELIVERED, SendOutcome
 from tests_ha.conftest import LOCK_IEEE, make_lock_proxy
 from tests_ha.plugin import MockConfigEntry
@@ -176,6 +178,102 @@ async def test_one_lock_needs_no_target(hass: HomeAssistant, mock_zha) -> None:
     await _set_name(hass)
 
     assert _named(entry)
+
+
+async def _refused_without_a_target(hass: HomeAssistant) -> ServiceValidationError:
+    with pytest.raises(ServiceValidationError) as excinfo:
+        await hass.services.async_call(
+            DOMAIN, "set_pin", {"slot": 5, "name": "Kari", "code": "1234"}, blocking=True
+        )
+    return excinfo.value
+
+
+async def test_a_retrying_lock_still_needs_a_target(hass: HomeAssistant, mock_zha, two_locks) -> None:
+    """The code meant for the front door must not go to the back door."""
+    (front, _), (back, back_transport) = two_locks
+    del mock_zha.device_proxies[LOCK_IEEE]
+    await hass.config_entries.async_reload(front.entry_id)
+    assert front.state is ConfigEntryState.SETUP_RETRY
+
+    err = await _refused_without_a_target(hass)
+
+    assert err.translation_key == "multiple_locks"
+    assert err.translation_placeholders == {"ieees": f"{LOCK_IEEE}, {SECOND_LOCK_IEEE}"}
+    assert back_transport.sent == []
+
+    await _set_name(hass, ieee=SECOND_LOCK_IEEE)
+    assert _named(back)
+    await hass.config_entries.async_unload(front.entry_id)
+
+
+async def test_a_disabled_lock_still_needs_a_target(hass: HomeAssistant, two_locks) -> None:
+    (front, _), (_, back_transport) = two_locks
+    await hass.config_entries.async_set_disabled_by(front.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+
+    err = await _refused_without_a_target(hass)
+
+    assert err.translation_key == "multiple_locks"
+    assert LOCK_IEEE in str(err)
+    assert back_transport.sent == []
+
+
+async def test_an_ignored_discovery_is_not_a_lock(hass: HomeAssistant, mock_zha) -> None:
+    entry, _ = await _setup_lock(hass, LOCK_IEEE)
+    MockConfigEntry(domain=DOMAIN, unique_id=SECOND_LOCK_IEEE, source=SOURCE_IGNORE).add_to_hass(hass)
+
+    await _set_name(hass)
+
+    assert _named(entry)
+
+
+async def test_a_lock_without_a_stored_address_is_listed_by_title(hass: HomeAssistant, mock_zha) -> None:
+    """An entry from a newer major version does not load, and may look different."""
+    await _setup_lock(hass, LOCK_IEEE)
+    MockConfigEntry(domain=DOMAIN, version=3, title="Back door", data={}).add_to_hass(hass)
+
+    err = await _refused_without_a_target(hass)
+
+    assert err.translation_placeholders == {"ieees": f"{LOCK_IEEE}, Back door"}
+
+
+SLOT_CALLS = {
+    "set_pin": {"name": "Next", "code": "1234"},
+    "clear_pin": {},
+    "set_name": {"name": "Next"},
+    "clear_slot": {},
+}
+
+
+@pytest.mark.parametrize("service", SLOT_CALLS)
+@pytest.mark.parametrize("slot", [5.9, "5.9", True, None])
+async def test_a_slot_that_is_no_whole_number_is_refused(
+    hass: HomeAssistant, mock_zha, service: str, slot: object
+) -> None:
+    """5.9 used to act on slot 5, and True on slot 1."""
+    slots = {str(number): {"name": "Guest", "has_pin": True} for number in (1, 5)}
+    entry, transport = await _setup_lock(hass, LOCK_IEEE, {"slots": slots, CONF_RESERVED_SLOTS: 1})
+    before = entry.options["slots"]
+
+    with pytest.raises(vol.Invalid, match="expected a whole number.*slot"):
+        await hass.services.async_call(DOMAIN, service, {**SLOT_CALLS[service], "slot": slot}, blocking=True)
+
+    assert transport.sent == []
+    assert entry.options["slots"] == before
+
+
+@pytest.mark.parametrize("service", SLOT_CALLS)
+@pytest.mark.parametrize("slot", ["5", 5.0])
+async def test_a_slot_from_a_template_or_a_selector_is_read(
+    hass: HomeAssistant, mock_zha, service: str, slot: object
+) -> None:
+    slots = {"5": {"name": "Guest", "has_pin": True}}
+    entry, _ = await _setup_lock(hass, LOCK_IEEE, {"slots": slots})
+    before = entry.options["slots"]["5"]
+
+    await hass.services.async_call(DOMAIN, service, {**SLOT_CALLS[service], "slot": slot}, blocking=True)
+
+    assert entry.options["slots"].get("5") != before
 
 
 async def test_invalid_pin_names_the_lock_s_range(hass: HomeAssistant, mock_zha) -> None:

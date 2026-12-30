@@ -170,6 +170,17 @@ async def test_activity_arrives_from_a_real_report(hass: HomeAssistant, mock_zha
     assert state.attributes["source"] == "keypad"
 
 
+async def test_a_real_report_tells_that_the_slot_has_a_code(hass: HomeAssistant, mock_zha) -> None:
+    entry = await _setup(hass)
+    cluster = lock_cluster(mock_zha)
+
+    await _report(hass, cluster, 0x0100, KARI_UNLOCKS_WITH_CODE)
+
+    assert entry.options["slots"] == {"5": {"name": "", "pin": "used", "has_pin": True}}
+    assert hass.states.get(f"sensor.{DEVICE_SLUG}_slot_5").attributes["pin_status"] == "used"
+    assert cluster.sent_commands == []
+
+
 async def test_the_ha_event_fires_from_a_real_report(hass: HomeAssistant, mock_zha) -> None:
     await _setup(hass, slots={"5": {"name": "Kari", "has_pin": True}})
     fired = []
@@ -254,10 +265,10 @@ async def test_a_read_of_the_event_attribute_is_an_event_only_before_zigpy_0_91(
     The answer carries the last event, not a new one. zigpy 0.91 and newer
     tell the two apart. On older ones, HA 2025.6 through 2026.1, both arrive
     as attribute_updated, and an old unlock is shown, fired and notified
-    again. We never read it; whether ZHA does on those releases is not known.
+    again, and counts as a sign that the slot has a code. We never read it; whether ZHA does on those releases is not known.
     """
     messages = _phone(hass)
-    await _setup(hass, slots={"5": {"name": "Kari", "has_pin": True}}, notify=NOTIFY)
+    entry = await _setup(hass, slots={"5": {"name": "Kari", "pin": "cleared"}}, notify=NOTIFY)
     fired = async_capture_events(hass, "onesti_lock_activity")
     cluster = lock_cluster(mock_zha)
     record = foundation.ReadAttributeRecord(
@@ -282,6 +293,7 @@ async def test_a_read_of_the_event_attribute_is_an_event_only_before_zigpy_0_91(
     expected = 0 if _ZIGPY >= _ON_EVENT_FROM else 1
     assert len(fired) == expected
     assert messages == ["Kari unlocked with code"] * expected
+    assert entry.options["slots"]["5"]["pin"] == ("used" if expected else "cleared")
 
     # The listener is on this cluster all the while.
     await _report(hass, cluster, 0x0100, KARI_UNLOCKS_WITH_CODE)

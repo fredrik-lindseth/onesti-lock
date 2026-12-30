@@ -158,6 +158,30 @@ class TestFormatSlotLabel:
         assert localize.format_slot_label({}, 0, "Master") == "Slot 0: Master"
 
 
+class TestFormatSlotRow:
+    """Every PIN status has a text of its own in every language."""
+
+    @pytest.mark.parametrize(
+        ("lang", "texts"),
+        [
+            ("en", ("(PIN status unknown)", "(PIN active)", "(PIN used on the lock)", "(no PIN)")),
+            ("nb", ("(ukjent PIN-status)", "(PIN aktiv)", "(PIN brukt på låsen)", "(ingen PIN)")),
+            ("sv", ("(okänd PIN-status)", "(PIN aktiv)", "(PIN använd på låset)", "(ingen PIN)")),
+            ("da", ("(ukendt PIN-status)", "(PIN aktiv)", "(PIN brugt på låsen)", "(ingen PIN)")),
+        ],
+    )
+    def test_each_status(self, lang, texts):
+        localize = load_component_module("localize")
+        strings = localize.load_strings(lang)
+        states = load_component_module("const").PIN_STATES
+        assert tuple(localize.format_pin_status(strings, pin) for pin in states) == texts
+
+    def test_named_and_unnamed(self):
+        localize = load_component_module("localize")
+        assert localize.format_slot_row({}, 5, "Kari", "unknown") == "Slot 5: Kari (PIN status unknown)"
+        assert localize.format_slot_row({}, 5, "", "used") == "Slot 5 (PIN used on the lock)"
+
+
 class TestFormatReservedSlotRow:
     """Reserved master rows in view slots never repeat the slot number."""
 
@@ -214,17 +238,17 @@ class TestAsyncGetStringsCache:
         first = asyncio.run(localize.async_get_strings(hass, "nb"))
         second = asyncio.run(localize.async_get_strings(hass, "nb"))
         assert first is second
-        assert first.get("slot_vacant")
+        assert first.get("slots_none_known")
 
     def test_cached_strings_are_read_only(self):
         hass = FakeHass()
         strings = asyncio.run(localize.async_get_strings(hass, "en"))
         with pytest.raises(TypeError):
-            strings["slot_vacant"] = "poisoned"
+            strings["slots_none_known"] = "poisoned"
 
     def test_languages_get_separate_entries(self):
         hass = FakeHass()
         en = asyncio.run(localize.async_get_strings(hass, "en"))
         nb = asyncio.run(localize.async_get_strings(hass, "no"))
         assert en is not nb
-        assert nb.get("slot_vacant") != en.get("slot_vacant")
+        assert nb.get("slots_none_known") != en.get("slots_none_known")

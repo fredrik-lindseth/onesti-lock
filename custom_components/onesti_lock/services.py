@@ -6,13 +6,14 @@ from collections.abc import Awaitable
 from typing import TYPE_CHECKING
 
 import homeassistant.helpers.config_validation as cv
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.service import async_register_admin_service
 
 from . import pin_rules
-from .const import DOMAIN, MAX_SLOTS
+from .const import CONF_IEEE, DOMAIN, MAX_SLOTS
 from .coordinator import OnestiCoordinator
 from .redact import redact_digits
 from .zha import Delivery, SendOutcome
@@ -30,6 +31,14 @@ _LOGGER = logging.getLogger(__name__)
 
 ATTR_DEVICE_ID = "device_id"
 ATTR_IEEE = "ieee"
+
+
+def _slot_number(value: object) -> int:
+    """whole_number() for a schema, which would drop the text of a ValueError."""
+    try:
+        return pin_rules.whole_number(value)
+    except ValueError as err:
+        raise vol.Invalid(str(err)) from None
 
 
 # Errors in the call itself (a slot out of range, a bad PIN, a lock that is
@@ -65,6 +74,17 @@ def _invalid_slot(low: int, high: int) -> ServiceValidationError:
     )
 
 
+def _invalid_pin(low: int, high: int) -> ServiceValidationError:
+    # The message leaves the code out: exceptions reach the log and
+    # automation traces.
+    return ServiceValidationError(
+        f"PIN code must be {low}-{high} digits",
+        translation_domain=DOMAIN,
+        translation_key="invalid_pin",
+        translation_placeholders={"min": str(low), "max": str(high)},
+    )
+
+
 def _not_delivered(outcome: SendOutcome) -> HomeAssistantError:
     """The error for a write the lock did not take, by what became of it."""
     if outcome.delivery is Delivery.UNREACHED:
@@ -92,10 +112,30 @@ async def _write(action: str, slot: int, write: Awaitable[SendOutcome]) -> None:
     PIN included. It is logged redacted, without traceback, and replaced by
     an error that carries no reference to it (raised outside the except
     block, so not even as __context__).
+
+    The coordinator checks the slot and the code again when the write's turn
+    comes, and a limit that changed while it waited is an error in the call.
+    A lock removed or given another module meanwhile is not the caller's doing.
     """
     failure: str | None = None
     try:
         outcome = await write
+    except pin_rules.SlotOutOfRangeError as err:
+        raise _invalid_slot(err.first, err.last) from None
+    except pin_rules.InvalidPinError as err:
+        raise _invalid_pin(err.low, err.high) from None
+    except pin_rules.LockGoneError as err:
+        if err.sent:
+            raise HomeAssistantError(
+                "The lock was removed or got another module after the command was sent",
+                translation_domain=DOMAIN,
+                translation_key="lock_gone_sent",
+            ) from None
+        raise HomeAssistantError(
+            "The lock was removed or got another module, nothing was sent",
+            translation_domain=DOMAIN,
+            translation_key="lock_gone",
+        ) from None
     except Exception as err:
         failure = f"{type(err).__name__}: {redact_digits(err)}"
     if failure is not None:
@@ -138,15 +178,20 @@ def _get_coordinator(hass: HomeAssistant, call: ServiceCall) -> OnestiCoordinato
     """The lock a service call targets.
 
     device_id wins over ieee when both are given. Without either, the call
-    only goes through when exactly one lock is loaded: with two or more,
+    only goes through when exactly one lock is configured: with two or more,
     guessing would program a code into the wrong door.
 
-    Only loaded entries count. A lock whose entry is still setting up or
-    retrying has no working transport yet, so it is reported as not found
-    rather than handed a command that cannot reach it.
+    Every configured lock counts there, loaded or not. One that is retrying
+    or disabled is still a door the caller may have meant, and the other must
+    not get its code meanwhile. An ignored discovery is not a lock.
+
+    Only a loaded lock is returned. The others have no working transport, so
+    they are reported as not found rather than handed a command that cannot
+    reach them.
     """
+    entries = hass.config_entries.async_entries(DOMAIN, include_ignore=False)
     coordinators: list[OnestiCoordinator] = [
-        entry.runtime_data for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+        entry.runtime_data for entry in entries if entry.state is ConfigEntryState.LOADED
     ]
 
     device_id = call.data.get(ATTR_DEVICE_ID)
@@ -164,10 +209,9 @@ def _get_coordinator(hass: HomeAssistant, call: ServiceCall) -> OnestiCoordinato
             raise _lock_not_found_ieee(ieee)
         return coordinator
 
-    if not coordinators:
-        raise _lock_not_found()
-    if len(coordinators) > 1:
-        ieees = ", ".join(sorted(c.ieee for c in coordinators))
+    if len(entries) > 1:
+        # An entry from a newer major version may keep its address elsewhere.
+        ieees = ", ".join(sorted(entry.data.get(CONF_IEEE) or entry.title for entry in entries))
         raise ServiceValidationError(
             f"More than one Onesti lock is set up ({ieees}). Pick the lock "
             "with device_id or ieee.",
@@ -175,6 +219,8 @@ def _get_coordinator(hass: HomeAssistant, call: ServiceCall) -> OnestiCoordinato
             translation_key="multiple_locks",
             translation_placeholders={"ieees": ieees},
         )
+    if not coordinators:
+        raise _lock_not_found()
     return coordinators[0]
 
 
@@ -205,15 +251,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         if not first <= slot <= max_slot:
             raise _invalid_slot(first, max_slot)
         if not pin_rules.is_valid_pin(code, coordinator.lock_capabilities):
-            low, high = pin_rules.pin_length_range(coordinator.lock_capabilities)
-            # The message leaves the code out: exceptions reach the log and
-            # automation traces.
-            raise ServiceValidationError(
-                f"PIN code must be {low}-{high} digits",
-                translation_domain=DOMAIN,
-                translation_key="invalid_pin",
-                translation_placeholders={"min": str(low), "max": str(high)},
-            )
+            raise _invalid_pin(*pin_rules.pin_length_range(coordinator.lock_capabilities))
 
         await _write("setting PIN", slot, coordinator.set_pin(slot, name, code))
 
@@ -258,7 +296,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         handle_set_pin,
         schema=vol.Schema(
             {
-                vol.Required("slot"): vol.Coerce(int),
+                vol.Required("slot"): _slot_number,
                 vol.Required("name"): cv.string,
                 vol.Required("code"): cv.string,
                 vol.Optional(ATTR_DEVICE_ID): cv.string,
@@ -274,7 +312,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         handle_clear_pin,
         schema=vol.Schema(
             {
-                vol.Required("slot"): vol.Coerce(int),
+                vol.Required("slot"): _slot_number,
                 vol.Optional(ATTR_DEVICE_ID): cv.string,
                 vol.Optional(ATTR_IEEE): cv.string,
             }
@@ -288,7 +326,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         handle_set_name,
         schema=vol.Schema(
             {
-                vol.Required("slot"): vol.Coerce(int),
+                vol.Required("slot"): _slot_number,
                 vol.Required("name"): cv.string,
                 vol.Optional(ATTR_DEVICE_ID): cv.string,
                 vol.Optional(ATTR_IEEE): cv.string,
@@ -303,7 +341,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         handle_clear_slot,
         schema=vol.Schema(
             {
-                vol.Required("slot"): vol.Coerce(int),
+                vol.Required("slot"): _slot_number,
                 vol.Optional(ATTR_DEVICE_ID): cv.string,
                 vol.Optional(ATTR_IEEE): cv.string,
             }

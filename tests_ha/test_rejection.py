@@ -123,10 +123,10 @@ async def test_service_set_pin(hass: HomeAssistant, entry, mock_zha, wake_calls,
     assert bool(wake_calls) is woken
     assert commands[0]["command"] == SET_PIN_COMMAND
     if key is None:
-        assert _slot(entry) == {"name": "Ola", "has_pin": True}
+        assert _slot(entry) == {"name": "Ola", "pin": "set", "has_pin": True}
         return
     # Nothing changes locally when the lock did not take the code.
-    assert _slot(entry) == {"name": "Kari", "has_pin": False}
+    assert _slot(entry) == {"name": "Kari", "pin": "unknown", "has_pin": False}
     if status is not None:
         assert raised.translation_placeholders == {"status": status}
     else:
@@ -167,7 +167,7 @@ async def test_service_messages_are_translated(hass: HomeAssistant, entry, mock_
 
 async def test_service_clear_pin_refused_keeps_the_pin(hass: HomeAssistant, entry, mock_zha, wake_calls) -> None:
     hass.config_entries.async_update_entry(
-        entry, options={**entry.options, "slots": {str(SLOT): {"name": "Kari", "has_pin": True}}}
+        entry, options={**entry.options, "slots": {str(SLOT): {"name": "Kari", "pin": "set", "has_pin": True}}}
     )
     # Status 3 means nothing special for Clear PIN Code.
     commands = _script(mock_zha, [_answer(3, "clear_pin_code_response")])
@@ -177,7 +177,7 @@ async def test_service_clear_pin_refused_keeps_the_pin(hass: HomeAssistant, entr
 
     assert excinfo.value.translation_key == "lock_rejected"
     assert commands[0]["command"] == CLEAR_PIN_COMMAND
-    assert _slot(entry) == {"name": "Kari", "has_pin": True}
+    assert _slot(entry) == {"name": "Kari", "pin": "set", "has_pin": True}
     assert wake_calls == []
 
 
@@ -185,7 +185,10 @@ async def _flow_set_pin(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str
     flow = hass.config_entries.options
     result = await flow.async_init(entry.entry_id)
     result = await flow.async_configure(result["flow_id"], {"next_step_id": "set_pin"})
-    result = await flow.async_configure(result["flow_id"], {"slot": str(SLOT), "name": "Ola", "code": CODE})
+    result = await flow.async_configure(result["flow_id"], {"slot": SLOT, "name": "Ola", "code": CODE})
+    # The slot has a name, and whether it has a code is not known.
+    assert result["step_id"] == "set_pin_confirm"
+    result = await flow.async_configure(result["flow_id"], {})
     if result["type"] is FlowResultType.SHOW_PROGRESS:
         await hass.async_block_till_done(wait_background_tasks=True)
         result = await flow.async_configure(result["flow_id"])
@@ -202,12 +205,12 @@ async def test_options_flow_set_pin(hass: HomeAssistant, entry, mock_zha, wake_c
     assert bool(wake_calls) is woken
     if key is None:
         assert result["type"] is FlowResultType.CREATE_ENTRY
-        assert _slot(entry) == {"name": "Ola", "has_pin": True}
+        assert _slot(entry) == {"name": "Ola", "pin": "set", "has_pin": True}
         return
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "set_pin"
     assert result["errors"] == {"base": key}
-    assert _slot(entry) == {"name": "Kari", "has_pin": False}
+    assert _slot(entry) == {"name": "Kari", "pin": "unknown", "has_pin": False}
     placeholders = result["description_placeholders"]
     # {min}-{max} for the form, and {status} for the rejection texts.
     assert placeholders["min"] == "4"

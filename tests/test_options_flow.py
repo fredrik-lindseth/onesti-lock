@@ -33,6 +33,8 @@ class TestOptionsFlowErrorStrings:
         errors = _load_strings()["options"]["error"]
         for code in (
             "invalid_pin",
+            "invalid_pin_slot",
+            "slot_changed",
             "invalid_slot",
             "lock_unreachable",
             "lock_rejected",
@@ -54,8 +56,24 @@ class TestOptionsFlowErrorStrings:
             message = json.load(f)["options"]["error"]["invalid_slot"]
         assert "between 0 and 999" in message
 
-    def test_no_active_slots_abort_string(self):
-        assert _load_strings()["options"]["abort"]["no_active_slots"].strip()
+    @pytest.mark.parametrize(
+        "reason",
+        [
+            "no_active_slots",
+            "lock_not_loaded",
+            "lock_gone",
+            "lock_gone_sent",
+            "set_pin_failed",
+            # What Clear PIN code ends on when it has no form to show them in.
+            "slot_changed",
+            "invalid_pin_slot",
+            "lock_unreachable",
+            "lock_rejected",
+            "unknown",
+        ],
+    )
+    def test_abort_reasons_have_strings(self, reason):
+        assert _load_strings()["options"]["abort"][reason].strip()
 
 
 class TestOptionsFlowProgressStrings:

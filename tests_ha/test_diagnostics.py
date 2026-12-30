@@ -67,18 +67,18 @@ async def test_diagnostics_of_a_running_lock(hass: HomeAssistant, hass_client, m
     # The model is not redacted: every lock of a model reports the same
     # string, and it is what a bug report needs first.
     assert diagnostics["entry"]["data"] == {CONF_IEEE: "**REDACTED**", CONF_MODEL: "NimlyPRO"}
-    assert (diagnostics["entry"]["version"], diagnostics["entry"]["minor_version"]) == (2, 3)
-    # Names become named/unnamed, the PIN flag stays as stored.
+    assert (diagnostics["entry"]["version"], diagnostics["entry"]["minor_version"]) == (2, 4)
+    # Names become named/unnamed, what is known about the PIN stays.
     assert diagnostics["entry"]["options"]["slots"] == {
-        "3": {"name": "named", "has_pin": True},
-        "4": {"name": "unnamed", "has_pin": True},
-        "7": {"name": "named", "has_pin": False},
+        "3": {"name": "named", "pin": "set", "has_pin": True},
+        "4": {"name": "unnamed", "pin": "set", "has_pin": True},
+        "7": {"name": "named", "pin": "unknown", "has_pin": False},
     }
     capabilities = {"num_pin_users": 50, "max_pin_length": 8, "min_pin_length": 4}
     assert diagnostics["entry"]["options"]["capabilities"] == capabilities
     assert diagnostics["lock_capabilities"] == capabilities
     assert diagnostics["capabilities_final"] is True
-    assert diagnostics["first_user_slot"] == diagnostics["setup_first_user_slot"] == 3
+    assert diagnostics["first_user_slot"] == 3
     assert diagnostics["zha"] == {
         "loaded": True,
         "entry_states": [],

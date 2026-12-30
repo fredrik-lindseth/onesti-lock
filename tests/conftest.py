@@ -173,6 +173,21 @@ config_entries.ConfigFlowResult = dict
 config_entries.OptionsFlow = OptionsFlow
 
 
+data_entry_flow = _module("homeassistant.data_entry_flow")
+
+
+class AbortFlow(Exception):
+    """Ends a flow with a reason, as HA's does."""
+
+    def __init__(self, reason, description_placeholders=None):
+        super().__init__(f"Flow aborted: {reason}")
+        self.reason = reason
+        self.description_placeholders = description_placeholders
+
+
+data_entry_flow.AbortFlow = AbortFlow
+
+
 _module("homeassistant.helpers", package=True)
 
 config_validation = _module("homeassistant.helpers.config_validation")
@@ -256,7 +271,7 @@ issue_registry.async_delete_issue = lambda hass, domain, issue_id: hass.issues.p
 event_helpers = _module("homeassistant.helpers.event")
 event_helpers.async_track_state_change_event = lambda hass, entity_ids, action: lambda: None
 
-# The notifications form in config_flow.py is driven in tests_ha, where the
+# The forms in config_flow.py are driven in tests_ha, where the
 # real selectors validate it.
 selector = _module("homeassistant.helpers.selector")
 
@@ -267,7 +282,10 @@ class SelectSelector:
 
 
 selector.SelectSelector = SelectSelector
+selector.NumberSelector = type("NumberSelector", (SelectSelector,), {})
+selector.NumberSelectorMode = types.SimpleNamespace(BOX="box")
 # TypedDicts in Home Assistant, so dicts at runtime.
+selector.NumberSelectorConfig = dict
 selector.SelectSelectorConfig = dict
 selector.SelectOptionDict = dict
 
@@ -429,6 +447,13 @@ class Marker:
         return isinstance(other, Marker) and other.key == self.key
 
 
+class Coerce:
+    """A class, since config_flow.py has a subclass of it."""
+
+    def __init__(self, type_, msg=None):
+        self.type = type_
+
+
 class In:
     def __init__(self, container):
         self.container = container
@@ -440,7 +465,7 @@ vol.Optional = Marker
 vol.In = In
 vol.All = lambda *validators: validators
 vol.Range = lambda **kwargs: kwargs
-vol.Coerce = lambda type_: type_
+vol.Coerce = Coerce
 
 
 # --- integration loader ------------------------------------------------------

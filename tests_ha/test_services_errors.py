@@ -9,6 +9,7 @@ key, and every key must render in all four languages.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -19,6 +20,7 @@ from homeassistant.helpers.translation import async_get_translations
 
 from custom_components.onesti_lock import zha
 from custom_components.onesti_lock.const import CONF_RESERVED_SLOTS, DOMAIN
+from custom_components.onesti_lock.pin_rules import LockGoneError
 from tests_ha.conftest import LOCK_IEEE, make_lock_proxy
 from tests_ha.test_services import SECOND_LOCK_IEEE, _setup_lock
 
@@ -54,6 +56,19 @@ class OutcomeTransport:
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
+
+
+class GatedTransport:
+    """Every command waits for the gate and is then delivered."""
+
+    def __init__(self) -> None:
+        self.gate = asyncio.Event()
+        self.slots: list[int] = []
+
+    async def send(self, command_id: int, params: dict) -> zha.SendOutcome:
+        self.slots.append(params["user_id"])
+        await self.gate.wait()
+        return zha.SEND_DELIVERED
 
 
 # outcome of the write, translation key.
@@ -192,3 +207,82 @@ async def test_every_exception_renders_in_every_language(hass: HomeAssistant, mo
         assert keys, language
         for key in keys:
             assert "{" not in translations[key].format(**placeholders), (language, key)
+
+
+# service, data, what the lock or the user changes meanwhile, translation key.
+CHANGED_IN_THE_QUEUE: dict[str, tuple[str, dict[str, Any], dict[str, Any], str]] = {
+    "capacity": ("set_pin", {**SET_PIN, "slot": 60}, {"num_pin_users": 50}, "invalid_slot"),
+    "pin_length": ("set_pin", SET_PIN, {"min_pin_length": 6}, "invalid_pin"),
+    "set_pin_reserved": ("set_pin", {**SET_PIN, "slot": 2}, {}, "invalid_slot"),
+    "clear_pin_reserved": ("clear_pin", {"slot": 2}, {}, "invalid_slot"),
+    "clear_slot_reserved": ("clear_slot", {"slot": 2}, {}, "invalid_slot"),
+}
+
+
+@pytest.mark.parametrize("case", CHANGED_IN_THE_QUEUE)
+async def test_limits_that_change_while_a_call_waits_count(hass: HomeAssistant, mock_zha, case: str) -> None:
+    """A call waits for the write before it, and is checked when its turn comes."""
+    service, data, capabilities, key = CHANGED_IN_THE_QUEUE[case]
+    entry, _ = await _setup_lock(hass, LOCK_IEEE, {CONF_RESERVED_SLOTS: 1, "capabilities": {}})
+    transport = GatedTransport()
+    entry.runtime_data.transport = transport
+    first = hass.async_create_task(entry.runtime_data.clear_pin(9))
+    call = hass.async_create_task(_raised(hass, service, data))
+    await asyncio.sleep(0)
+
+    entry.runtime_data.lock_capabilities = capabilities
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_RESERVED_SLOTS: 3})
+    transport.gate.set()
+    await first
+    err = await call
+
+    assert isinstance(err, ServiceValidationError)
+    assert err.translation_key == key
+    assert transport.slots == [9]
+    await _assert_translated(hass, err)
+
+
+async def test_a_call_replaces_a_code_set_while_it_waited(hass: HomeAssistant, mock_zha) -> None:
+    """An action has shown nobody anything, so it sends whatever the slot holds."""
+    entry, _ = await _setup_lock(hass, LOCK_IEEE)
+    transport = GatedTransport()
+    entry.runtime_data.transport = transport
+    first = hass.async_create_task(entry.runtime_data.set_pin(5, "Ola", "5678"))
+    call = hass.async_create_task(hass.services.async_call(DOMAIN, "set_pin", SET_PIN, blocking=True))
+    await asyncio.sleep(0)
+    transport.gate.set()
+    await first
+    await call
+    assert transport.slots == [5, 5]
+    assert entry.runtime_data.get_slot(5)["name"] == "Kari"
+
+
+@pytest.mark.parametrize(("lost", "key", "sent"), [("waiting", "lock_gone", []), ("sent", "lock_gone_sent", [5])])
+async def test_a_call_whose_lock_got_another_module_says_so(
+    hass: HomeAssistant, mock_zha, lost: str, key: str, sent: list[int]
+) -> None:
+    """The error tells whether the command had gone out, and nothing is stored."""
+    entry, _ = await _setup_lock(hass, LOCK_IEEE)
+    coordinator = entry.runtime_data
+    transport = GatedTransport()
+    coordinator.transport = transport
+    waited_for = [hass.async_create_task(_quietly(coordinator.clear_pin(9)))] if lost == "waiting" else []
+    call = hass.async_create_task(_raised(hass, "set_pin", SET_PIN))
+    await asyncio.sleep(0)
+
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "ieee": SECOND_LOCK_IEEE})
+    transport.gate.set()
+    await asyncio.gather(*waited_for)
+    err = await call
+
+    assert not isinstance(err, ServiceValidationError)
+    assert err.translation_key == key
+    assert [slot for slot in transport.slots if slot != 9] == sent
+    assert "5" not in entry.options.get("slots", {})
+    await _assert_translated(hass, err)
+
+
+async def _quietly(write: Awaitable[Any]) -> None:
+    """Await a write that is expected to lose its lock."""
+    with pytest.raises(LockGoneError):
+        await write

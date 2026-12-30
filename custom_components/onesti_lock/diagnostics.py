@@ -28,7 +28,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.loader import async_get_integration
 
-from . import ISSUE_ZHA_INTERNALS
+from . import ISSUE_ZHA_INTERNALS, slot_state
 from .const import CONF_IEEE, CONF_NOTIFY, DOMAIN, ZHA_DOMAIN
 from .coordinator import OnestiConfigEntry, OnestiCoordinator
 from .notifier import channel_issue_id, missing_channels
@@ -53,12 +53,14 @@ def _name_state(name: Any) -> str:
 
 
 def _slots(stored: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The slots as the coordinator loads them, whichever release stored them."""
     return {
         key: {
-            "name": _name_state(slot.get("name")),
-            "has_pin": bool(slot.get("has_pin", False)),
+            "name": _name_state(slot["name"]),
+            "pin": slot["pin"],
+            "has_pin": slot["has_pin"],
         }
-        for key, slot in stored.items()
+        for key, slot in slot_state.load_slots(stored).items()
     }
 
 
@@ -165,7 +167,6 @@ async def async_get_config_entry_diagnostics(
             TO_REDACT,
         ),
         "first_user_slot": coordinator.first_user_slot(),
-        "setup_first_user_slot": coordinator.setup_first_user_slot,
         "max_user_slot": coordinator.max_user_slot(),
         "capabilities_final": coordinator.capabilities_final,
         "lock_capabilities": dict(coordinator.lock_capabilities),

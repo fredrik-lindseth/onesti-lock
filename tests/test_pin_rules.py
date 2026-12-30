@@ -18,6 +18,58 @@ from .test_service_slot_limits import DELIVERED, FakeCall, FakeCoordinator, _han
 pin_rules = load_component_module("pin_rules")
 
 
+class TestWholeNumber:
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            (5, 5),
+            (0, 0),
+            (-1, -1),
+            (5.0, 5),
+            (-0.0, 0),
+            ("5", 5),
+            (" 5 ", 5),
+            ("5\n", 5),
+            ("005", 5),
+            ("-1", -1),
+            ("+5", 5),
+        ],
+    )
+    def test_whole_numbers_are_read(self, value, expected):
+        number = pin_rules.whole_number(value)
+        assert number == expected
+        assert type(number) is int
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            True,
+            False,
+            5.9,
+            "5.9",
+            "5.0",
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            "nan",
+            None,
+            "",
+            " ",
+            "five",
+            "1_0",
+            "1 0",
+            "\u0665",
+            b"5",
+            [5],
+            {"slot": 5},
+            5 + 0j,
+        ],
+    )
+    def test_anything_else_is_refused(self, value):
+        with pytest.raises(ValueError, match=r"^expected a whole number$"):
+            pin_rules.whole_number(value)
+
+
 class TestMaxUserSlotFallback:
     """Without a trustworthy attribute the manual's range still applies."""
 
@@ -62,6 +114,18 @@ class TestMaxUserSlotCeiling:
 
     def test_full_manual_capacity(self):
         assert pin_rules.max_user_slot({"num_pin_users": 1000}) == 999
+
+
+class TestReportedPinUsers:
+    """Tells a lock with 1000 slots from one that has not said."""
+
+    @pytest.mark.parametrize("reported", [4, 50, 1000])
+    def test_a_sane_count_is_the_answer(self, reported):
+        assert pin_rules.reported_pin_users({"num_pin_users": reported}) == reported
+
+    @pytest.mark.parametrize("capabilities", [None, {}, {"num_pin_users": 0}, {"num_pin_users": 1001}])
+    def test_anything_else_is_no_answer(self, capabilities):
+        assert pin_rules.reported_pin_users(capabilities) is None
 
 
 class _EveryHandlerCoordinator(FakeCoordinator):

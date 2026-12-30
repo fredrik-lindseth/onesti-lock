@@ -23,7 +23,7 @@ from types import MappingProxyType
 
 from homeassistant.core import HomeAssistant
 
-from .const import DOMAIN
+from .const import DOMAIN, PIN_CLEARED, PIN_SET, PIN_UNKNOWN, PIN_USED
 
 DEFAULT_LANGUAGE = "en"
 RUNTIME_SECTION = "common"
@@ -36,6 +36,15 @@ DATA_RUNTIME_STRINGS = f"{DOMAIN}_runtime_strings"
 # HA uses "nb" for bokmål; map the other Norwegian codes onto it so
 # nynorsk and legacy "no" users do not silently fall back to English.
 _LANGUAGE_ALIASES = {"no": "nb", "nn": "nb"}
+
+# What to call each PIN state in a slot list: the key in the common section,
+# and the English text if the files cannot be read.
+_PIN_STATUS = {
+    PIN_SET: ("slot_status_pin_active", "(PIN active)"),
+    PIN_USED: ("slot_status_pin_used", "(PIN used on the lock)"),
+    PIN_CLEARED: ("slot_status_no_pin", "(no PIN)"),
+    PIN_UNKNOWN: ("slot_status_pin_unknown", "(PIN status unknown)"),
+}
 
 _TRANSLATIONS_DIR = Path(__file__).parent / "translations"
 
@@ -115,16 +124,25 @@ def format_slot_label(strings: Mapping[str, str], slot: int, name: str) -> str:
     return strings.get("slot_label", "Slot {slot}: {name}").format(slot=slot, name=name)
 
 
-def format_unnamed_pin_row(strings: Mapping[str, str], slot: int) -> str:
-    """Render "Slot 5 (PIN active)" for a slot with a PIN and no name."""
-    label = strings.get("slot_fallback_name", "Slot {slot}").format(slot=slot)
-    return f"{label} {strings.get('slot_status_pin_active', '(PIN active)')}"
+def format_pin_status(strings: Mapping[str, str], pin: str) -> str:
+    """Render one of the PIN_* states, for example "(PIN active)"."""
+    key, fallback = _PIN_STATUS[pin]
+    return strings.get(key, fallback)
+
+
+def format_slot_row(strings: Mapping[str, str], slot: int, name: str, pin: str) -> str:
+    """Render "Slot 5: Kari (PIN active)", or "Slot 5 (PIN active)" unnamed."""
+    if name:
+        label = format_slot_label(strings, slot, name)
+    else:
+        label = strings.get("slot_fallback_name", "Slot {slot}").format(slot=slot)
+    return f"{label} {format_pin_status(strings, pin)}"
 
 
 def format_reserved_slot_row(
     strings: Mapping[str, str], slot: int, name: str
 ) -> str:
-    """Render one reserved master slot row for the view-slots step.
+    """Render one reserved master slot, without its PIN status.
 
     A named slot reads "Slot 1: Kari (master)". An unnamed one reads
     "Slot 1: Master" rather than falling back to the "Slot {slot}" name the

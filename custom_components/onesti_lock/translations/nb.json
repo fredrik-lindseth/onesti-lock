@@ -46,6 +46,7 @@
           "set_pin": "Sett PIN-kode",
           "clear_pin": "Fjern PIN-kode",
           "name_slot": "Navngi bruker",
+          "forget_slot": "Glem en slot",
           "view_slots": "Vis brukerslots",
           "notifications": "Varsler",
           "settings": "Innstillinger"
@@ -53,31 +54,35 @@
       },
       "set_pin": {
         "title": "Sett PIN-kode",
-        "description": "Velg slot, og skriv inn navn og PIN-kode. Slot-numrene er låsens egne brukerslots (ZCL DoorLock), og listen starter etter masterslotene som er satt under Innstillinger. Svarer låsen at den avviste koden, får du en feilmelding som sier hvorfor. Hvilke svar Nimly-låsene faktisk sender, er ikke sjekket på en ekte lås, så en avvist kode kan likevel se ut som satt. Prøv den nye koden på tastaturet. Sover låsen, går første forsøk ut på tid, og integrasjonen vekker den med en låsekommando. Da blir en ulåst dør låst fysisk, så lukk døren før du starter.",
+        "description": "{known_slots}\n\nKoder som er satt på låsen eller i en app, vises ikke før de er brukt. Har sloten en slik kode, blir den erstattet uten spørsmål. {capacity_unknown}\n\nSkriv inn slot, navn og PIN-kode. Slot-numrene er låsens egne brukerslots (ZCL DoorLock), og de starter etter masterslotene som er satt under Innstillinger. Svarer låsen at den avviste koden, får du en feilmelding som sier hvorfor. Hvilke svar Nimly-låsene faktisk sender, er ikke sjekket på en ekte lås, så en avvist kode kan likevel se ut som satt. Prøv den nye koden på tastaturet. Sover låsen, går første forsøk ut på tid, og integrasjonen vekker den med en låsekommando. Da blir en ulåst dør låst fysisk, så lukk døren før du starter.",
         "data": {
           "slot": "Brukerslot",
           "name": "Navn",
           "code": "PIN-kode"
         },
         "data_description": {
-          "slot": "Hvor på låsen koden lagres. Listen har ti slots og viser navnet på hver.",
+          "slot": "Hvor på låsen koden lagres, {first}-{last}.",
           "name": "Vises når noen bruker sloten. Navnet lagres i Home Assistant, ikke på låsen.",
           "code": "{min}-{max} siffer. Koden lagres på låsen, og integrasjonen tar ikke vare på den."
         }
       },
+      "set_pin_confirm": {
+        "title": "Erstatte det som er i sloten?",
+        "description": "{slot_status}\n\nDen nye PIN-koden erstatter den som eventuelt er i sloten, og navnet du skrev inn, erstatter det gamle. Har sloten også en brikke eller et fingeravtrykk, er det ikke prøvd hva som skjer med dem.\n\nIngenting er sendt til låsen ennå. Vil du la sloten være som den er, lukker du dialogen."
+      },
       "clear_pin": {
         "title": "Fjern PIN-kode",
-        "description": "Velg brukeren som skal miste PIN-koden. Bare slots med PIN-kode vises. Navnet blir stående, så fjern det under Navngi bruker hvis sloten ikke er i bruk lenger. Sover låsen, vekker integrasjonen den med en låsekommando, og da blir en ulåst dør låst fysisk.",
+        "description": "Velg brukeren som skal miste PIN-koden. Listen har slots med en PIN-kode Home Assistant kjenner til, og slots med navn der den ikke vet om det finnes en. Navnet blir stående, så fjern det under Navngi bruker hvis sloten ikke er i bruk lenger. Sover låsen, vekker integrasjonen den med en låsekommando, og da blir en ulåst dør låst fysisk.",
         "data": {
           "slot": "Bruker"
         },
         "data_description": {
-          "slot": "Slots der koden er satt fra Home Assistant. En kode som er satt på tastaturet, vises ikke."
+          "slot": "Teksten i parentes sier hva Home Assistant vet. En kode som er satt på tastaturet eller i en app, vises når den har åpnet døren, eller når sloten har fått navn. En slot med ukjent status kan ha bare en brikke eller et fingeravtrykk. Hva som skjer med dem når PIN-koden fjernes, er ikke prøvd."
         }
       },
       "name_slot": {
         "title": "Navngi bruker",
-        "description": "Gi et slot-nummer (0-999) et navn. Bruk det for RFID-brikker, fingeravtrykk, masterkodene og annet som ikke settes via PIN-menyen. En slot med navn utenfor de ti i listen får sin egen sensor. La navnet stå tomt for å fjerne det.",
+        "description": "Gi et slot-nummer (0-999) et navn. Bruk det for RFID-brikker, fingeravtrykk, masterkodene og annet som ikke settes via PIN-menyen. En slot med navn får sin egen sensor. La navnet stå tomt for å fjerne det.",
         "data": {
           "slot": "Slot-nummer",
           "name": "Navn"
@@ -87,9 +92,19 @@
           "name": "Vises når noen bruker sloten. Navnet lagres i Home Assistant, ikke på låsen."
         }
       },
+      "forget_slot": {
+        "title": "Glem en slot",
+        "description": "Fjerner navnet, PIN-statusen og sensoren til sloten fra Home Assistant. Ingenting sendes til låsen, så en PIN-kode, brikke eller finger i sloten åpner fortsatt døren. Skal noen miste tilgangen, må du bruke Fjern PIN-kode først. Masterkoder kan ikke fjernes herfra, bare byttes på låsen. Brukes en kode i sloten igjen, kommer sloten tilbake.",
+        "data": {
+          "slot": "Slot"
+        },
+        "data_description": {
+          "slot": "Alle slots med navn eller en kjent PIN-kode, også masterslots."
+        }
+      },
       "view_slots": {
         "title": "Brukerslots",
-        "description": "{slot_status}"
+        "description": "Masterslotene, og brukerslotene med navn eller en PIN-kode Home Assistant kjenner til.\n\n{slot_status}"
       },
       "notifications": {
         "title": "Varsler",
@@ -120,7 +135,9 @@
     },
     "error": {
       "invalid_pin": "PIN-koden må være {min}-{max} siffer",
-      "invalid_slot": "Slot-nummer må være mellom 0 og 999",
+      "invalid_pin_slot": "Slot må være et helt tall mellom {first} og {last}",
+      "slot_changed": "Sloten er endret, eller kan være det, siden du åpnet skjemaet, så ingenting er gjort. Se hva den har nå, før du går videre.",
+      "invalid_slot": "Slot må være et helt tall mellom 0 og 999",
       "lock_unreachable": "Fikk ikke kontakt med låsen. Vekk radioen ved å vri på vrideren, eller med en gyldig kode + # på tastaturet, som også låser opp døren. Å ta på tastaturet tenner bare lyset. Prøv så igjen.",
       "lock_rejected": "Låsen avviste kommandoen (status {status}). Sjekk slot og kode, og prøv igjen.",
       "lock_rejected_duplicate": "Låsen avviste koden fordi en annen slot alt bruker den. Velg en annen kode.",
@@ -128,8 +145,17 @@
       "unknown": "En uventet feil oppstod. Sjekk loggene."
     },
     "abort": {
-      "no_active_slots": "Ingen aktive PIN-koder å fjerne",
-      "lock_not_loaded": "Denne låsen kjører ikke akkurat nå, så brukere, PIN-koder, varsler og innstillinger kan ikke endres. Integrasjonssiden sier hvorfor. Finner ikke Home Assistant låsen blant Zigbee-enhetene sine, prøves oppsettet på nytt til den er tilbake."
+      "no_active_slots": "Ingen brukerslot har en PIN-kode Home Assistant kjenner til, eller et navn med ukjent PIN-status",
+      "no_known_slots": "Ingen slot har navn eller en kjent PIN-kode, så det er ingenting å glemme.",
+      "lock_not_loaded": "Denne låsen kjører ikke akkurat nå, så brukere, PIN-koder, varsler og innstillinger kan ikke endres. Integrasjonssiden sier hvorfor. Finner ikke Home Assistant låsen blant Zigbee-enhetene sine, prøves oppsettet på nytt til den er tilbake.",
+      "lock_gone": "Låsen ble fjernet fra integrasjonen, eller fikk en annen Zigbee-modul, mens dialogen sto åpen. Ingenting er sendt til noen lås, og ingenting er endret. Åpne Konfigurer på nytt for å gå videre med modulen låsen har nå.",
+      "lock_gone_sent": "Låsen ble fjernet fra integrasjonen, eller fikk en annen Zigbee-modul, etter at kommandoen var sendt til den gamle modulen. Home Assistant har ikke lagret resultatet og vet ikke om låsen utførte den. Ingenting er sendt til den nye modulen. Prøv koden på tastaturet for å finne ut hva som virker.",
+      "set_pin_failed": "PIN-koden ble ikke satt, eller låsen bekreftet det ikke. Låsen kjører heller ikke her lenger, så skjemaet kan ikke vises igjen. Integrasjonssiden sier hvorfor. Prøv koden på tastaturet for å finne ut om den virker.",
+      "slot_changed": "Sloten du valgte, er endret og kan ikke lenger fjernes herfra. Ingenting er sendt til låsen, så en PIN-kode i sloten kan fortsatt åpne døren.",
+      "invalid_pin_slot": "Sloten du valgte, er nå en reservert masterslot. Ingenting er sendt til låsen, så PIN-koden i den kan fortsatt åpne døren. Slotene som kan tømmes, starter på {first}. Det endrer du under Innstillinger.",
+      "lock_unreachable": "Fikk ikke kontakt med låsen, så det er ikke bekreftet at PIN-koden er fjernet, og den kan fortsatt åpne døren. Vekk radioen ved å vri på vrideren, eller med en gyldig kode + # på tastaturet, som også låser opp døren. Prøv så Fjern PIN-kode igjen. Står ikke sloten i listen, gir du den et navn først, eller endrer antallet masterslots under Innstillinger.",
+      "lock_rejected": "Låsen ville ikke fjerne PIN-koden (status {status}), så koden kan fortsatt åpne døren. Prøv Fjern PIN-kode igjen. Står ikke sloten i listen, gir du den et navn først, eller endrer antallet masterslots under Innstillinger.",
+      "unknown": "En uventet feil oppstod, og PIN-koden kan fortsatt åpne døren. Sjekk loggene."
     }
   },
   "selector": {
@@ -144,7 +170,18 @@
   "entity": {
     "sensor": {
       "slot": {
-        "name": "Slot {slot}"
+        "name": "Slot {slot}",
+        "state_attributes": {
+          "pin_status": {
+            "name": "PIN-status",
+            "state": {
+              "set": "Satt fra Home Assistant",
+              "used": "Brukt på låsen",
+              "cleared": "Fjernet fra Home Assistant",
+              "unknown": "Ukjent"
+            }
+          }
+        }
       },
       "last_activity": {
         "name": "Siste aktivitet"
@@ -193,6 +230,12 @@
     },
     "lock_not_in_zha": {
       "message": "Låsen {ieee} finnes ikke blant enhetene i Zigbee Home Automation (ZHA). Er den fjernet, eller har den fått ny Zigbee-modul, må den pares der igjen. Oppsettet prøves på nytt til låsen er tilbake."
+    },
+    "lock_gone": {
+      "message": "Låsen ble fjernet fra integrasjonen, eller fikk en annen Zigbee-modul, mens kommandoen ventet. Ingenting er sendt."
+    },
+    "lock_gone_sent": {
+      "message": "Låsen ble fjernet fra integrasjonen, eller fikk en annen Zigbee-modul, etter at kommandoen var sendt til den gamle modulen. Home Assistant har ikke lagret resultatet. Prøv koden på tastaturet for å finne ut hva som virker."
     }
   },
   "issues": {
@@ -283,7 +326,7 @@
     },
     "set_name": {
       "name": "Navngi slot",
-      "description": "Sett eller endre navnet på en slot uten å endre PIN-koden. En slot utenfor de ti som alltid har en sensor, får en så lenge den har navn eller PIN-kode. Bare administratorer kan bruke handlingen.",
+      "description": "Sett eller endre navnet på en slot uten å endre PIN-koden. En slot har en sensor så lenge den har navn eller PIN-kode. Bare administratorer kan bruke handlingen.",
       "fields": {
         "slot": {
           "name": "Slot",
@@ -324,13 +367,18 @@
   },
   "common": {
     "unknown_user": "Ukjent",
-    "slot_vacant": "Ledig",
     "slot_fallback_name": "Slot {slot}",
     "slot_fallback_master": "Master",
     "slot_label": "Slot {slot}: {name}",
     "slot_status_pin_active": "(PIN aktiv)",
+    "slot_status_pin_used": "(PIN brukt på låsen)",
+    "slot_status_pin_unknown": "(ukjent PIN-status)",
     "slot_status_no_pin": "(ingen PIN)",
     "slot_status_master": "(master)",
+    "slots_known": "Slots {first}-{last} med navn eller kjent PIN-kode: {slots}",
+    "slots_none_known": "Ingen brukerslot har navn eller kjent PIN-kode.",
+    "slots_none_known_in_range": "Ingen slot fra {first} til {last} har navn eller kjent PIN-kode.",
+    "set_pin_capacity_unknown": "Låsen har ikke oppgitt hvor mange slots den har, så den kan avvise et høyt nummer.",
     "lock_keypad": "{name} låste med kode",
     "unlock_keypad": "{name} låste opp med kode",
     "lock_fingerprint": "{name} låste med fingeravtrykk",

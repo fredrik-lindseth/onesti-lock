@@ -24,13 +24,13 @@ ZHA alone gives you the lock entity, the battery level and whatever sensors its 
 
 - [Notifications](#notifications) when the door is unlocked, on the phones you pick. Off until you turn them on.
 - An activity sensor that reads like "Kari unlocked with code". It survives a restart, and is not overwritten when the door relocks itself.
-- Ten slot sensors, with the name on the slot and whether it has a PIN, and one more for every other slot you have given a name or a PIN.
+- A sensor for every slot you have given a name or a PIN, showing the name and what is known about its PIN. A code set at the lock gets one the first time it opens the door.
 - A menu under Configure for setting, clearing and naming slots.
 - The `onesti_lock_activity` event for every lock and unlock, with slot, name, action and source, and four [blueprints](#blueprints).
 - A warning if the lock's own Zigbee sensor for the last PIN code is turned on, since it shows your door code [in plain text](docs/user-guide.md#the-door-code-in-plain-text).
 - A repair issue when ZHA stops delivering events, and a diagnostics download with no PIN, no address and no slot names.
 
-Four actions, `onesti_lock.set_pin`, `clear_pin`, `set_name` and `clear_slot`, do from automations and scripts what the Configure menu does by hand, and reach slots beyond the ten listed ones: `set_name` takes any slot from 0 to 999, `clear_pin` and `clear_slot` any user slot, and `set_pin` stops at the PIN capacity the lock reports ([From services](docs/user-guide.md#from-services)). Only administrators and automations can use them.
+Four actions, `onesti_lock.set_pin`, `clear_pin`, `set_name` and `clear_slot`, do from automations and scripts what the Configure menu does by hand: `set_name` takes any slot from 0 to 999, `clear_pin` and `clear_slot` any user slot, and `set_pin` stops at the PIN capacity the lock reports ([From services](docs/user-guide.md#from-services)). Only administrators and automations can use them.
 
 Attributes, the event and automation examples are in the [user guide](docs/user-guide.md). Strings come in English, Norwegian (bokmål), Swedish and Danish, following the Home Assistant server language.
 
@@ -92,10 +92,11 @@ After the first lock, newly paired ones turn up under **Discovered** on the inte
 
 Change the factory master code on the keypad before anything else. Everything below is under **Settings → Devices & Services → Onesti Lock → Configure**:
 
-- **Set PIN code**: pick one of the first ten user slots, enter a name and a code.
-- **Clear PIN code**: lists only the slots with a code, and removes it. The name stays.
+- **Set PIN code**: enter a slot, a name and a code. Any user slot the lock has room for will do. You are asked first if Home Assistant knows of something in the slot. A code set at the lock or in an app that has not been used yet is replaced without a question.
+- **Clear PIN code**: removes the code from a slot. The name stays. The list has the slots with a code Home Assistant knows of, and the named ones where it does not know.
 - **Name a user slot**: any slot from 0 to 999, master slots included, for tags, fingerprints, the master code and so on. An empty name removes it.
-- **View user slots**: the master slots, the ten user slots, and any other slot with a name or a PIN.
+- **Forget a slot**: removes a slot's name, PIN status and sensor from Home Assistant, master slots included. Nothing is sent to the lock, so a code in the slot still opens the door.
+- **View user slots**: the master slots, and every user slot with a name or a known PIN, with what is known about the PIN.
 - **Settings**: how many slots from 0 up hold master codes on this lock (1-3, default 3). User slots start after them, and nothing in Home Assistant writes a PIN to them. A Code Pro has only one master slot, so set it to 1 there. Slot 0 is never written, whatever the setting.
 
 Close the door before you set or clear a code: a sleeping lock is woken with a lock command, which moves the bolt.
@@ -142,7 +143,8 @@ The full list, with workarounds, is in the [user guide](docs/user-guide.md#limit
 
 - **Zigbee2MQTT is not supported.** A lock on Z2M has to move to ZHA.
 - **The lock sleeps.** A command that times out is retried after a wake, and the wake is a lock command: an unlocked door gets locked, and an open door gets its bolt driven out into the air. Keep a mains-powered Zigbee router near the door.
-- **Codes, tags and fingerprints added at the lock have no sensor here** until you name their slot. The lock is not asked what it holds: that is up to a thousand slots, one request each, and it sleeps and runs on batteries.
+- **What is added at the lock is not seen here at once.** A code shows up the first time it opens the door, or when you name its slot. A tag or a fingerprint only shows up when you name its slot. The lock is not asked what it holds: that is up to a thousand slots, one request each, and it sleeps and runs on batteries.
+- **A code deleted at the lock still shows as in use here** until you clear or forget its slot.
 - **RFID tags and fingerprints are enrolled at the keypad**, not over Zigbee.
 - **Events can stop after a battery change** until the lock is reconfigured in ZHA.
 - **ZHA has no public API for what this reads**, so a Home Assistant update can break event delivery. A repair issue then says so.

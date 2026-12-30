@@ -29,6 +29,18 @@ Slot 0 means two things. With source keypad, fingerprint or rfid, a person used 
 
 `attrid 0x0101` holds the PIN code in BCD plaintext. The integration leaves it alone: every state attribute ends up in the recorder, the logbook and diagnostics, which would put real access codes on disk (see zha-device-handlers#4881), and the slot number from 0x0100 already identifies the user.
 
+### What an unlock says about a slot
+
+A keypad unlock with a slot number proves that the slot has a working code. `slot_with_used_pin()` in `events.py` picks those reports out: action unlock, source keypad, slot 0-999. The slot field is 16 bits wide, so the ceiling keeps a damaged frame from storing slot 40000. Master slots count like the rest.
+
+Nothing else counts. A fingerprint and a code can share a number ([slot-numbering.md](slot-numbering.md#fingerprints-have-their-own-numbering)), and a tag says nothing about a code either. What the lock reports when someone locks from the outside has not been measured, so a keypad lock is left out.
+
+`_handle_report()` hands the slot to `coordinator.mark_pin_used()` last, after the sensor, the event and the notification. It sends nothing to the lock, and writes only when the status changes, so a code in daily use is written once. It does not suspend between reading and saving, so it cannot land inside a PIN operation's own save. An unlock that arrives while a command for the same slot waits for the lock is saved at once, and the command's outcome settles the slot afterwards.
+
+An unlock right after a clear counts too. `send()` takes an `IndexError` as delivered without having read an answer (see [Nimly response quirk](#nimly-response-quirk)), and then the unlock is the only sign that the code still works. The price is that a late report of an unlock from before the clear also makes the slot `used`. Whether reports come that late has not been measured. On zigpy before 0.91 an answer to a read of 0x0100 looks like a new report and does the same. In both cases the slot stays `used` until it is cleared again or forgotten.
+
+A code deleted on the lock is not noticed. The lock is never asked: the answer to Get PIN Code holds the code in clear text, and the command is not in the vendor's 2021 spec.
+
 ## Listening for reports
 
 ZHA and zigpy expose the reports through nothing public, so `register_event_listener()` hangs off zigpy's own cluster object. Which hook it uses depends on the zigpy version, because `Cluster.on_event` only exists from zigpy 0.91.0, where `Cluster` started inheriting `EventBase`. Home Assistant pins zigpy through zha:
@@ -121,7 +133,7 @@ The watch lives for the whole Home Assistant run, like the services, and is regi
 
 The module (ZMNC010) is an accessory, and a replacement brings a new IEEE address for the same door. `async_step_reconfigure` offers the Onesti locks in ZHA that no other entry owns, this entry's own lock included, and writes the new address and model into `entry.data` and moves the unique id with it. The flow does not reload a loaded entry itself, since HA logs that from 2026.10 and stops allowing it in 2026.12: the update listener sees entry data other than what the setup was built from and reloads, and picking the module already in use reloads nothing. An entry that is not loaded has no listener, which is the usual case, waiting in setup retry for a module that is gone, so there the flow schedules the reload, also when nothing changed: a user who re-paired the same module and picks it again gets the lock back without waiting for the retry backoff. Entries in a state HA cannot unload, such as a failed migration, are left alone; from 2027.1 HA itself aborts the flow for an entry that is disabled or not migrated. It uses `async_update_entry` rather than `async_update_and_abort`, which the config flow did not have in 2025.6. An entry that appeared between the form and the submit is caught by an explicit check that aborts with `already_configured`.
 
-Nothing else moves: the codes are in the lock and not in the module, and the device and entity keys are the config entry.
+The slots stay, as the codes are in the lock and not in the module, and the device and entity keys are the config entry. `capabilities` is removed when the address is another one, so the new module is asked. An answer the old module gives after that is dropped.
 
 ### Repair issue for missing ZHA internals
 
@@ -201,25 +213,56 @@ PIN commands used to fail with `IndexError: tuple index out of range` even thoug
 
 ### Slot data storage
 
-Slot data is stored in the config entry's options (`.storage`), which survives restarts. Keys are strings (`"0"`, `"1"`, ...) because `ConfigEntry.options` serializes to JSON. A stored slot holds `name` and `has_pin` and nothing else; fields outside that schema are dropped on load, so a hand-edited or older save cannot bring them back. The same options hold `reserved_slots` from the settings form and `capabilities` once the lock has reported them.
+Slot data is stored in the config entry's options (`.storage`), which survives restarts. Keys are strings (`"0"`, `"1"`, ...) because `ConfigEntry.options` serializes to JSON. A stored slot holds `name`, `pin` and `has_pin` and nothing else; fields outside that schema are dropped on load, so a hand-edited or older save cannot bring them back. The same options hold `reserved_slots` from the settings form and `capabilities` once the lock has reported them.
 
-The config entry is at version 2.3. `async_migrate_entry` takes a 2.1 entry to 2.2 by stripping `has_rfid` from every stored slot, a field nothing ever set, and a 2.2 entry to 2.3 by storing the model in `entry.data` and moving the registry keys from the IEEE address to the entry id (see [Devices](#devices)). The model is read off ZHA when it is running. An entry migrated while ZHA is still in SETUP_RETRY gets no model, so `async_setup_entry` reads it the next time the entry loads with ZHA up, and writes it to `entry.data` before the update listener is registered. An entry written by a newer major version is refused rather than guessed at.
+`pin` is what Home Assistant knows about the PIN on the slot, never the PIN itself:
+
+| `pin`     | Meaning                                           |
+| --------- | ------------------------------------------------- |
+| `unknown` | Nothing is known. The lock is not asked.          |
+| `set`     | A Set PIN from Home Assistant was delivered       |
+| `used`    | The code opened the door                          |
+| `cleared` | A Clear PIN from Home Assistant was delivered     |
+
+`has_pin` is true for `set` and `used`, and is stored only so that releases up to 1.6.0 can read the entry after a downgrade. A slot is stored while it has a name or `has_pin` is true, so clearing an unnamed slot removes it. The transitions are in `slot_state.py`.
+
+The slot sensors show `pin` as `pin_status`. Their `has_pin` is not the stored one: it is `null` for `unknown`, so that `false` only means cleared from here.
+
+`forget_slot()` removes a stored slot and sends nothing. It is the only one of these that also takes a reserved slot, whose status could otherwise never be removed once the master code had been used.
+
+Older releases know only `has_pin` and leave the entry version as it is, so no migration step runs on the way back up. 1.4.0 to 1.6.0 drop `pin` the first time they save. 1.3.0 and older keep it and change only `has_pin`, so `pin` can be out of date. The coordinator therefore reads the state off `has_pin` on every load when `pin` is missing or the two disagree: true becomes `set`, false `unknown`. This covers the stored slots only; going back to 1.4.0 or older also [duplicates the entities](user-guide.md#limitations). The round trip loses the difference between `set` and `used` and between `cleared` and `unknown`, not a name or whether there is a code.
+
+The config entry is at version 2.4. `async_migrate_entry` takes a 2.1 entry to 2.2 by stripping `has_rfid` from every stored slot, a field nothing ever set, and a 2.2 entry to 2.3 by storing the model in `entry.data` and moving the registry keys from the IEEE address to the entry id (see [Devices](#devices)). 2.3 to 2.4 rewrites the slots the way the coordinator loads them: `has_pin` false becomes `unknown`, since it could mean never set, cleared or not known, and blank slots are removed. The model is read off ZHA when it is running. An entry migrated while ZHA is still in SETUP_RETRY gets no model, so `async_setup_entry` reads it the next time the entry loads with ZHA up, and writes it to `entry.data` before the update listener is registered. An entry written by a newer major version is refused rather than guessed at.
 
 ### PIN operations
 
-`set_pin`, `clear_pin` and `clear_slot` refuse slots below the first user slot (`_check_writable`), whoever calls them, so slot 0 is never written from HA. They run one at a time per lock under an `asyncio.Lock`, since the options flow and the services can both write, and interleaved sends and saves could leave storage describing the older of two writes. Each returns the transport's `SendOutcome`, and local state changes only when it is `DELIVERED`: a failed or refused `clear_slot` does not show the slot as vacant while the lock still accepts the old code, and a refused `set_pin` does not mark the slot as having a PIN.
+`set_pin`, `clear_pin` and `clear_slot` refuse slots below the first user slot (`_check_writable`), whoever calls them, so slot 0 is never written from HA. `set_pin` also refuses a slot above the capacity the lock has reported, and a PIN of the wrong length. They run one at a time per lock under an `asyncio.Lock`, since the options flow and the services can both write, and interleaved sends and saves could leave storage describing the older of two writes. The lock belongs to the config entry, so a write that outlives a reload still holds back the next one. The checks run with it held, because a sleeping lock can keep a write waiting while the settings, the reported limits or the slot change. They are not repeated before the transport's retry: the first attempt may have reached the lock, and the second is the same command. Each returns the transport's `SendOutcome`, and local state changes only when it is `DELIVERED`: a failed or refused `clear_slot` does not show the slot as vacant while the lock still accepts the old code, and a refused `set_pin` does not mark the slot as having a PIN. One exception: a `set_pin` without an answer turns a `cleared` slot into `unknown`, since the lock may have taken the code. **Clear PIN code** then lists the slot again.
+
+The first check is that the config entry still exists and has the address the coordinator was built for. If not, `LockGoneError` is raised and nothing is sent. A reload with the same address changes nothing. The same check runs when `send()` returns. If the entry was removed or got another module while the command was out, the outcome is dropped, whatever it was: the old module may have carried the command out, but the entry now describes the new one. The error has `sent` set, and the dialog tells the user to try the code on the keypad.
+
+The options flow hands over the slot as the user saw it (`seen`), a `SlotTarget` from `slot_target.py` with the address, the slot number, its revision and its content. If the slot has changed when the turn comes, nothing is sent and the form comes back with `slot_changed`. The revision counts the operations that may have given the slot another user or another code, since the content alone cannot tell one "Guest" from the next:
+
+- a set or a clear, unless the lock refused it. Without an answer the lock may still have taken it.
+- `forget_slot`.
+- another name. For a code set at the lock, the name is all Home Assistant knows about whose it is.
+
+An unlock is not counted. For a clear, and for `forget_slot`, it is no change at all, while a Set PIN asks again when a slot turns out to have a code. A Set PIN goes on when the slot has been emptied, since there is nothing left to ask about. The revisions are in memory, per config entry, so they outlive a reload as an open dialog does. No PIN or hash of one is kept. The services pass no `seen` and replace whatever is there.
+
+Every step of the options flow gets the coordinator through `_coordinator()`, which ends the dialog with a reason when the entry is not loaded, is removed, or has another address than when the menu opened. Clear PIN ends with the write's own error when the list of slots is empty by then.
 
 In the options flow, a PIN write runs as its own task, and the progress task HA shows only waits for it through `asyncio.shield`. HA cancels the progress task when the dialog closes, and by then the command may have reached the lock, so cancelling it before the save would leave storage describing the old code. The write finishes on its own and logs its outcome, and the flow logs at info level when a dialog closes while a write is running.
 
+Set PIN code goes by `set_pin_confirm` when the slot is `set` or `used`, when it has a name and is `unknown`, and when its name is another than the one typed. The slot is read again when the confirmation is submitted, and shown once more if it has changed since the user saw it.
+
 ### Listener pattern
 
-The slot sensors register callbacks with `add_listener(callback)`. When slot data changes, the coordinator calls `_notify_listeners()`, which runs `async_write_ha_state()` in each sensor. The sensor platform registers one listener of its own, first, which adds and removes the sensors outside the row.
+The slot sensors register callbacks with `add_listener(callback)`. When slot data changes, the coordinator calls `_notify_listeners()`, which runs `async_write_ha_state()` in each sensor. The sensor platform registers one listener of its own, first, which adds and removes slot sensors.
 
 ### Slot sensors and reloads
 
-The slot sensor row starts at the first user slot and has `NUM_USER_SLOTS` (10) sensors, each with the unique_id `<entry_id>-slot-<n>`. A slot outside the row has the same kind of sensor while `extra_slots()` lists it, that is while a name or a PIN is stored for it. `_follow_extra_slots()` in `sensor.py` compares that list with the sensors it has on every notification, adds the new ones and removes the others from the registry, with no reload. On setup, registry entries for slot sensors that are in neither are removed, so moving `reserved_slots` leaves no unavailable entities behind, and a slot that is still shown keeps its entity id.
+A slot has a sensor while `known_slots()` lists it, that is while it has a name or `pin` is `set` or `used`, master slots included. The unique_id is `<entry_id>-slot-<n>`. `_follow_known_slots()` in `sensor.py` compares that list with the sensors it has on every notification, adds the new ones and removes the others from the registry, with no reload. On setup, registry entries for slot sensors that are not on the list are removed. That is also the whole upgrade from 1.6.0, which gave ten slots a sensor whether they held anything or not: the empty ones go, and a slot that is still shown keeps its entity id.
 
-Changing `reserved_slots` reloads the entry through an update listener. The coordinator writes slot data and capabilities to the same options, and every write calls that listener, so it compares the first user slot with the one the setup was built for and reloads only when that changed. The listener also compares `entry.data` with a copy taken at setup. Once the entry is loaded only the reconfigure flow writes the data, with a new address or model.
+The update listener compares `entry.data` with a copy taken at setup and reloads the entry when it changed. Once the entry is loaded only the reconfigure flow writes the data, with a new address or model. The options never cause a reload: the coordinator writes slot data and capabilities there, and `reserved_slots` is read each time it is needed.
 
 ### Activity sensor
 

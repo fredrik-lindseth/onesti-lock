@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from .conftest import load_component_module
@@ -66,6 +67,7 @@ class FakeEntry:
 
     def __init__(self, coordinator):
         self.entry_id = "entry_id"
+        self.state = ConfigEntryState.LOADED
         self.runtime_data = coordinator
 
 
@@ -73,7 +75,7 @@ class FakeConfigEntries:
     def __init__(self, entries):
         self._entries = entries
 
-    def async_loaded_entries(self, domain):
+    def async_entries(self, domain, include_ignore=True):
         return list(self._entries) if domain == "onesti_lock" else []
 
 

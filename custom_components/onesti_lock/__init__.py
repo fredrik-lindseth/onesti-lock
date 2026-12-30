@@ -20,7 +20,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
-from . import pin_rules
+from . import slot_state
 from .const import CONF_IEEE, CONF_MODEL, DEFAULT_SLOT, DOMAIN, ZHA_DOMAIN
 from .coordinator import OnestiConfigEntry, OnestiCoordinator
 from .events import ZhaInternalsMissing, register_event_listener
@@ -245,6 +245,9 @@ async def async_migrate_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> 
     by _migrate_to_entry_id_keys() from setup, on every load, because a
     registry write outlives this bump by up to three minutes. See its
     docstring.
+    2.3 -> 2.4: stored slots say what is known about their PIN, not only
+    whether there is one, and blank slots go. The coordinator reads slots
+    the same way on every load, see slot_state.py for why.
     """
     if entry.version > 2:
         # Written by a newer release; this one cannot know its shape.
@@ -275,6 +278,16 @@ async def async_migrate_entry(hass: HomeAssistant, entry: OnestiConfigEntry) -> 
             entry, data=data, version=2, minor_version=3
         )
         _LOGGER.debug("Migrated %s to version 2.3", entry.entry_id)
+
+    if entry.minor_version < 4:
+        options = {
+            **entry.options,
+            "slots": slot_state.load_slots(entry.options.get("slots", {})),
+        }
+        hass.config_entries.async_update_entry(
+            entry, options=options, version=2, minor_version=4
+        )
+        _LOGGER.debug("Migrated %s to version 2.4", entry.entry_id)
 
     return True
 
@@ -542,17 +555,14 @@ def _watch_zha_device(
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: OnestiConfigEntry) -> None:
-    """Reload only when something the setup was built from changed.
+    """Reload only when the entry data changed.
 
-    That is the first user slot in the options, and the entry data, which
-    the reconfigure flow rewrites with the module's address and model.
-    The coordinator writes slot data and capabilities to the same options,
-    and each write calls this listener. Reloading on every change would
-    reload after every PIN operation.
+    The reconfigure flow rewrites it with the module's address and model.
+    Nothing is built from the options: the reserved slots are read when they
+    are needed, and the sensors follow the slot data by themselves. The
+    coordinator writes slot data and capabilities there, and each write calls
+    this listener, so reloading on every change would reload after every PIN
+    operation.
     """
-    coordinator = entry.runtime_data
-    if (
-        pin_rules.first_user_slot(entry.options) != coordinator.setup_first_user_slot
-        or entry.data != coordinator.setup_data
-    ):
+    if entry.data != entry.runtime_data.setup_data:
         hass.config_entries.async_schedule_reload(entry.entry_id)

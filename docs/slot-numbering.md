@@ -80,14 +80,13 @@ SLOT_FIRST_USER = 3       # Default for the reserved_slots option
 CONF_RESERVED_SLOTS = "reserved_slots"
 RESERVED_SLOTS_MIN = 1    # Slot 0 stays protected whatever is stored
 RESERVED_SLOTS_MAX = 3
-NUM_USER_SLOTS = 10       # Slots that always have a sensor, and the Set PIN list
 ```
 
 - Reserved slots setting: per lock, 1-3 with default 3. `pin_rules.first_user_slot()` clamps it, so slot 0 is never written even if the stored value is wrong.
 - Write and clear floor: the coordinator refuses `set_pin`, `clear_pin` and `clear_slot` below the setting, whoever calls it. The services and the options flow check it first.
-- Naming: every slot 0-999 can be named. Names are stored in Home Assistant only. An empty name, through `set_name` or the options flow, removes it. `clear_slot` removes the name with the PIN, but not on a reserved slot.
-- `set_pin` ceiling: when the lock has reported `NumberOfPINUsersSupported` (50 on both NimlyPRO and NimlyCodePRO[^fifty]), slots at or above it are rejected. Until then, and on a variant without the attribute, 999 is the ceiling. When the read happens is in [technical.md](technical.md#lock-capabilities). Whether slots >= 50 work on real hardware is unverified.
-- Sensors and lists: see the [user guide](user-guide.md#slot-sensors).
+- Naming: every slot 0-999 can be named. Names are stored in Home Assistant only. An empty name, through `set_name` or the options flow, removes it. `clear_slot` removes the name with the PIN, but not on a reserved slot. **Forget a slot** in the options flow removes the name and the PIN status of any slot from Home Assistant, and leaves the lock alone.
+- `set_pin` ceiling: when the lock has reported `NumberOfPINUsersSupported` (50 on both NimlyPRO and NimlyCodePRO[^fifty]), slots at or above it are rejected. Until then, and on a variant without the attribute, 999 is the ceiling. **Set PIN code** in the options flow takes the same range as the action, and says so when the lock has reported no limit. When the read happens is in [technical.md](technical.md#lock-capabilities). Whether slots >= 50 work on real hardware is unverified.
+- Sensors: every slot with a name or a known PIN has one, whatever the setting. A keypad unlock is enough to know, on slot 0 too, see [technical.md](technical.md#what-an-unlock-says-about-a-slot). For the sensors, see the [user guide](user-guide.md#slot-sensors).
 - Event decoding: bytes 0-1 of `attrid 0x0100` give the slot number, always in ZCL numbering however the credential was enrolled. What slot 0 means there is in [technical.md](technical.md#how-user-identification-works).
 
 ## Verification plan
@@ -95,7 +94,7 @@ NUM_USER_SLOTS = 10       # Slots that always have a sensor, and the Set PIN lis
 1. BLE/Zigbee cross-test: set a PIN via BLE on slot 800, unlock, and check whether `attrid 0x0100` reports slot 3 or slot 800.
 2. Cloud/Zigbee cross-test: set a PIN via the Nimly Connect app, unlock, and check which slot `attrid 0x0100` reports.
 3. Slot 1-2 test: try `set_pin_code` on slots 1 and 2 via ZCL on each model.
-4. Outside locking with slot 0: lock from the outside (palm on the keypad, or `#`) and capture `attrid 0x0100`. If it reports `0x02010000` (slot 0, lock, keypad), the integration shows it as the master user locking, and the slot 0 attribution must be narrowed to unlock. Nobody has run this check on a real lock.
+4. Outside locking with slot 0: lock from the outside (palm on the keypad, or `#`) and capture `attrid 0x0100`. If it reports `0x02010000` (slot 0, lock, keypad), the integration shows it as the master user locking, and the slot 0 attribution must be narrowed to unlock. Nobody has run this check on a real lock, so locking from the keypad does not count as a sign that the slot has a code.
 5. Capacity test: set PINs on slot 3 and slot 800 via ZCL. Are both valid?
 
 [^code2025]: The 2025 Code manual, quoted below, is the first vendor document to state the split as a rule instead of leaving it to be read off a programming example, and it confirms three reserved slots for a Code on that firmware. What a new-firmware Code Pro does with slots 1 and 2 has no document behind it, see [hardware-generations.md](hardware-generations.md#what-the-2025-code-manual-says-about-slots).

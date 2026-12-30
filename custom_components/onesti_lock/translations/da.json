@@ -46,6 +46,7 @@
           "set_pin": "Indstil PIN-kode",
           "clear_pin": "Fjern PIN-kode",
           "name_slot": "Navngiv bruger",
+          "forget_slot": "Glem en plads",
           "view_slots": "Vis brugerpladser",
           "notifications": "Notifikationer",
           "settings": "Indstillinger"
@@ -53,31 +54,35 @@
       },
       "set_pin": {
         "title": "Indstil PIN-kode",
-        "description": "Vælg plads, og indtast navn og PIN-kode. Pladsnumrene er låsens egne brugerpladser (ZCL DoorLock), og listen starter efter masterpladserne, der er angivet under Indstillinger. Svarer låsen, at den afviste koden, får du en fejlmeddelelse, der siger hvorfor. Hvilke svar Nimly-låsene faktisk sender, er ikke tjekket på en rigtig lås, så en afvist kode kan stadig se ud som sat. Prøv den nye kode på tastaturet. Sover låsen, får første forsøg timeout, og integrationen vækker den med en låsekommando. Det låser en ulåst dør fysisk, så luk døren, før du starter.",
+        "description": "{known_slots}\n\nKoder, der er indstillet på låsen eller i en app, vises ikke, før de er brugt. Har pladsen sådan en kode, bliver den erstattet uden at spørge. {capacity_unknown}\n\nIndtast plads, navn og PIN-kode. Pladsnumrene er låsens egne brugerpladser (ZCL DoorLock), og de starter efter masterpladserne, der er angivet under Indstillinger. Svarer låsen, at den afviste koden, får du en fejlmeddelelse, der siger hvorfor. Hvilke svar Nimly-låsene faktisk sender, er ikke tjekket på en rigtig lås, så en afvist kode kan stadig se ud som sat. Prøv den nye kode på tastaturet. Sover låsen, får første forsøg timeout, og integrationen vækker den med en låsekommando. Det låser en ulåst dør fysisk, så luk døren, før du starter.",
         "data": {
           "slot": "Brugerplads",
           "name": "Navn",
           "code": "PIN-kode"
         },
         "data_description": {
-          "slot": "Hvor på låsen koden gemmes. Listen har ti pladser og viser navnet på hver.",
+          "slot": "Hvor på låsen koden gemmes, {first}-{last}.",
           "name": "Vises, når nogen bruger pladsen. Navnet gemmes i Home Assistant, ikke på låsen.",
           "code": "{min}-{max} cifre. Koden gemmes på låsen, og integrationen gemmer den ikke."
         }
       },
+      "set_pin_confirm": {
+        "title": "Erstatte det, der er på pladsen?",
+        "description": "{slot_status}\n\nDen nye PIN-kode erstatter den, der eventuelt er på pladsen, og navnet, du indtastede, erstatter det gamle. Har pladsen også en brik eller et fingeraftryk, er det ikke afprøvet, hvad der sker med dem.\n\nDer er ikke sendt noget til låsen endnu. Luk dialogen, hvis pladsen skal være, som den er."
+      },
       "clear_pin": {
         "title": "Fjern PIN-kode",
-        "description": "Vælg den bruger, hvis PIN-kode skal fjernes. Kun pladser med PIN-kode vises. Navnet bliver stående, så fjern det under Navngiv bruger, hvis pladsen ikke bruges længere. Sover låsen, vækker integrationen den med en låsekommando, og så bliver en ulåst dør låst fysisk.",
+        "description": "Vælg den bruger, hvis PIN-kode skal fjernes. Listen har pladser med en PIN-kode, som Home Assistant kender, og pladser med navn, hvor den ikke ved, om der er en. Navnet bliver stående, så fjern det under Navngiv bruger, hvis pladsen ikke bruges længere. Sover låsen, vækker integrationen den med en låsekommando, og så bliver en ulåst dør låst fysisk.",
         "data": {
           "slot": "Bruger"
         },
         "data_description": {
-          "slot": "Pladser, hvor koden er indstillet fra Home Assistant. En kode, der er indstillet på tastaturet, vises ikke."
+          "slot": "Teksten i parentes siger, hvad Home Assistant ved. En kode, der er indstillet på tastaturet eller i en app, vises, når den har åbnet døren, eller når pladsen har fået et navn. En plads med ukendt status kan have kun en brik eller et fingeraftryk. Hvad der sker med dem, når PIN-koden fjernes, er ikke afprøvet."
         }
       },
       "name_slot": {
         "title": "Navngiv bruger",
-        "description": "Giv et pladsnummer (0-999) et navn. Brug det til RFID-brikker, fingeraftryk, masterkoderne og andet, der ikke indstilles via PIN-menuen. En plads med navn uden for de ti på listen får sin egen sensor. Lad navnet stå tomt for at fjerne det.",
+        "description": "Giv et pladsnummer (0-999) et navn. Brug det til RFID-brikker, fingeraftryk, masterkoderne og andet, der ikke indstilles via PIN-menuen. En plads med navn får sin egen sensor. Lad navnet stå tomt for at fjerne det.",
         "data": {
           "slot": "Pladsnummer",
           "name": "Navn"
@@ -87,9 +92,19 @@
           "name": "Vises, når nogen bruger pladsen. Navnet gemmes i Home Assistant, ikke på låsen."
         }
       },
+      "forget_slot": {
+        "title": "Glem en plads",
+        "description": "Fjerner pladsens navn, PIN-status og sensor fra Home Assistant. Der sendes intet til låsen, så en PIN-kode, en brik eller et fingeraftryk på pladsen åbner stadig døren. Skal nogen miste adgangen, skal du bruge Fjern PIN-kode først. Masterkoder kan ikke fjernes herfra, kun ændres på låsen. Bruges en kode på pladsen igen, kommer pladsen tilbage.",
+        "data": {
+          "slot": "Plads"
+        },
+        "data_description": {
+          "slot": "Alle pladser med et navn eller en kendt PIN-kode, også masterpladser."
+        }
+      },
       "view_slots": {
         "title": "Brugerpladser",
-        "description": "{slot_status}"
+        "description": "Masterpladserne og brugerpladserne med et navn eller en PIN-kode, som Home Assistant kender.\n\n{slot_status}"
       },
       "notifications": {
         "title": "Notifikationer",
@@ -120,7 +135,9 @@
     },
     "error": {
       "invalid_pin": "PIN-koden skal være {min}-{max} cifre",
-      "invalid_slot": "Pladsnummeret skal være mellem 0 og 999",
+      "invalid_pin_slot": "Pladsen skal være et helt tal mellem {first} og {last}",
+      "slot_changed": "Pladsen er ændret, eller kan være det, siden du åbnede formularen, så der er ikke gjort noget. Se, hvad den har nu, før du går videre.",
+      "invalid_slot": "Pladsen skal være et helt tal mellem 0 og 999",
       "lock_unreachable": "Kunne ikke nå låsen. Væk radioen ved at dreje på vrideren, eller med en gyldig kode + # på tastaturet, som også låser døren op. At røre ved tastaturet tænder kun lyset. Prøv så igen.",
       "lock_rejected": "Låsen afviste kommandoen (status {status}). Tjek plads og kode, og prøv igen.",
       "lock_rejected_duplicate": "Låsen afviste koden, fordi en anden plads allerede bruger den. Vælg en anden kode.",
@@ -128,8 +145,17 @@
       "unknown": "Der opstod en uventet fejl. Tjek logfilerne."
     },
     "abort": {
-      "no_active_slots": "Ingen aktive PIN-koder at fjerne",
-      "lock_not_loaded": "Denne lås kører ikke lige nu, så brugere, PIN-koder, notifikationer og indstillinger kan ikke ændres. Integrationssiden siger hvorfor. Hvis Home Assistant ikke kan finde låsen blandt sine Zigbee-enheder, forsøges opsætningen igen, indtil den er tilbage."
+      "no_active_slots": "Ingen brugerplads har en PIN-kode, som Home Assistant kender, eller et navn med ukendt PIN-status",
+      "no_known_slots": "Ingen plads har et navn eller en kendt PIN-kode, så der er ingenting at glemme.",
+      "lock_not_loaded": "Denne lås kører ikke lige nu, så brugere, PIN-koder, notifikationer og indstillinger kan ikke ændres. Integrationssiden siger hvorfor. Hvis Home Assistant ikke kan finde låsen blandt sine Zigbee-enheder, forsøges opsætningen igen, indtil den er tilbage.",
+      "lock_gone": "Låsen blev fjernet fra integrationen, eller fik et andet Zigbee-modul, mens dialogen var åben. Der er ikke sendt noget til nogen lås, og intet er ændret. Åbn Konfigurer igen for at gå videre med det modul, låsen har nu.",
+      "lock_gone_sent": "Låsen blev fjernet fra integrationen, eller fik et andet Zigbee-modul, efter at kommandoen var sendt til det gamle modul. Home Assistant har ikke gemt resultatet og ved ikke, om låsen udførte den. Der er ikke sendt noget til det nye modul. Prøv koden på tastaturet for at finde ud af, hvad der virker.",
+      "set_pin_failed": "PIN-koden blev ikke indstillet, eller låsen bekræftede det ikke. Låsen kører heller ikke her længere, så formularen kan ikke vises igen. Integrationssiden siger hvorfor. Prøv koden på tastaturet for at finde ud af, om den virker.",
+      "slot_changed": "Pladsen, du valgte, er ændret og kan ikke længere ryddes herfra. Der er ikke sendt noget til låsen, så en PIN-kode på pladsen kan stadig åbne døren.",
+      "invalid_pin_slot": "Pladsen, du valgte, er nu en reserveret masterplads. Der er ikke sendt noget til låsen, så PIN-koden på den kan stadig åbne døren. Pladserne, der kan ryddes, starter på {first}. Det ændrer du under Indstillinger.",
+      "lock_unreachable": "Kunne ikke nå låsen, så det er ikke bekræftet, at PIN-koden er fjernet, og den kan stadig åbne døren. Væk radioen ved at dreje på vrideren, eller med en gyldig kode + # på tastaturet, som også låser døren op. Prøv så Fjern PIN-kode igen. Står pladsen ikke på listen, giver du den et navn først, eller ændrer antallet af masterpladser under Indstillinger.",
+      "lock_rejected": "Låsen ville ikke fjerne PIN-koden (status {status}), så koden kan stadig åbne døren. Prøv Fjern PIN-kode igen. Står pladsen ikke på listen, giver du den et navn først, eller ændrer antallet af masterpladser under Indstillinger.",
+      "unknown": "Der opstod en uventet fejl, og PIN-koden kan stadig åbne døren. Tjek logfilerne."
     }
   },
   "selector": {
@@ -144,7 +170,18 @@
   "entity": {
     "sensor": {
       "slot": {
-        "name": "Plads {slot}"
+        "name": "Plads {slot}",
+        "state_attributes": {
+          "pin_status": {
+            "name": "PIN-status",
+            "state": {
+              "set": "Indstillet fra Home Assistant",
+              "used": "Brugt på låsen",
+              "cleared": "Fjernet fra Home Assistant",
+              "unknown": "Ukendt"
+            }
+          }
+        }
       },
       "last_activity": {
         "name": "Seneste aktivitet"
@@ -193,6 +230,12 @@
     },
     "lock_not_in_zha": {
       "message": "Låsen {ieee} findes ikke blandt enhederne i Zigbee Home Automation (ZHA). Hvis den er fjernet eller har fået et nyt Zigbee-modul, så par den der igen. Opsætningen forsøges igen, indtil låsen er tilbage."
+    },
+    "lock_gone": {
+      "message": "Låsen blev fjernet fra integrationen, eller fik et andet Zigbee-modul, mens kommandoen ventede. Der er ikke sendt noget."
+    },
+    "lock_gone_sent": {
+      "message": "Låsen blev fjernet fra integrationen, eller fik et andet Zigbee-modul, efter at kommandoen var sendt til det gamle modul. Home Assistant har ikke gemt resultatet. Prøv koden på tastaturet for at finde ud af, hvad der virker."
     }
   },
   "issues": {
@@ -283,7 +326,7 @@
     },
     "set_name": {
       "name": "Navngiv plads",
-      "description": "Indstil eller ændr navnet på en plads uden at ændre PIN-koden. En plads uden for de ti, der altid har en sensor, får en, så længe den har et navn eller en PIN-kode. Kun administratorer kan bruge handlingen.",
+      "description": "Indstil eller ændr navnet på en plads uden at ændre PIN-koden. En plads har en sensor, så længe den har et navn eller en PIN-kode. Kun administratorer kan bruge handlingen.",
       "fields": {
         "slot": {
           "name": "Plads",
@@ -324,13 +367,18 @@
   },
   "common": {
     "unknown_user": "Ukendt",
-    "slot_vacant": "Ledig",
     "slot_fallback_name": "Plads {slot}",
     "slot_fallback_master": "Master",
     "slot_label": "Plads {slot}: {name}",
     "slot_status_pin_active": "(PIN aktiv)",
+    "slot_status_pin_used": "(PIN brugt på låsen)",
+    "slot_status_pin_unknown": "(ukendt PIN-status)",
     "slot_status_no_pin": "(ingen PIN)",
     "slot_status_master": "(master)",
+    "slots_known": "Pladser {first}-{last} med et navn eller en kendt PIN-kode: {slots}",
+    "slots_none_known": "Ingen brugerplads har et navn eller en kendt PIN-kode.",
+    "slots_none_known_in_range": "Ingen plads fra {first} til {last} har et navn eller en kendt PIN-kode.",
+    "set_pin_capacity_unknown": "Låsen har ikke oplyst, hvor mange pladser den har, så den kan afvise et højt nummer.",
     "lock_keypad": "{name} låste med kode",
     "unlock_keypad": "{name} låste op med kode",
     "lock_fingerprint": "{name} låste med fingeraftryk",

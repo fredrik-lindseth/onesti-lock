@@ -1,5 +1,7 @@
 """Constants for Onesti Lock integration."""
 
+from typing import Final
+
 DOMAIN = "onesti_lock"
 
 CONF_IEEE = "ieee"
@@ -52,9 +54,6 @@ MAX_SLOTS = 1000  # ZCL slots 0-999 (per Nimly manual)
 # cannot pick between them (issue #5), so 3 is the safe default and the user
 # lowers it per lock.
 SLOT_FIRST_USER = 3
-# Length of the fixed sensor row and the Set PIN list. A slot outside it has a
-# sensor only while it holds a name or a PIN (extra_slots in coordinator.py).
-NUM_USER_SLOTS = 10  # Slots that always have a sensor, from the first user slot
 # Known model_id strings from zigbee-herdsman-converters (onesti.ts). This list
 # is informational: it labels the hardware we know about and lets config flow
 # warn about a model string nobody has seen before. It is not a discovery
@@ -103,11 +102,21 @@ USER_STATUS_DISABLED = 3
 # ZCL User type
 USER_TYPE_UNRESTRICTED = 0
 
+# What Home Assistant knows about the PIN on a slot. The lock is never asked,
+# so "unknown" is the honest start. slot_state.py has the transitions.
+PIN_UNKNOWN: Final = "unknown"
+PIN_SET: Final = "set"  # a Set PIN from here was delivered
+PIN_USED: Final = "used"  # the code opened the door
+PIN_CLEARED: Final = "cleared"  # a Clear PIN from here was delivered
+PIN_STATES = (PIN_UNKNOWN, PIN_SET, PIN_USED, PIN_CLEARED)
+
 # Default empty slot. Its keys are the whole stored slot schema: anything else
-# found in stored options is dropped on load. has_rfid used to be here, but no
-# Zigbee report tells whether a slot holds a card, so it was always False.
+# found in stored options is dropped on load. has_pin follows from pin and is
+# stored for releases up to 1.6.0 (slot_state.py). has_rfid used to be here,
+# but no Zigbee report tells whether a slot holds a card, so it was always False.
 DEFAULT_SLOT = {
     "name": "",
+    "pin": PIN_UNKNOWN,
     "has_pin": False,
 }
 

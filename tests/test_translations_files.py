@@ -124,6 +124,12 @@ class TestEntityNames:
         assert "{slot}" in name, f"{filename}: slot name must interpolate {{slot}}"
 
     @pytest.mark.parametrize("filename", FILES)
+    def test_every_pin_status_has_a_name(self, filename):
+        """The pin_status attribute, whose values are the PIN_* states."""
+        attributes = _load(filename)["entity"]["sensor"]["slot"]["state_attributes"]
+        assert set(attributes["pin_status"]["state"]) == set(_load_const()["PIN_STATES"])
+
+    @pytest.mark.parametrize("filename", FILES)
     def test_last_activity_name_is_set(self, filename):
         name = _load(filename)["entity"]["sensor"]["last_activity"]["name"]
         assert name.strip()
@@ -192,6 +198,33 @@ class TestNotifications:
 
         same = [text for text in texts(_load(filename)) if text in texts(_load("strings.json"))]
         assert not same, f"{filename} still has the English {same}"
+
+
+class TestSetPin:
+    """The form has no list to pick from, so the text has to say what is known."""
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_the_form_shows_the_slots_and_the_range(self, filename):
+        step = _load(filename)["options"]["step"]["set_pin"]
+        assert _placeholders(step["description"]) == {"known_slots", "capacity_unknown"}
+        assert _placeholders(step["data_description"]["slot"]) == {"first", "last"}
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_the_known_slots_are_given_with_the_range(self, filename):
+        """Slots above the range can be known too, so neither text may cover them."""
+        runtime = _load(filename)[RUNTIME_SECTION]
+        assert _placeholders(runtime["slots_known"]) == {"first", "last", "slots"}
+        assert _placeholders(runtime["slots_none_known_in_range"]) == {"first", "last"}
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_the_confirmation_shows_only_the_slot(self, filename):
+        step = _load(filename)["options"]["step"]["set_pin_confirm"]
+        assert _placeholders(step["title"] + step["description"]) == {"slot_status"}
+
+    @pytest.mark.parametrize("filename", FILES)
+    def test_a_refused_slot_names_the_range(self, filename):
+        message = _load(filename)["options"]["error"]["invalid_pin_slot"]
+        assert _placeholders(message) == {"first", "last"}
 
 
 class TestOptionsMenu:
@@ -414,7 +447,9 @@ class TestRuntimeKeysUsedInCode:
     def test_collector_finds_something(self):
         """Guard against the ast collector silently matching nothing."""
         keys = _keys_used_in_code()
-        assert "slot_vacant" in keys
+        assert "slots_known" in keys
+        assert "set_pin_capacity_unknown" in keys
+        assert "slots_none_known" in keys
         assert "slot_label" in keys
         assert "slot_fallback_name" in keys
         assert "notification_with_lock" in keys

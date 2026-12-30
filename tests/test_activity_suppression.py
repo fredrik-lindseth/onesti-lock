@@ -102,6 +102,7 @@ class FakeCoordinator:
     def __init__(self, cluster):
         self.transport = FakeTransport(cluster)
         self.activity_calls = []
+        self.used_slots = []
         self.capability_refreshes = 0
         self.echo_pending = False
         self.listened_cluster = None
@@ -117,6 +118,9 @@ class FakeCoordinator:
 
     def notify_activity(self, decoded, *, system_lock):
         """What is notified is tested in tests_ha/test_notify.py."""
+
+    def mark_pin_used(self, slot):
+        self.used_slots.append(slot)
 
     def schedule_capability_refresh(self):
         self.capability_refreshes += 1
@@ -224,6 +228,48 @@ class TestIsSystemLock:
 
     def test_echo_defaults_to_false(self):
         assert events_mod.is_system_lock({"source": "zigbee", "action": "lock", "user_slot": None}) is False
+
+
+class TestUsedPin:
+    """Which reports prove that a slot has a working code."""
+
+    @pytest.mark.parametrize("slot", [0, 1, 3, 999])
+    def test_a_keypad_unlock_marks_the_slot(self, cluster_class, slot):
+        _hass, coordinator, cluster = _make_listener(cluster_class)
+        _report(cluster, 0x02, 0x02, slot)
+        assert coordinator.used_slots == [slot]
+
+    @pytest.mark.parametrize(
+        ("source", "action", "slot"),
+        [
+            (0x02, 0x01, 3),      # locked from the keypad: not measured
+            (0x02, 0x03, 3),      # an action byte we do not know
+            (0x03, 0x02, 3),      # fingerprint
+            (0x04, 0x02, 3),      # tag
+            (0x00, 0x02, 3),      # zigbee
+            (0x05, 0x02, 3),      # unattributed
+            (0x0A, 0x02, 3),      # auto
+            (0x07, 0x02, 3),      # a source byte we do not know
+            (0x02, 0x02, 1000),   # no lock has the slot
+            (0x02, 0x02, 0xFFFF),
+        ],
+    )
+    def test_nothing_else_does(self, cluster_class, source, action, slot):
+        hass, coordinator, cluster = _make_listener(cluster_class)
+        _report(cluster, source, action, slot)
+        assert coordinator.used_slots == []
+        assert len(hass.bus.fired) == 1
+
+    def test_it_comes_after_the_sensor_the_event_and_the_notification(self, cluster_class):
+        """It can add a sensor, and must see nothing it can hold up."""
+        hass, coordinator, cluster = _make_listener(cluster_class)
+        order = []
+        coordinator.update_activity = lambda *args: order.append("sensor")
+        hass.bus.async_fire = lambda *args: order.append("event")
+        coordinator.notify_activity = lambda *args, **kwargs: order.append("notification")
+        coordinator.mark_pin_used = lambda slot: order.append("slot")
+        _report(cluster, 0x02, 0x02, 3)
+        assert order == ["sensor", "event", "notification", "slot"]
 
 
 class TestRegistration:

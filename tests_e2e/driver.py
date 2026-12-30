@@ -32,8 +32,10 @@ SEED = Path("/config/seed.json")
 ENTRY_STORE = Path("/config/.storage/core.config_entries")
 DOMAIN = "onesti_lock"
 SERVICES = ("set_pin", "clear_pin", "set_name", "clear_slot")
-# 10 user slots, the activity sensor, and the three capability sensors.
-EXPECTED_ENTITIES = 14
+# What every lock has: the activity sensor and the three capability sensors.
+# On top of that comes one sensor per slot with a name or a PIN, none on a new
+# lock.
+EXPECTED_ENTITIES = 4
 BLUEPRINTS = (
     "goodnight_lock.yaml",
     "lock_connectivity_alert.yaml",
@@ -143,8 +145,8 @@ class Driver:
         self.translations = json.loads(
             (INSTALLED / "translations/en.json").read_text(encoding="utf-8")
         )
-        # What run.py seeded: the four entries and the registry rows the 2.2
-        # one was given.
+        # What run.py seeded: the five entries and the registry rows the 2.2
+        # and 2.3 ones were given.
         self.seed = json.loads(SEED.read_text(encoding="utf-8"))
         self.entry_version = entry_version()
         self.phone = PushReceiver()
@@ -289,7 +291,8 @@ class Driver:
         ours = [row for row in registry if row.get("config_entry_id") == self.entry_id]
         if len(ours) != EXPECTED_ENTITIES:
             raise CheckFailed(
-                f"{len(ours)} entities from the entry, expected {EXPECTED_ENTITIES}: "
+                f"{len(ours)} entities from an entry with no slot in use, "
+                f"expected {EXPECTED_ENTITIES}: "
                 + ", ".join(sorted(row["entity_id"] for row in ours))
             )
         if any(row["platform"] != DOMAIN for row in ours):
@@ -304,32 +307,32 @@ class Driver:
         self.record(
             "entities_created",
             f"{len(ours)} sensors in the registry, all on the onesti_lock platform, "
-            f"{len(disabled)} of them diagnostics that are off by default",
+            f"{len(disabled)} of them diagnostics that are off by default, and none for a slot",
             entities=sorted(row["entity_id"] for row in ours),
         )
         return ours
 
-    async def check_entity_names(self, entities: list[dict]) -> None:
+    async def check_entity_names(self, registry: list[dict]) -> None:
         """The names in the frontend are the translated ones from the ZIP.
 
         This is the regression a unit test missed once: an _attr_name fallback
         disabled every translated name, and only a running Home Assistant
         showed it. The expected text is read from the installed translation
         file, so the check follows a rename instead of freezing one wording.
+        The slots are the 2.3 lock's, since the current one has none in use.
         """
         names = self.translations["entity"]["sensor"]
+        previous = self.seed["previous"]["entry_id"]
         expected = {
-            "activity": names["last_activity"]["name"],
-            "slot-3": names["slot"]["name"].format(slot=3),
-            "slot-12": names["slot"]["name"].format(slot=12),
+            f"{self.entry_id}-activity": names["last_activity"]["name"],
+            f"{previous}-slot-4": names["slot"]["name"].format(slot=4),
+            f"{previous}-slot-666": names["slot"]["name"].format(slot=666),
         }
         seen = {}
-        for key, wanted in expected.items():
-            entity = next(
-                (row for row in entities if row["unique_id"] == f"{self.entry_id}-{key}"), None
-            )
+        for unique_id, wanted in expected.items():
+            entity = next((row for row in registry if row["unique_id"] == unique_id), None)
             if entity is None:
-                raise CheckFailed(f"no entity with unique id …-{key}")
+                raise CheckFailed(f"no entity with unique id {unique_id}")
             state = await self.api(f"/api/states/{entity['entity_id']}")
             friendly = state["attributes"].get("friendly_name", "")
             if not friendly.endswith(wanted):
@@ -380,12 +383,25 @@ class Driver:
         shown = set(result.get("menu_options", []))
         if shown != expected:
             raise CheckFailed(f"the menu shows {sorted(shown)}, translations describe {sorted(expected)}")
-        await self.api(
-            f"/api/config/config_entries/options/flow/{result['flow_id']}", method="DELETE"
-        )
+        flow = f"/api/config/config_entries/options/flow/{result['flow_id']}"
+        form = await self.api(flow, {"next_step_id": "set_pin"})
+        slot = next(field for field in form["data_schema"] if field["name"] == "slot")
+        # This lock has never answered, so every slot from the first user slot
+        # is open and the form says why.
+        number = {"min": 3, "max": 999, "step": 1, "mode": "box"}
+        if slot.get("selector") != {"number": number} or "default" in slot:
+            raise CheckFailed(f"the slot field in Set PIN is {slot}")
+        if not form["description_placeholders"].get("capacity_unknown"):
+            raise CheckFailed("Set PIN does not say that the number of slots is unknown")
+        # Refused before anything is sent, and by our own translated error.
+        refused = await self.api(flow, {"slot": 1000, "name": "Kari", "code": "1234"})
+        if refused.get("errors") != {"slot": "invalid_pin_slot"}:
+            raise CheckFailed(f"slot 1000 was answered with {refused.get('errors')}")
+        await self.api(flow, method="DELETE")
         self.record(
             "options_flow_opens",
-            "the PIN management menu opens with every option the translations name",
+            "the PIN management menu opens with every option the translations name, "
+            "and Set PIN takes a slot number within the range",
             menu_options=sorted(shown),
         )
 
@@ -768,7 +784,7 @@ class Driver:
         """Every entry below the current version comes up at it, and loaded."""
         entries = await self.api(f"/api/config/config_entries/entry?domain={DOMAIN}")
         states = {row["entry_id"]: row["state"] for row in entries}
-        for name in ("current", "migrated", "legacy"):
+        for name in ("current", "previous", "migrated", "legacy"):
             entry_id = self.seed[name]["entry_id"]
             row = stored.get(entry_id)
             if row is None:
@@ -782,7 +798,7 @@ class Driver:
                 raise CheckFailed(f"the {name} entry is {states.get(entry_id)}, not loaded")
         self.record(
             "migration_reaches_current_version",
-            f"the 2.1 and 2.2 entries migrated to {self._version_text()} and set up",
+            f"the 2.1, 2.2 and 2.3 entries migrated to {self._version_text()} and set up",
         )
 
     async def check_migration_strips_has_rfid(self, stored: dict[str, dict]) -> None:
@@ -794,12 +810,65 @@ class Driver:
             raise CheckFailed(f"slot {legacy['slot']} is gone from the 2.1 entry")
         if "has_rfid" in slot:
             raise CheckFailed(f"the migrated slot still carries has_rfid: {slot}")
-        if slot.get("name") != "Per" or slot.get("has_pin") is not True:
+        if slot != {"name": "Per", "pin": "set", "has_pin": True}:
             raise CheckFailed(f"the migrated slot lost the user's own data: {slot}")
         self.record(
             "migration_2_1_strips_has_rfid",
             "an entry that skipped 2.2 came through with has_rfid gone and the slot kept",
             slot=slot,
+        )
+
+    async def check_migration_states_the_pin(self, stored: dict[str, dict]) -> None:
+        """2.3 -> 2.4 says what is known about each PIN and drops blank slots."""
+        previous = self.seed["previous"]
+        slots = stored[previous["entry_id"]]["options"]["slots"]
+        if slots != previous["slots_after"]:
+            raise CheckFailed(f"the slots of the 2.3 entry came through as {slots}")
+        self.record(
+            "migration_2_3_states_the_pin",
+            "a slot with a PIN is set, a named one without is unknown, and a blank one is gone",
+            slots=slots,
+        )
+
+    async def check_empty_slot_sensors_removed(self, registry: list[dict]) -> None:
+        """The upgrade from 1.6.0 takes the sensors of the empty slots, and only those.
+
+        That release registered slots 3-12 whether or not they held anything.
+        The sensors of the slots in use are the seeded rows, not new ones.
+        """
+        previous = self.seed["previous"]
+        entry_id, known = previous["entry_id"], previous["slots_after"]
+        prefix = f"{entry_id}-slot-"
+        found = {
+            row["entity_id"]: (row["unique_id"], row["name"])
+            for row in registry
+            if row.get("config_entry_id") == entry_id and row["unique_id"].startswith(prefix)
+        }
+        wanted = {
+            row["entity_id"]: (f"{entry_id}-{row['key']}", row["name"])
+            for row in previous["entities"]
+            if row["key"].removeprefix("slot-") in known
+        }
+        if found != wanted:
+            raise CheckFailed(f"the slot sensors of the 2.3 entry are {found}, not {wanted}")
+        states = {state["entity_id"]: state["state"] for state in await self.api("/api/states")}
+        removed = {row["entity_id"] for row in previous["entities"]} - set(wanted)
+        if left := removed & set(states):
+            raise CheckFailed(f"empty slots still have a state: {sorted(left)}")
+        shown = {
+            entity_id: known[unique_id.removeprefix(prefix)]["name"]
+            or f"Slot {unique_id.removeprefix(prefix)}"
+            for entity_id, (unique_id, _name) in wanted.items()
+        }
+        if {entity_id: states.get(entity_id) for entity_id in shown} != shown:
+            raise CheckFailed(
+                f"the slot sensors show { {e: states.get(e) for e in shown} }, not {shown}"
+            )
+        self.record(
+            "upgrade_removes_empty_slot_sensors",
+            f"{len(removed)} sensors of empty slots are gone, and the {len(wanted)} of slots in use "
+            "kept their entity ids and names",
+            kept=sorted(wanted),
         )
 
     async def check_registry_keys_rewritten(self, registry: list[dict]) -> None:
@@ -812,9 +881,10 @@ class Driver:
         migrated = self.seed["migrated"]
         entry_id, ieee = migrated["entry_id"], migrated["ieee"]
         ours = [row for row in registry if row.get("config_entry_id") == entry_id]
-        if len(ours) != EXPECTED_ENTITIES:
+        wanted = EXPECTED_ENTITIES + len(migrated["slots_after"])
+        if len(ours) != wanted:
             raise CheckFailed(
-                f"{len(ours)} entities on the migrated entry, expected {EXPECTED_ENTITIES}: "
+                f"{len(ours)} entities on the migrated entry, expected {wanted}: "
                 + ", ".join(sorted(f"{row['entity_id']} ({row['unique_id']})" for row in ours))
             )
         stale = [row["unique_id"] for row in ours if not row["unique_id"].startswith(f"{entry_id}-")]
@@ -893,7 +963,7 @@ class Driver:
         # The slot data itself is in the entry, not in the state: without a
         # radio the sensors are unavailable and carry no attributes.
         slots = stored[entry_id]["options"]["slots"]
-        if slots != migrated["slots"]:
+        if slots != migrated["slots_after"]:
             raise CheckFailed(f"the slots the user filled in came through as {slots}")
         self.record(
             "migration_keeps_what_the_user_set",
@@ -940,7 +1010,7 @@ class Driver:
         await self.check_component_loaded()
         await self.check_entry_loaded()
         entities = await self.check_entities()
-        await self.check_entity_names(entities)
+        await self.check_entity_names(await self.ws("config/entity_registry/list"))
         await self.check_services()
         await self.check_config_flow()
         await self.check_options_flow()
@@ -962,6 +1032,8 @@ class Driver:
         registry = await self.ws("config/entity_registry/list")
         await self.check_migrated_entries_load(stored)
         await self.check_migration_strips_has_rfid(stored)
+        await self.check_migration_states_the_pin(stored)
+        await self.check_empty_slot_sensors_removed(registry)
         await self.check_registry_keys_rewritten(registry)
         await self.check_migration_keeps_customisation(registry, stored)
         await self.check_newer_entry_refused(registry)

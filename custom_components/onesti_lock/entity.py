@@ -105,6 +105,9 @@ class OnestiEntity(Entity):
     """
 
     _attr_has_entity_name = True
+    # Everything arrives through the coordinator's listeners. The default is
+    # True, and Home Assistant then runs a poll timer for the platform.
+    _attr_should_poll = False
 
     def __init__(self, coordinator: OnestiCoordinator, key: str) -> None:
         self._coordinator = coordinator

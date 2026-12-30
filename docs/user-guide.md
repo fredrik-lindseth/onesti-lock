@@ -10,17 +10,28 @@ Automations trigger on the [`onesti_lock_activity` event](#the-onesti_lock_activ
 
 ZHA owns the lock itself: the lock entity, the battery, and whatever sensors ZHA's quirk adds, named `sensor.onesti_products_as_*`. This integration adds a device of its own, named after the model and the last four characters of the address. On Home Assistant 2026.8 and newer it is shown under ZHA's device for the same lock.
 
-Each lock gets ten slot sensors, one activity sensor and three diagnostic sensors that are off by default.
+Each lock gets one activity sensor, three diagnostic sensors that are off by default, and a sensor for every slot with a name or a known PIN.
 
 ### Slot sensors
 
-The row starts at the first user slot, so slots 3-12 by default and 1-10 on a Code Pro set to one master slot. Changing that setting moves the row and removes the sensors that fell out of it. A slot sensor shows the name on the slot, "Slot 5" for a slot with a PIN and no name, or "Vacant", with `slot_id` and `has_pin` as attributes.
+A slot has a sensor as long as Home Assistant has a name for it or knows of a PIN on it, whatever its number, master slots included. A new lock has none. The sensor comes when you name the slot, set a PIN, or someone unlocks with the slot's code, and goes when there is neither a name nor a known PIN. It shows the name, or "Slot 5" for a slot with a PIN and no name. The attributes are `slot_id`, `pin_status` and `has_pin`:
 
-`has_pin` says whether Home Assistant set a PIN on the slot. It is `false` for a code set on the keypad or in an app, although the code works, and `null` on a master slot, where codes are never set from here.
+| `pin_status` | `has_pin` | Meaning                                                      |
+| ------------ | --------- | ------------------------------------------------------------ |
+| `set`        | `true`    | The code was set from Home Assistant                         |
+| `used`       | `true`    | The code has opened the door                                 |
+| `cleared`    | `false`   | The code was cleared from Home Assistant                     |
+| `unknown`    | `null`    | Home Assistant does not know. The slot may well have a code  |
 
-A slot outside the row, up to 999 and master slots included, has a sensor as long as Home Assistant has a name or a PIN stored for it. If you empty the slot and fill it again later, older Home Assistant releases have forgotten the name, area and entity ID you gave the sensor.[^registry]
+`used` is usually a code set on the lock or in an app. A code set from Home Assistant gets it too if you forget or clear its slot and the code opens the door afterwards.
 
-A code, tag or finger added on the lock or in an app gets no sensor until you name its slot under **Configure → Name a user slot**. If you do not know the number, use the code once and read `user_slot` on the activity sensor. The integration does not go looking for these slots: the lock sleeps and runs on batteries, and finding them would mean asking it about up to a thousand slots over Zigbee, one request each. A lock that does not answer is woken with a lock command, which locks an unlocked door.
+`has_pin` is only `false` after a clear from here, so a template that asks whether a slot has a code should test for `true` or use `pin_status`.
+
+If you empty a slot and fill it again later, older Home Assistant releases have forgotten the name, area and entity ID you gave the sensor.[^registry]
+
+A code added on the lock or in an app gets a sensor the first time it opens the door, and the same goes for a master code. A tag or a finger does not, since it says nothing about a PIN: name its slot under **Configure → Name a user slot**. If you do not know the number, use it once and read `user_slot` on the activity sensor. The integration does not go looking for these slots: the lock sleeps and runs on batteries, and finding them would mean asking it about up to a thousand slots over Zigbee, one request each. A lock that does not answer is woken with a lock command, which locks an unlocked door.
+
+To get rid of a slot sensor without touching the lock, use **Configure → Forget a slot**. It removes the name and the PIN status here, and a code in the slot still opens the door. The sensor comes back if that code is used again. A master slot with a known code can only be removed this way, since master codes are never cleared from here. One with only a name also loses its sensor when you empty the name.
 
 ### Activity sensor
 
@@ -122,9 +133,9 @@ Some notify actions hide their own errors, and then nothing here can tell.[^sile
 
 There is one entry per lock. With the first set up, the next is offered under **Discovered** as soon as it is paired with ZHA, and **Add Integration** still works by hand. Both show the model and the IEEE address, which ZHA has on the lock's device page under Zigbee info as `00:0d:6f:00:11:22:33:44`. A lock you press Ignore on is not offered again. Rename the devices to whatever the doors are called.
 
-A replaced Connect Module is not a new lock. Pair it with ZHA, then use **Reconfigure** on the existing entry and pick it: names, PIN status and sensors stay as they are. Do not confirm the Discovered card the pairing put on screen, which would be a second entry for the same door. Remove the old module from ZHA afterwards, or it keeps turning up as a discovered lock.
+A replaced Connect Module is not a new lock. Pair it with ZHA, then use **Reconfigure** on the existing entry and pick it: names, PIN status and sensors stay as they are. An open Configure dialog ends when you do, and a PIN command that is still waiting is not sent. If a command had already gone to the old module, try the code on the keypad, since the result is not stored. Do not confirm the Discovered card the pairing put on screen, which would be a second entry for the same door. Remove the old module from ZHA afterwards, or it keeps turning up as a discovered lock.
 
-The services take a `device_id`, and the UI shows a lock picker for it. On Home Assistant 2026.8 and newer, pick this integration's device, not ZHA's device for the same lock. Scripts can pass `ieee` instead, upper or lower case. With more than one lock and neither given, the call fails with a `multiple_locks` error listing the addresses.
+The services take a `device_id`, and the UI shows a lock picker for it. On Home Assistant 2026.8 and newer, pick this integration's device, not ZHA's device for the same lock. Scripts can pass `ieee` instead, upper or lower case. With more than one lock and neither given, the call fails with a `multiple_locks` error listing the addresses. A lock that is disabled or not running counts too.
 
 Events carry `ieee`, which is how an automation tells the locks apart. Event data is matched exactly, so copy the address as ZHA shows it, in lower case:
 
@@ -215,7 +226,7 @@ English, Norwegian (bokmål), Swedish and Danish. Sensor states, entity names, t
 
 4. **RFID and fingerprint enrollment** only works from the keypad or the BLE app, not over Zigbee.
 
-5. **Slot state drift.** If PINs are changed on the keypad or in another app, nothing here can show it: "View user slots" and the slot sensors list what Home Assistant has stored, not what is on the lock. Try the code on the keypad to find out. Setting the code again from here brings the two back in line.
+5. **Slot state drift.** "View user slots" and the slot sensors show what Home Assistant knows, not what is on the lock. A code set on the keypad or in another app shows up when it has opened the door. A code that is deleted there is not noticed: the slot stays `set` or `used` until you clear or forget it here. A code that is changed there is not noticed either. **Set PIN code** asks before it replaces something Home Assistant knows of, so a code nobody has used yet is replaced without a question. A slot can also turn `used` right after you cleared it. Then the code was used after the clear and still works, or the report of an earlier unlock came late. Try the code on the keypad to find out, and clear it again if it works.[^replay]
 
 6. **No OTA firmware updates over Zigbee.** The module can ask for them, but no firmware image for it exists in the community zigbee-OTA index, so ZHA has nothing to offer.[^ota]
 
@@ -250,6 +261,8 @@ ZHA's device and its lock entity are not touched, so you can still lock and unlo
 [^reconfigure]: "Reconfigure device" was tried on a NimlyPRO on 2026-12-29: no false event, and the events after it arrived. The rest is tested against a simulated lock.
 
 [^read]: With the zigpy those releases have (tested on 0.80.1), an answer to a read of the attribute the lock reports events in looks like a new event. On 2.5.2 it does not. This integration never reads the attribute. Whether ZHA does on those releases is not known.
+
+[^replay]: On Home Assistant 2025.6 to 2026.1 there is a third possibility: something else in Home Assistant read the lock's last event, and the answer looks like a new unlock.[^read]
 
 [^silent]: The old `notify.mobile_app_*` actions log most errors themselves instead of passing them on. Read in Home Assistant 2025.6.0 and 2026.12.4.
 

@@ -33,11 +33,11 @@ arm64 laptop.
 | --- | --- |
 | `component_loaded` | Home Assistant imported `onesti_lock` from the unpacked ZIP |
 | `entry_loaded` | A stored config entry sets up to `loaded` without a Zigbee radio |
-| `entities_created` | 14 sensors on the `onesti_lock` platform, the 3 diagnostics off by default |
+| `entities_created` | A lock with no slot in use has 4 sensors on the `onesti_lock` platform, the 3 diagnostics off by default |
 | `entity_names_translated` | Frontend names are the ones in the ZIP's `translations/en.json` |
 | `services_registered` | All four services exist, with the fields from `services.yaml` |
 | `config_flow_runs` | The config flow starts and aborts with `zha_not_found` |
-| `options_flow_opens` | The PIN menu opens with exactly the options the translations name |
+| `options_flow_opens` | The PIN menu opens with exactly the options the translations name, and Set PIN has an empty number field that refuses a slot outside the range |
 | `translations_load` | Every English string in the ZIP is served by `frontend/get_translations` |
 | `blueprints_parse` | Home Assistant loads all four blueprints without an error |
 | `blueprints_instantiate` | An automation built from each blueprint validates and runs |
@@ -46,8 +46,10 @@ arm64 laptop.
 | `blueprint_unlock_notifies` | An unlock on the activity sensor sends the sensor's own sentence under the lock's name, a lock sends nothing |
 | `blueprint_phone_notifies` | Two unlocks by the same person are two pushes to the registered phone, with the lock's name and the sensor's sentence, a lock is none |
 | `notifications_offer_the_phone` | Configure → Notifications lists the registered phone once, as an entity or, on `minimum`, as its `notify.mobile_app_*` action, and stores the choice |
-| `migration_reaches_current_version` | The 2.1 and 2.2 entries are stored at the installed version and set up |
+| `migration_reaches_current_version` | The 2.1, 2.2 and 2.3 entries are stored at the installed version and set up |
 | `migration_2_1_strips_has_rfid` | An entry that skipped a step keeps its slot and loses `has_rfid` |
+| `migration_2_3_states_the_pin` | A slot with a PIN is stored as `set`, a named one without as `unknown`, a blank one is gone |
+| `upgrade_removes_empty_slot_sensors` | Of the sensors 1.6.0 registered, those of empty slots are gone, and the rest keep their entity ids and names |
 | `migration_rewrites_registry_keys` | Entity unique ids and the device identifier are keyed on the entry id, nothing duplicated |
 | `migration_keeps_what_the_user_set` | Entity ids, a rename, a disabled entity, the device name and the slot data survive |
 | `newer_entry_refused` | An entry from a newer major version does not load and creates nothing |
@@ -69,7 +71,7 @@ unavailable, and what a slot holds is read out of the entry rather than off the
 sensor. The built-in unlock notification starts from such a report, so here it
 can be set up but never sent; `tests_ha/test_notify.py` covers the sending.
 
-## The four seeded entries
+## The five seeded entries
 
 The entries are seeded by the harness rather than created through the flow,
 because the flow correctly refuses to make one without a lock. Each is a stored
@@ -77,7 +79,8 @@ shape a user can start Home Assistant with:
 
 | Entry | Shape | What it proves |
 | --- | --- | --- |
-| current | the version the ZIP writes | an entry that needs no migration loads |
+| current | the version the ZIP writes, no slot in use | an entry that needs no migration loads, and a new lock has no slot sensor |
+| 2.3 | slots that only say `has_pin`, one of them blank, and a sensor for each of slots 3-12 and 666 | an upgrade from 1.6.0 gets the current slot shape and loses the sensors of the empty slots |
 | 2.2 | registry keys on the IEEE address, an entity renamed by hand, one disabled by hand, the user's slot data | `async_migrate_entry` rewrites both registries in place: entity ids, names, the disabled flag, the device name and the slots all survive, and nothing is duplicated |
 | 2.1 | slots still carry `has_rfid` | an installation that skipped a release still comes all the way up |
 | one major version ahead | written by a release this one does not know | it is refused, loads nothing, and the ERROR Home Assistant logs about it is the only one this run allows |
@@ -86,7 +89,7 @@ The store files are written at storage version 1.1, the oldest format, so
 Home Assistant's own migrations fill in every key added since and the harness
 does not track a schema that is not ours. `tests_ha/test_lifecycle.py` covers
 the same migration against a mocked ZHA; here it runs against a real registry
-store on disk, which is where the risk of a 2.3 migration sits.
+store on disk, which is where the risk of the registry rewrite sits.
 
 ## The blueprints
 
@@ -126,7 +129,7 @@ wait for that.
 
 ## Checking the harness
 
-`just e2e-harness` runs without Docker: version resolution, the four seeded
+`just e2e-harness` runs without Docker: version resolution, the five seeded
 entries and their registry rows, the log filter and its one allowance, the
 redaction and the guard that refuses to drive a Compose project this harness
 did not create. It says nothing about container cleanup; that is only shown by
@@ -140,7 +143,9 @@ have a test that cannot fail. These have been tried:
 - A blueprint whose action does not validate fails `blueprints_instantiate`
   with Home Assistant's own message.
 - A `_migrate_to_entry_id_keys` that skips the entity half fails
-  `migration_rewrites_registry_keys` with 18 entities where 14 belong.[^keys]
+  `migration_rewrites_registry_keys` with 10 entities where 6 belong.[^keys]
+- A setup that skips `_remove_orphaned_slot_sensors` fails
+  `upgrade_removes_empty_slot_sensors` with all the seeded rows still there.
 - `blueprint_phone_notifies` fails on a changed title, on a blueprint that
   ignores a second unlock by the same person, and on one that lets a lock
   through.

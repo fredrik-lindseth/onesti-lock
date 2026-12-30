@@ -6,6 +6,7 @@ this module which slots and which PIN codes a lock takes.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 
 from .const import (
@@ -31,6 +32,75 @@ PIN_LENGTH_SANE_MIN = 4
 # Anything longer is taken as a garbled read rather than a real limit. ZCL
 # allows up to 255, but no keypad lock in the Onesti range comes close.
 PIN_LENGTH_SANE_MAX = 20
+
+
+# Why the coordinator sent nothing, or did not keep the answer. Raised when a
+# write's turn has come, since what the caller checked may have changed while it
+# waited. No message holds a PIN code or a name.
+
+
+class SlotOutOfRangeError(ValueError):
+    """The slot is reserved, or above what the lock has reported room for."""
+
+    def __init__(self, slot: int, first: int, last: int) -> None:
+        self.first = first
+        self.last = last
+        super().__init__(
+            f"Slot {slot} is a reserved master slot on this lock; "
+            f"PIN writes and clears start at slot {first}"
+            if slot < first
+            else f"Slot {slot} is above slot {last}, the last one on this lock"
+        )
+
+
+class InvalidPinError(ValueError):
+    """The PIN code is not one the lock takes."""
+
+    def __init__(self, low: int, high: int) -> None:
+        self.low = low
+        self.high = high
+        super().__init__(f"PIN code must be {low}-{high} digits")
+
+
+class SlotChangedError(Exception):
+    """The slot no longer holds what the user was shown."""
+
+    def __init__(self, slot: int) -> None:
+        super().__init__(f"Slot {slot} may have changed since it was shown")
+
+
+class LockGoneError(Exception):
+    """The config entry is removed, or points at another module by now.
+
+    sent says whether the command had already gone to the module the caller
+    meant. Nothing about it is stored then.
+    """
+
+    def __init__(self, *, sent: bool) -> None:
+        self.sent = sent
+        super().__init__(
+            "The lock was removed or got another module "
+            + ("after the command was sent to it" if sent else "before anything was sent")
+        )
+
+
+def whole_number(value: object) -> int:
+    """The whole number in value, or ValueError when it is not one.
+
+    int() alone reads 5.9 as 5 and True as 1, and the slot number decides
+    whose code is written. Number selectors send 5.0 and templates send "5",
+    so both are taken. The message leaves the value out, since it can end up
+    in the log.
+    """
+    if isinstance(value, int) and not isinstance(value, bool):
+        return int(value)
+    # is_integer() is False for nan and the infinities.
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    # int() also reads "1_0" and digits from other scripts.
+    if isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]+", value.strip()):
+        return int(value)
+    raise ValueError("expected a whole number")
 
 
 def first_user_slot(options: Mapping[str, object] | None) -> int:
@@ -59,6 +129,12 @@ def first_user_slot(options: Mapping[str, object] | None) -> int:
     return max(RESERVED_SLOTS_MIN, min(RESERVED_SLOTS_MAX, value))
 
 
+def reported_pin_users(capabilities: Mapping[str, object] | None) -> int | None:
+    """How many PIN slots the lock says it has, or None without a sane answer."""
+    num = (capabilities or {}).get("num_pin_users")
+    return num if isinstance(num, int) and SLOT_FIRST_USER < num <= MAX_SLOTS else None
+
+
 def max_user_slot(capabilities: Mapping[str, object] | None) -> int:
     """Highest slot number set_pin should accept.
 
@@ -72,11 +148,8 @@ def max_user_slot(capabilities: Mapping[str, object] | None) -> int:
     at least one user slot. Anything missing, zero or nonsensical falls
     back to the manual's range: we never refuse on evidence we lack.
     """
-    caps = capabilities or {}
-    num = caps.get("num_pin_users")
-    if isinstance(num, int) and SLOT_FIRST_USER < num <= MAX_SLOTS:
-        return num - 1
-    return MAX_SLOTS - 1
+    num = reported_pin_users(capabilities)
+    return (MAX_SLOTS if num is None else num) - 1
 
 
 def _reported_length(value: object) -> int | None:

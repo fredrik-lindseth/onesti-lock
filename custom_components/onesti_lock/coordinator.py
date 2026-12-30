@@ -3,16 +3,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import Counter
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
-from weakref import WeakSet
+from weakref import WeakKeyDictionary, WeakSet
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from . import notifier, pin_rules
-from .const import CONF_IEEE, DEFAULT_SLOT, MAX_SLOTS, NUM_USER_SLOTS
-from .zha import SendOutcome, ZhaLockTransport, is_zha_loaded
+from . import notifier, pin_rules, slot_state
+from .const import CONF_IEEE, DEFAULT_SLOT, MAX_SLOTS, PIN_UNKNOWN
+from .slot_state import SlotData
+from .slot_target import SlotTarget, same_address
+from .zha import Delivery, SendOutcome, ZhaLockTransport, is_zha_loaded
 
 if TYPE_CHECKING:
     from .sensor import OnestiActivitySensor
@@ -34,6 +37,20 @@ OPTION_CAPABILITIES = "capabilities"
 # later reported its events "arriving again" with no loss ever logged.
 _LOSS_LOGGED: WeakSet[ConfigEntry] = WeakSet()
 
+# One PIN operation at a time per lock. The options flow and the services can
+# both write, and interleaved sends and saves would let local state end up
+# describing the older of two writes. Keyed on the entry for the same reason
+# as above: a write keeps running through a reload, and the coordinator that
+# takes over has to wait for it.
+_PIN_LOCKS: WeakKeyDictionary[ConfigEntry, asyncio.Lock] = WeakKeyDictionary()
+
+# Per slot, how many operations may have given it another user or another code.
+# The stored slot cannot tell: a new guest under the old guest's name leaves it
+# as it was. Only open dialogs compare the count, and none of them outlives
+# Home Assistant, so it is not stored. Keyed on the entry because dialogs and
+# waiting writes do outlive a reload.
+_REVISIONS: WeakKeyDictionary[ConfigEntry, Counter[int]] = WeakKeyDictionary()
+
 
 class OnestiCoordinator:
     """Manages slot data and PIN operations for one Nimly lock."""
@@ -49,13 +66,11 @@ class OnestiCoordinator:
         self.ieee: str = entry.data[CONF_IEEE]
         # Tests inject a fake with the same methods.
         self.transport = transport or ZhaLockTransport(hass, self.ieee)
-        self._slots: dict[str, dict[str, Any]] = {}
+        self._slots: dict[str, SlotData] = {}
         self._listeners: list[Callable[[], None]] = []
         self._activity_sensor: OnestiActivitySensor | None = None
-        # One PIN operation at a time per lock. The options flow and the
-        # services can both write, and interleaved sends and saves would let
-        # local state end up describing the older of two writes.
-        self._pin_lock = asyncio.Lock()
+        self._pin_lock = _PIN_LOCKS.setdefault(entry, asyncio.Lock())
+        self._revisions = _REVISIONS.setdefault(entry, Counter())
         # Serialises capability reads, so a refresh asked for while one is in
         # flight waits for it and then finds the answer already stored.
         self._capabilities_lock = asyncio.Lock()
@@ -67,13 +82,11 @@ class OnestiCoordinator:
         # Populated from async_setup_entry: reading the translation files is
         # blocking IO and this constructor runs on the event loop.
         self.strings: Mapping[str, str] = {}
-        # The first user slot this setup was built for. The sensor rows
-        # follow it, so only a change to it is worth a reload (see the update
-        # listener in __init__.py); slot and capability writes are not.
-        self.setup_first_user_slot = self.first_user_slot()
         # The entry data this setup was built from. Only the reconfigure
         # flow writes entry.data once the entry is loaded, and any change
-        # it makes reloads the entry for the same reason.
+        # it makes reloads the entry (see the update listener in
+        # __init__.py). Nothing is built from the options, so writing them
+        # reloads nothing.
         self.setup_data: dict[str, Any] = dict(entry.data)
         # The zigpy cluster the event listener is registered on, or None.
         # A ZHA reload replaces it, which __init__.py watches for.
@@ -167,15 +180,16 @@ class OnestiCoordinator:
         own older view back over the change. Nothing suspends between the
         re-read and the save, so the two are one step on the event loop.
         """
-        stored = self.entry.options.get("slots", {})
-        # Only the keys DEFAULT_SLOT defines, so a field the schema dropped
-        # (has_rfid) cannot come back from a hand-edited or older save.
-        self._slots = {
-            k: {**DEFAULT_SLOT, **{f: v[f] for f in DEFAULT_SLOT if f in v}}
-            for k, v in stored.items()
-        }
+        self._slots = slot_state.load_slots(self.entry.options.get("slots", {}))
 
-    async def _save_slots(self) -> None:
+    def _put_slot(self, slot: int, data: SlotData) -> None:
+        """Replace a slot, or drop it when there is nothing left to know."""
+        if slot_state.is_known(data):
+            self._slots[str(slot)] = data
+        else:
+            self._slots.pop(str(slot), None)
+
+    def _save_slots(self) -> None:
         """Persist slot data to config entry options.
 
         The slot dicts are copied because async_update_entry only writes to
@@ -194,9 +208,13 @@ class OnestiCoordinator:
         # started on and the entry has another one. That one is what the
         # sensors read, so it takes the change over instead of showing the
         # slot as it was until something else writes.
-        current = getattr(self.entry, "runtime_data", None)
-        if isinstance(current, OnestiCoordinator) and current is not self:
+        if (current := self._current()) is not self:
             current.adopt_stored_slots()
+
+    def _current(self) -> OnestiCoordinator:
+        """The coordinator the entry has now: another one after a reload."""
+        current = getattr(self.entry, "runtime_data", None)
+        return current if isinstance(current, OnestiCoordinator) else self
 
     def adopt_stored_slots(self) -> None:
         """Take over slot data another coordinator on this entry just saved."""
@@ -205,7 +223,7 @@ class OnestiCoordinator:
 
     # -- Slot data access --
 
-    def get_slot(self, slot: int) -> dict[str, Any]:
+    def get_slot(self, slot: int) -> SlotData:
         """Get a copy of the slot data.
 
         Always a copy, never the live inner dict: a caller mutating the
@@ -214,12 +232,15 @@ class OnestiCoordinator:
         _save_slots persistence bug. Vacant slots already returned a fresh
         copy; this makes the contract symmetric.
         """
-        return {**DEFAULT_SLOT, **self._slots.get(str(slot), {})}
+        return slot_state.normalize(self._slots.get(str(slot), DEFAULT_SLOT))
+
+    def slot_target(self, slot: int) -> SlotTarget:
+        """The slot as it is now, for a dialog to show and hand back as `seen`."""
+        return SlotTarget(self.ieee, slot, self._revisions[slot], self.get_slot(slot))
 
     def get_slot_name(self, slot: int) -> str:
         """Get human-readable name for slot."""
-        name: str = self._slots.get(str(slot), {}).get("name", "")
-        if name:
+        if name := self.get_slot(slot)["name"]:
             return name
         if slot == 0:
             # Slot 0 is the master code on every model, so an unnamed
@@ -236,64 +257,131 @@ class OnestiCoordinator:
         """Lowest slot PIN writes and clears may touch on this lock."""
         return pin_rules.first_user_slot(self.entry.options)
 
-    def slot_row(self) -> range:
-        """The slots that always have a sensor, whatever they hold.
+    def known_slots(self) -> list[int]:
+        """Every slot with a name or a PIN we know of, master slots included.
 
-        Built from the first user slot this setup started with, not the
-        current option: changing the option reloads the entry, and until
-        then the sensors are still the old row.
+        These are the slots that have a sensor. Read from storage only. The
+        lock is never asked, since every request costs battery, so a code set
+        on the keypad or in an app is unknown until someone uses it or names
+        its slot.
+        A stored key that is no slot on the lock is left out.
         """
-        first = self.setup_first_user_slot
-        return range(first, first + NUM_USER_SLOTS)
-
-    def extra_slots(self) -> list[int]:
-        """Slots outside the row that have a name or a PIN we know of.
-
-        Read from storage only. The lock is never asked, since every
-        request costs battery, so a code set on the keypad or in an app is
-        unknown until someone names its slot.
-        """
-        row = self.slot_row()
         return [
             slot
             for slot in range(MAX_SLOTS)
-            if slot not in row
-            and (data := self._slots.get(str(slot)))
-            and (data["name"] or data["has_pin"])
+            if (data := self._slots.get(str(slot))) and slot_state.is_known(data)
         ]
 
-    def _check_writable(self, slot: int) -> None:
-        """Refuse PIN writes and clears on reserved master slots.
+    def slot_to_replace(self, slot: int, name: str) -> SlotTarget | None:
+        """What we know of a slot that a new PIN would replace, or None.
 
-        services.py and the options flow already stop these with a
-        translated message. This is the last guard, so the rule holds for
-        any future caller too: slot 0 is never written from Home Assistant.
+        A slot cleared from here that keeps its name is free to fill again.
+        """
+        data = self.get_slot(slot)
+        if data["has_pin"] or (
+            data["name"] and (data["pin"] == PIN_UNKNOWN or data["name"] != name)
+        ):
+            return self.slot_target(slot)
+        return None
+
+    # The checks before a PIN operation run with _pin_lock held. A sleeping
+    # lock can keep a write waiting for a long while, and the settings, the
+    # lock's own limits and the slot can all change meanwhile. services.py and
+    # the options flow check the limits too, to answer without the wait.
+    #
+    # They are not repeated before the transport's second attempt. The first
+    # may have reached the lock, and the second is the same command again. Only
+    # whether the lock is still ours is checked again, once it has answered.
+
+    def _is_our_lock(self) -> bool:
+        """Whether the entry still exists and points at this module.
+
+        A reload with the same address is no change: the write goes on.
+        """
+        entry = self.hass.config_entries.async_get_entry(self.entry.entry_id)
+        return entry is not None and same_address(entry.data[CONF_IEEE], self.ieee)
+
+    def _check_lock(self, seen: SlotTarget | None = None) -> None:
+        """Refuse when the lock is gone, or is not the one the user was shown."""
+        if not self._is_our_lock() or (seen and not same_address(seen.ieee, self.ieee)):
+            raise pin_rules.LockGoneError(sent=False)
+
+    def _check_writable(self, slot: int, last: int = MAX_SLOTS - 1) -> None:
+        """Refuse reserved master slots, and slots above last.
+
+        Slot 0 is never written from Home Assistant, whoever calls. A clear
+        may go above the reported capacity, as it does no harm there.
         """
         first = self.first_user_slot()
-        if slot < first:
-            raise ValueError(
-                f"Slot {slot} is a reserved master slot on this lock; "
-                f"PIN writes and clears start at slot {first}"
-            )
+        if not first <= slot <= last:
+            raise pin_rules.SlotOutOfRangeError(slot, first, last)
+
+    def _check_same_user(self, slot: int, seen: SlotTarget) -> None:
+        """Refuse a slot that may have another user than the one shown."""
+        self._load_slots()
+        if not seen.same_user(self.slot_target(slot)):
+            raise pin_rules.SlotChangedError(slot)
 
     async def set_slot_name(self, slot: int, name: str) -> None:
         """Set name for a slot (does not send ZCL command).
 
-        An empty name removes the name. A slot left with no name and no
-        credentials is dropped from storage rather than kept as a blank
-        record.
+        An empty name removes the name, and with it the slot unless we know
+        of a PIN on it.
+
+        Another name counts as another user. For a code set at the lock the
+        name is all we know about whose it is, so renaming the slot is how a
+        change of user there is told to us. The same name again changes nothing.
         """
         self._load_slots()
-        key = str(slot)
-        if name:
-            self._slots.setdefault(key, {**DEFAULT_SLOT})["name"] = name
-        elif key in self._slots:
-            self._slots[key]["name"] = ""
-            if self._slots[key] == DEFAULT_SLOT:
-                del self._slots[key]
-        else:
+        stored = self._slots.get(str(slot))
+        if stored is None and not name:
             return
-        await self._save_slots()
+        if stored is None or stored["name"] != name:
+            self._revisions[slot] += 1
+        self._put_slot(slot, slot_state.with_name(stored, name))
+        self._save_slots()
+        self._notify_listeners()
+
+    def mark_pin_used(self, slot: int) -> None:
+        """Remember that the code on a slot just opened the door.
+
+        Sends nothing. A slot already set or used is left alone, so a code in
+        daily use is written once and not at every unlock.
+
+        This counts during and right after a clear too. send() takes some
+        failures to read the lock's answer as delivered, and then an unlock is
+        the only sign that the code still works.
+
+        Nothing suspends between the read and the save, so this cannot land in
+        the middle of a PIN operation's own save.
+        """
+        self._load_slots()
+        stored = self._slots.get(str(slot))
+        used = slot_state.with_pin_used(stored)
+        if used == stored:
+            return
+        self._put_slot(slot, used)
+        self._save_slots()
+        self._notify_listeners()
+
+    def forget_slot(self, slot: int, *, seen: SlotTarget | None = None) -> None:
+        """Drop the name and PIN status of a slot, master slots included.
+
+        Sends nothing, so a code on the lock keeps working, and using it
+        brings the slot back.
+
+        seen is the slot as the user was shown it. If it may have another user
+        now, this raises SlotChangedError. A slot already gone is no error.
+        """
+        self._check_lock(seen)
+        self._load_slots()
+        if str(slot) not in self._slots:
+            return
+        if seen is not None:
+            self._check_same_user(slot, seen)
+        del self._slots[str(slot)]
+        self._revisions[slot] += 1
+        self._save_slots()
         self._notify_listeners()
 
     # -- Activity sensor --
@@ -332,7 +420,9 @@ class OnestiCoordinator:
             if self.capabilities_final:
                 return
             capabilities = await self.transport.read_capabilities()
-            if capabilities is None:
+            # The answer of a module that has been replaced meanwhile says
+            # nothing about the one the entry has now.
+            if capabilities is None or not self._is_our_lock():
                 return
             self.lock_capabilities = dict(capabilities)
             self.capabilities_final = True
@@ -366,23 +456,52 @@ class OnestiCoordinator:
     async def _send(self, command: int, params: dict[str, Any]) -> SendOutcome:
         """Send through the transport, then use the awake radio.
 
+        Raises LockGoneError when the entry was removed or got another module
+        while the command was out. The old module may have taken it, but what
+        the entry stores is about the new one, so nothing is saved.
+
         A lock that answered, whether it accepted the command or refused
         it, has its radio awake right now, the one moment a capability read
         is likely to be answered.
         """
         outcome = await self.transport.send(command, params)
+        # Without an answer the lock may still have taken the command. Only a
+        # refusal leaves the slot as it was for certain.
+        if outcome.delivery is not Delivery.REJECTED:
+            self._revisions[params["user_id"]] += 1
+        if not self._is_our_lock():
+            raise pin_rules.LockGoneError(sent=True)
         if outcome.lock_answered:
             self.schedule_capability_refresh()
         return outcome
 
     # Each PIN operation returns the transport's outcome, and local state
     # changes only when it was delivered. A refusal leaves the slot as the
-    # lock still has it.
+    # lock still has it. The exception is a set that got no answer: a cleared
+    # slot may have a code after it, so its status becomes unknown.
+    # One that is refused here raises an error from pin_rules and sends nothing.
+    #
+    # `seen` is the slot as a dialog showed it to the user, from slot_target().
+    # The services leave it out, and then the slot is written whatever it holds.
 
-    async def set_pin(self, slot: int, name: str, code: str) -> SendOutcome:
-        """Set PIN code for a slot."""
-        self._check_writable(slot)
+    async def set_pin(
+        self, slot: int, name: str, code: str, *, seen: SlotTarget | None = None
+    ) -> SendOutcome:
+        """Set PIN code for a slot.
+
+        With seen, a slot that has come to hold something else to replace
+        raises SlotChangedError. One emptied since is filled.
+        """
         async with self._pin_lock:
+            self._check_lock(seen)
+            # After a reload, what the lock reports reaches only the new one.
+            capabilities = self._current().lock_capabilities
+            self._check_writable(slot, pin_rules.max_user_slot(capabilities))
+            if not pin_rules.is_valid_pin(code, capabilities):
+                raise pin_rules.InvalidPinError(*pin_rules.pin_length_range(capabilities))
+            self._load_slots()
+            if seen is not None and self.slot_to_replace(slot, name) not in (None, seen):
+                raise pin_rules.SlotChangedError(slot)
             outcome = await self._send(
                 0x0005,
                 {
@@ -394,32 +513,42 @@ class OnestiCoordinator:
             )
             if outcome.delivered:
                 self._load_slots()
-                slot_data = self._slots.setdefault(str(slot), {**DEFAULT_SLOT})
-                slot_data["name"] = name
-                slot_data["has_pin"] = True
-                await self._save_slots()
+                self._put_slot(slot, slot_state.with_pin_set(name))
+                self._save_slots()
                 self._notify_listeners()
+            elif outcome.delivery is Delivery.UNREACHED:
+                self._load_slots()
+                stored = self._slots.get(str(slot))
+                unconfirmed = slot_state.with_pin_unconfirmed(stored)
+                if stored is not None and unconfirmed != stored:
+                    self._put_slot(slot, unconfirmed)
+                    self._save_slots()
+                    self._notify_listeners()
             return outcome
 
-    async def clear_pin(self, slot: int) -> SendOutcome:
-        """Clear PIN code for a slot."""
-        self._check_writable(slot)
+    async def clear_pin(self, slot: int, *, seen: SlotTarget | None = None) -> SendOutcome:
+        """Clear PIN code for a slot, with seen only if its user is the same."""
         async with self._pin_lock:
+            self._check_lock(seen)
+            self._check_writable(slot)
+            if seen is not None:
+                self._check_same_user(slot, seen)
             outcome = await self._send(
                 0x0007,
                 {"user_id": slot},
             )
             if outcome.delivered:
                 self._load_slots()
-                self._slots.setdefault(str(slot), {**DEFAULT_SLOT})["has_pin"] = False
-                await self._save_slots()
+                self._put_slot(slot, slot_state.with_pin_cleared(self._slots.get(str(slot))))
+                self._save_slots()
                 self._notify_listeners()
             return outcome
 
     async def clear_slot(self, slot: int) -> SendOutcome:
         """Clear all credentials and name for a slot."""
-        self._check_writable(slot)
         async with self._pin_lock:
+            self._check_lock()
+            self._check_writable(slot)
             outcome = await self._send(
                 0x0007,
                 {"user_id": slot},
@@ -429,8 +558,8 @@ class OnestiCoordinator:
                 # the slot after a failed or refused send would show it as
                 # vacant while the lock still accepts the old code.
                 self._load_slots()
-                self._slots[str(slot)] = {**DEFAULT_SLOT}
-                await self._save_slots()
+                self._slots.pop(str(slot), None)
+                self._save_slots()
                 self._notify_listeners()
             return outcome
 

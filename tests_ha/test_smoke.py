@@ -28,8 +28,6 @@ from custom_components.onesti_lock.const import (
     CONF_IEEE,
     CONF_MODEL,
     DOMAIN,
-    NUM_USER_SLOTS,
-    SLOT_FIRST_USER,
 )
 from custom_components.onesti_lock.entity import HAS_VIA_DEVICE_ID
 from tests_ha.conftest import (
@@ -161,7 +159,8 @@ async def test_services_outlive_every_entry(hass: HomeAssistant, mock_zha) -> No
     assert set(hass.services.async_services().get(DOMAIN, {})) == SERVICES
     with pytest.raises(HomeAssistantError) as excinfo:
         await hass.services.async_call(DOMAIN, "set_name", {"slot": 5, "name": "Kari"}, blocking=True)
-    assert excinfo.value.translation_key == "lock_not_found"
+    # Two locks are still configured, so the call has to say which one it means.
+    assert excinfo.value.translation_key == "multiple_locks"
 
 
 async def test_services_find_only_loaded_locks(hass: HomeAssistant, mock_zha) -> None:
@@ -191,8 +190,8 @@ async def test_entities_registered_with_expected_unique_ids(hass: HomeAssistant,
     registry = er.async_get(hass)
     unique_ids = {e.unique_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
 
-    expected = {f"{entry.entry_id}-slot-{SLOT_FIRST_USER + i}" for i in range(NUM_USER_SLOTS)}
-    expected.add(f"{entry.entry_id}-activity")
+    # No slot is known on a new lock, so no slot has a sensor.
+    expected = {f"{entry.entry_id}-activity"}
     # Registered but disabled by default, see tests_ha/test_sensor.py.
     expected.update(
         {
@@ -291,10 +290,9 @@ async def test_reconfigure_points_the_entry_at_another_module(
     """A replaced Connect Module: new address, same entry, same options."""
     mock_zha.device_proxies[SECOND_LOCK_IEEE] = make_lock_proxy(model="NimlyCodePRO")
     entry = await _setup_entry(hass)
-    hass.config_entries.async_update_entry(
-        entry, options={"slots": {"5": {"name": "Kari", "has_pin": True}}}
-    )
+    await entry.runtime_data.set_slot_name(5, "Kari")
     await hass.async_block_till_done()
+    slots = entry.options["slots"]
     device_id = _our_device(hass, entry).id
     registry = er.async_get(hass)
     entity_ids = {
@@ -315,7 +313,8 @@ async def test_reconfigure_points_the_entry_at_another_module(
     assert result["reason"] == "reconfigure_successful"
     assert entry.data == {CONF_IEEE: SECOND_LOCK_IEEE, CONF_MODEL: "NimlyCodePRO"}
     assert entry.unique_id == SECOND_LOCK_IEEE
-    assert entry.options["slots"] == {"5": {"name": "Kari", "has_pin": True}}
+    assert entry.options["slots"] == slots
+    assert entry.runtime_data.get_slot_name(5) == "Kari"
     assert entry.state is ConfigEntryState.LOADED
     # The same device, renamed: the entities did not move anywhere.
     device = _our_device(hass, entry)
@@ -579,6 +578,7 @@ async def test_options_flow_shows_menu(hass: HomeAssistant, mock_zha) -> None:
         "set_pin",
         "clear_pin",
         "name_slot",
+        "forget_slot",
         "view_slots",
         "notifications",
         "settings",

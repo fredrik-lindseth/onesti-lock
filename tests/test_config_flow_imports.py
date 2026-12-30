@@ -23,20 +23,19 @@ def _parse_config_flow():
 class TestConfigFlowImports:
     """Verify config_flow.py uses HA 2025.1+ compatible imports."""
 
-    def test_no_import_from_data_entry_flow(self):
-        """config_flow.py must NOT import from homeassistant.data_entry_flow.
+    def test_only_abort_flow_from_data_entry_flow(self):
+        """FlowResult was removed from data_entry_flow in HA 2025.1.
 
-        FlowResult was removed in HA 2025.1. Using it causes
-        'Config flow could not be loaded: 500 Internal Server Error'.
+        Using it causes 'Config flow could not be loaded: 500 Internal Server
+        Error'. AbortFlow is there in every release from the minimum up.
         """
-        tree = _parse_config_flow()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module:
-                assert "data_entry_flow" not in node.module, (
-                    f"Found import from {node.module}; "
-                    "use ConfigFlowResult/OptionsFlowResult from "
-                    "homeassistant.config_entries instead"
-                )
+        names = [
+            alias.name
+            for node in ast.walk(_parse_config_flow())
+            if isinstance(node, ast.ImportFrom) and node.module == "homeassistant.data_entry_flow"
+            for alias in node.names
+        ]
+        assert names == ["AbortFlow"], "use ConfigFlowResult from homeassistant.config_entries"
 
     def test_uses_config_flow_result(self):
         """Config flow steps should return ConfigFlowResult."""

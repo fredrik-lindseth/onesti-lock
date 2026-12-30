@@ -248,7 +248,10 @@ async def _flow_set_pin(hass: HomeAssistant, entry: MockConfigEntry, code: str) 
     flow = hass.config_entries.options
     result = await flow.async_init(entry.entry_id)
     result = await flow.async_configure(result["flow_id"], {"next_step_id": "set_pin"})
-    result = await flow.async_configure(result["flow_id"], {"slot": str(SLOT), "name": "Kari", "code": code})
+    result = await flow.async_configure(result["flow_id"], {"slot": SLOT, "name": "Kari", "code": code})
+    if result.get("step_id") == "set_pin_confirm":
+        assert code not in repr(result)
+        result = await flow.async_configure(result["flow_id"], {})
     if result["type"] is FlowResultType.SHOW_PROGRESS:
         await hass.async_block_till_done(wait_background_tasks=True)
         result = await flow.async_configure(result["flow_id"])
@@ -276,7 +279,9 @@ async def test_service_set_pin(hass, entry, mock_zha, zha_service, bus_events, c
 
     assert _pin_sent(zha_service)
     assert (raised.translation_key if raised else None) == error
-    assert entry.options["slots"].get(str(SLOT), {}).get("has_pin", False) is (error is None)
+    # Slot 5 was used after the write, so its code counts either way.
+    expected = {"name": "Kari", "pin": "set"} if error is None else {"name": "", "pin": "used"}
+    assert entry.options["slots"][str(SLOT)] == {**expected, "has_pin": True}
     assert_no_canary(hass, entry, caplog, bus_events, raised)
 
 
@@ -294,6 +299,23 @@ async def test_options_flow_set_pin(hass, entry, mock_zha, zha_service, bus_even
     else:
         assert result["type"] is FlowResultType.FORM
         assert result["errors"] == {"base": error}
+    assert_no_canary(hass, entry, caplog, bus_events)
+
+
+@pytest.mark.parametrize("scenario", SCENARIOS)
+async def test_options_flow_confirmed_set_pin(
+    hass, entry, mock_zha, zha_service, bus_events, caplog, scenario
+) -> None:
+    """The same, with the step that asks before it replaces a slot."""
+    await entry.runtime_data.set_slot_name(SLOT, "Ola")
+    effects, error = SCENARIOS[scenario]
+    zha_service.effects[:] = effects
+
+    result = await _flow_set_pin(hass, entry, CANARY)
+    await _after_the_write(hass, mock_zha)
+
+    assert _pin_sent(zha_service)
+    assert result.get("errors") == (None if error is None else {"base": error})
     assert_no_canary(hass, entry, caplog, bus_events)
 
 

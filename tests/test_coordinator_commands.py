@@ -44,6 +44,8 @@ ZHA_ENTRY_ID = "zha-entry"
 
 
 class FakeConfigEntry:
+    entry_id = "lock-entry"
+
     def __init__(self, options=None, ieee=IEEE):
         self.data = {"ieee": ieee}
         self.options = dict(options or {})
@@ -63,6 +65,10 @@ class FakeConfigEntries:
 
     def __init__(self):
         self.written = []
+        self.entry = None  # the one entry, None once it is removed
+
+    def async_get_entry(self, entry_id):
+        return self.entry
 
     def async_update_entry(self, entry, *, options):
         if entry.options == options:
@@ -177,6 +183,7 @@ def _run(coro):
 def _make(options=None, transport=None, **hass_kwargs):
     hass = FakeHass(**hass_kwargs)
     entry = FakeConfigEntry(options)
+    hass.config_entries.entry = entry
     return hass, entry, coordinator_mod.OnestiCoordinator(hass, entry, transport)
 
 
@@ -243,6 +250,7 @@ def _coordinator_reading(cluster, options=None):
     hass, transport = _transport()
     transport.cluster = lambda: cluster
     entry = FakeConfigEntry(options)
+    hass.config_entries.entry = entry
     return hass, entry, coordinator_mod.OnestiCoordinator(hass, entry, transport)
 
 
@@ -807,6 +815,7 @@ class TestPinOperations:
         assert result == DELIVERED
         assert coord.get_slot(5) == {
             "name": "Kari",
+            "pin": "set",
             "has_pin": True,
         }
         assert hass.config_entries.written[-1]["slots"]["5"]["has_pin"] is True
@@ -830,10 +839,18 @@ class TestPinOperations:
         hass, entry, coord = _make(options=occupied, transport=transport)
         result = _run(coord.clear_pin(5))
         assert result == DELIVERED
-        assert coord.get_slot(5)["has_pin"] is False
-        assert coord.get_slot(5)["name"] == "Kari"
-        assert hass.config_entries.written[-1]["slots"]["5"]["name"] == "Kari"
+        cleared = {"name": "Kari", "pin": "cleared", "has_pin": False}
+        assert coord.get_slot(5) == cleared
+        assert hass.config_entries.written[-1]["slots"]["5"] == cleared
         assert transport.sent[0][0] == 0x0007
+        for coro in entry.background:
+            coro.close()
+
+    def test_clear_pin_on_an_unnamed_slot_leaves_nothing(self):
+        transport = FakeTransport()
+        hass, entry, coord = _make(options={"slots": {"5": {"name": "", "pin": "used"}}}, transport=transport)
+        assert _run(coord.clear_pin(5)) == DELIVERED
+        assert hass.config_entries.written[-1]["slots"] == {}
         for coro in entry.background:
             coro.close()
 
@@ -851,7 +868,7 @@ class TestRefusedPinOperations:
         coord.add_listener(lambda: events.append(True))
         result = _run(coord.set_pin(5, "Kari", "123456"))
         assert result == self.REFUSED
-        assert coord.get_slot(5) == {"name": "", "has_pin": False}
+        assert coord.get_slot(5) == {"name": "", "pin": "unknown", "has_pin": False}
         assert [w for w in hass.config_entries.written if "slots" in w and w["slots"]] == []
         assert events == []
         for coro in entry.background:
@@ -863,7 +880,7 @@ class TestRefusedPinOperations:
         _hass, entry, coord = _make(options=self.OCCUPIED, transport=transport)
         result = _run(getattr(coord, operation)(5))
         assert result.delivery is Delivery.REJECTED
-        assert coord.get_slot(5) == {"name": "Kari", "has_pin": True}
+        assert coord.get_slot(5) == {"name": "Kari", "pin": "set", "has_pin": True}
         for coro in entry.background:
             coro.close()
 

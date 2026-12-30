@@ -135,7 +135,7 @@ Det er én oppføring per lås. Når den første er satt opp, dukker den neste o
 
 En ny Connect-modul er ikke en ny lås. Par den med ZHA, bruk så **Rekonfigurer** på oppføringen du har, og velg den nye modulen: navn, PIN-status og sensorer blir som de var. En åpen Konfigurer-dialog avsluttes da, og en PIN-kommando som fortsatt venter, blir ikke sendt. Var kommandoen alt sendt til den gamle modulen, prøver du koden på tastaturet, for resultatet blir ikke lagret. Ikke godta kortet under Oppdaget som paringen ga, for det blir en oppføring til for samme dør. Fjern den gamle modulen fra ZHA etterpå, ellers dukker den stadig opp som en ny lås.
 
-Handlingene tar en `device_id`, og i grensesnittet velger du låsen fra en liste. Fra Home Assistant 2026.8 velger du enheten fra Onesti Lock, ikke ZHAs enhet for samme lås. Skript kan bruke `ieee` i stedet, med store eller små bokstaver. Har du mer enn én lås og oppgir ingen av delene, feiler kallet med `multiple_locks` og en liste over adressene.
+Handlingene tar en `device_id`, og i grensesnittet velger du låsen fra en liste. Fra Home Assistant 2026.8 velger du enheten fra Onesti Lock, ikke ZHAs enhet for samme lås. Skript kan bruke `ieee` i stedet, med store eller små bokstaver. Har du mer enn én lås og oppgir ingen av delene, feiler kallet med `multiple_locks` og en liste over adressene. En lås som er deaktivert eller ikke kjører, teller også.
 
 Hendelsene har med `ieee`, så automasjonen vet hvilken lås det gjelder. Hendelsesdata må stemme nøyaktig, så skriv adressen slik ZHA viser den, med små bokstaver:
 

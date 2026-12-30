@@ -317,6 +317,22 @@ async def test_named_slot_sensor_shows_name_and_pin(hass: HomeAssistant, mock_zh
     assert state.attributes["has_pin"] is True
 
 
+@pytest.mark.parametrize("slot", [0, 5])
+@pytest.mark.parametrize(
+    ("pin", "has_pin"), [("set", True), ("used", True), ("cleared", False), ("unknown", None)]
+)
+async def test_the_attributes_say_what_is_known_about_the_pin(
+    hass: HomeAssistant, mock_zha, slot: int, pin: str, has_pin: bool | None
+) -> None:
+    """A master slot follows the same rule as the others."""
+    await _setup_entry(hass, slots={str(slot): {"name": "Kari", "pin": pin}})
+
+    attributes = hass.states.get(_entity_id(hass, f"slot-{slot}")).attributes
+
+    assert attributes["pin_status"] == pin
+    assert attributes["has_pin"] is has_pin
+
+
 async def test_slot_listeners_registered_on_setup_and_removed_on_unload(hass: HomeAssistant, mock_zha) -> None:
     entry = await _setup_entry(
         hass, slots={"5": {"name": "Kari", "has_pin": True}, "666": {"name": "Ola", "has_pin": False}}
@@ -347,7 +363,8 @@ async def test_naming_an_unused_slot_adds_its_sensor(hass: HomeAssistant, mock_z
 
     state = hass.states.get(_entity_id(hass, "slot-6"))
     assert state.state == "Ola"
-    assert state.attributes["has_pin"] is False
+    assert state.attributes["has_pin"] is None
+    assert state.attributes["pin_status"] == "unknown"
     assert entry.options["slots"]["6"]["name"] == "Ola"
 
 
@@ -609,6 +626,7 @@ async def test_changing_reserved_slots_changes_no_sensor(
         hass,
         slots={
             "1": {"name": "Cleaner", "has_pin": True},
+            "2": {"name": "Spare", "pin": "unknown"},
             "12": {"name": "Kari", "has_pin": False},
             "666": {"name": "", "has_pin": True},
         },
@@ -631,6 +649,12 @@ async def test_changing_reserved_slots_changes_no_sensor(
         e.entity_id: e for e in er.async_entries_for_config_entry(registry, entry.entry_id)
     } == rows
     assert {entity_id: hass.states.get(entity_id) for entity_id in rows} == states
+    # Not only because nothing was written: a write now says the same.
+    coordinator.adopt_stored_slots()
+    for slot, has_pin in {1: True, 2: None}.items():
+        entity_id = _entity_id(hass, f"slot-{slot}")
+        assert hass.states.get(entity_id).attributes == states[entity_id].attributes
+        assert states[entity_id].attributes["has_pin"] is has_pin
 
 
 @pytest.mark.parametrize("minor_version", [3, 4])
@@ -991,3 +1015,71 @@ async def test_capability_sensors_have_no_value_until_the_lock_answers(hass: Hom
 
     for suffix, value in CAPABILITY_SENSORS.items():
         assert hass.states.get(_entity_id(hass, suffix)).state == str(value)
+
+
+# -- What a keypad unlock says about a slot (issue #10) --
+
+
+@pytest.mark.parametrize("cluster_class", LISTENER_PATHS, indirect=True)
+@pytest.mark.parametrize(("slot", "shown"), [(0, "Master"), (14, "Slot 14"), (999, "Slot 999")])
+async def test_a_code_used_on_the_lock_gives_its_slot_a_sensor(
+    hass: HomeAssistant, mock_zha, zha_commands, slot: int, shown: str
+) -> None:
+    entry = await _setup_entry(hass)
+    coordinator = _coordinator(hass, entry)
+    writes: list[dict] = []
+
+    async def _on_update(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+        writes.append(dict(entry.options))
+
+    entry.async_on_unload(entry.add_update_listener(_on_update))
+
+    for _ in range(100):
+        _cluster(mock_zha).deliver(ATTR_OPERATION_EVENT, 0x02020000 | slot)
+    await hass.async_block_till_done()
+
+    assert _slot_unique_ids(hass, entry) == {slot}
+    state = hass.states.get(_entity_id(hass, f"slot-{slot}"))
+    assert state.state == shown
+    assert dict(state.attributes) | {"slot_id": slot, "has_pin": True, "pin_status": "used"} == dict(state.attributes)
+    # One write, no reload, and nothing sent to the lock.
+    assert len(writes) == 1
+    assert _coordinator(hass, entry) is coordinator
+    assert zha_commands == []
+
+
+@pytest.mark.parametrize("raw", [0x03020005, 0x04020005, 0x02010005], ids=["finger", "tag", "keypad_lock"])
+@pytest.mark.parametrize("pin", ["unknown", "cleared", "set"])
+async def test_other_reports_leave_the_slot_as_it_was(
+    hass: HomeAssistant, mock_zha, raw: int, pin: str
+) -> None:
+    """A finger or a tag can share its number with a code."""
+    entry = await _setup_entry(hass, slots={"5": {"name": "Kari", "pin": pin, "has_pin": pin == "set"}})
+    before = entry.options
+
+    await _report(hass, mock_zha, ATTR_OPERATION_EVENT, raw)
+
+    assert entry.options == before
+    assert hass.states.get(_entity_id(hass, "slot-5")).attributes["pin_status"] == pin
+    assert hass.states.get(_entity_id(hass, "activity")).attributes["user_slot"] == 5
+
+
+@pytest.mark.parametrize("operation", ["clear_pin", "clear_slot"])
+async def test_a_code_that_outlived_its_clear_is_shown(
+    hass: HomeAssistant, mock_zha, zha_commands, operation: str
+) -> None:
+    """An IndexError counts as delivered without an answer having been read.
+
+    If the clear never took, the next unlock is the only sign of it.
+    """
+    entry = await _setup_entry(hass, slots={"5": {"name": "", "pin": "set", "has_pin": True}})
+    _cluster(mock_zha).command_effects = [IndexError("tuple index out of range")]
+
+    assert (await getattr(_coordinator(hass, entry), operation)(5)).delivered
+    await hass.async_block_till_done()
+    assert _slot_unique_ids(hass, entry) == set()
+
+    await _report(hass, mock_zha, ATTR_OPERATION_EVENT, KARI_UNLOCKS_WITH_CODE)
+
+    assert hass.states.get(_entity_id(hass, "slot-5")).attributes["pin_status"] == "used"
+    assert [c["command"] for c in zha_commands] == [0x0007]

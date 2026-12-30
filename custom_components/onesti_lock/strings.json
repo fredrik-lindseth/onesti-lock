@@ -46,6 +46,7 @@
           "set_pin": "Set PIN code",
           "clear_pin": "Clear PIN code",
           "name_slot": "Name a user slot",
+          "forget_slot": "Forget a slot",
           "view_slots": "View user slots",
           "notifications": "Notifications",
           "settings": "Settings"
@@ -67,12 +68,12 @@
       },
       "clear_pin": {
         "title": "Clear PIN code",
-        "description": "Pick the user whose PIN code to remove. Only slots with a PIN code are listed. The name stays, so remove it under Name a user slot if the slot is no longer in use. If the lock is asleep, the integration wakes it with a lock command, which physically locks an unlocked door.",
+        "description": "Pick the user whose PIN code to remove. The list has the slots with a PIN code Home Assistant knows of, and the slots with a name where it does not know if there is one. The name stays, so remove it under Name a user slot if the slot is no longer in use. If the lock is asleep, the integration wakes it with a lock command, which physically locks an unlocked door.",
         "data": {
           "slot": "User"
         },
         "data_description": {
-          "slot": "Slots where a code was set from Home Assistant. A code set on the keypad is not listed."
+          "slot": "The text in brackets says what Home Assistant knows. A code set on the keypad or in an app is listed once it has opened the door, or once its slot has a name. A slot of unknown status may hold only a tag or a fingerprint. What clearing the PIN code does to those has not been tried."
         }
       },
       "name_slot": {
@@ -85,6 +86,16 @@
         "data_description": {
           "slot": "The slot's number on the lock. Nothing is sent to the lock, so master slots can be named too.",
           "name": "Shown when someone uses the slot. The name is stored in Home Assistant, not on the lock."
+        }
+      },
+      "forget_slot": {
+        "title": "Forget a slot",
+        "description": "Removes the slot's name, PIN status and sensor from Home Assistant. Nothing is sent to the lock, so a PIN code, tag or fingerprint in the slot keeps opening the door. To take away someone's access, use Clear PIN code first. Master codes cannot be cleared from here, only changed on the lock. If a code in the slot is used again, the slot comes back.",
+        "data": {
+          "slot": "Slot"
+        },
+        "data_description": {
+          "slot": "Every slot with a name or a known PIN code, master slots included."
         }
       },
       "view_slots": {
@@ -128,7 +139,8 @@
       "unknown": "An unexpected error occurred. Check the logs."
     },
     "abort": {
-      "no_active_slots": "No active PIN codes to remove",
+      "no_active_slots": "No user slot has a PIN code that Home Assistant knows of",
+      "no_known_slots": "No slot has a name or a known PIN code, so there is nothing to forget.",
       "lock_not_loaded": "This lock is not running right now, so users, PIN codes, notifications and settings cannot be changed. The integration page says why. If Home Assistant cannot find the lock among its Zigbee devices, setup is retried until it is back."
     }
   },
@@ -144,7 +156,18 @@
   "entity": {
     "sensor": {
       "slot": {
-        "name": "Slot {slot}"
+        "name": "Slot {slot}",
+        "state_attributes": {
+          "pin_status": {
+            "name": "PIN status",
+            "state": {
+              "set": "Set from Home Assistant",
+              "used": "Used on the lock",
+              "cleared": "Cleared from Home Assistant",
+              "unknown": "Unknown"
+            }
+          }
+        }
       },
       "last_activity": {
         "name": "Last activity"
@@ -329,6 +352,8 @@
     "slot_fallback_master": "Master",
     "slot_label": "Slot {slot}: {name}",
     "slot_status_pin_active": "(PIN active)",
+    "slot_status_pin_used": "(PIN used on the lock)",
+    "slot_status_pin_unknown": "(PIN status unknown)",
     "slot_status_no_pin": "(no PIN)",
     "slot_status_master": "(master)",
     "slots_none_known": "No user slot has a name or a known PIN code.",

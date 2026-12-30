@@ -46,6 +46,7 @@
           "set_pin": "Ställ in PIN-kod",
           "clear_pin": "Ta bort PIN-kod",
           "name_slot": "Namnge användare",
+          "forget_slot": "Glöm en plats",
           "view_slots": "Visa användarplatser",
           "notifications": "Aviseringar",
           "settings": "Inställningar"
@@ -67,12 +68,12 @@
       },
       "clear_pin": {
         "title": "Ta bort PIN-kod",
-        "description": "Välj användaren vars PIN-kod ska tas bort. Bara platser med PIN-kod visas. Namnet finns kvar, så ta bort det under Namnge användare om platsen inte används längre. Om låset sover väcker integrationen det med ett låskommando, och då låses en olåst dörr fysiskt.",
+        "description": "Välj användaren vars PIN-kod ska tas bort. Listan har platser med en PIN-kod som Home Assistant känner till, och platser med namn där den inte vet om det finns någon. Namnet finns kvar, så ta bort det under Namnge användare om platsen inte används längre. Om låset sover väcker integrationen det med ett låskommando, och då låses en olåst dörr fysiskt.",
         "data": {
           "slot": "Användare"
         },
         "data_description": {
-          "slot": "Platser där koden har ställts in från Home Assistant. En kod som ställts in på knappsatsen visas inte."
+          "slot": "Texten inom parentes säger vad Home Assistant vet. En kod som ställts in på knappsatsen eller i en app visas när den har öppnat dörren, eller när platsen har fått ett namn. En plats med okänd status kan ha bara en tagg eller ett fingeravtryck. Vad som händer med dem när PIN-koden tas bort har inte provats."
         }
       },
       "name_slot": {
@@ -85,6 +86,16 @@
         "data_description": {
           "slot": "Platsens nummer i låset. Inget skickas till låset, så även masterplatser kan få namn.",
           "name": "Visas när någon använder platsen. Namnet sparas i Home Assistant, inte i låset."
+        }
+      },
+      "forget_slot": {
+        "title": "Glöm en plats",
+        "description": "Tar bort platsens namn, PIN-status och sensor från Home Assistant. Inget skickas till låset, så en PIN-kod, en tagg eller ett fingeravtryck på platsen öppnar fortfarande dörren. Om någon ska förlora sin åtkomst, använd Ta bort PIN-kod först. Masterkoder kan inte tas bort härifrån, bara bytas på låset. Om en kod på platsen används igen kommer platsen tillbaka.",
+        "data": {
+          "slot": "Plats"
+        },
+        "data_description": {
+          "slot": "Alla platser med ett namn eller en känd PIN-kod, även masterplatser."
         }
       },
       "view_slots": {
@@ -128,7 +139,8 @@
       "unknown": "Ett oväntat fel uppstod. Kontrollera loggarna."
     },
     "abort": {
-      "no_active_slots": "Inga aktiva PIN-koder att ta bort",
+      "no_active_slots": "Ingen användarplats har en PIN-kod som Home Assistant känner till",
+      "no_known_slots": "Ingen plats har ett namn eller en känd PIN-kod, så det finns inget att glömma.",
       "lock_not_loaded": "Det här låset körs inte just nu, så användare, PIN-koder, aviseringar och inställningar kan inte ändras. Integrationssidan visar varför. Om Home Assistant inte hittar låset bland sina Zigbee-enheter görs konfigurationen om tills det är tillbaka."
     }
   },
@@ -144,7 +156,18 @@
   "entity": {
     "sensor": {
       "slot": {
-        "name": "Plats {slot}"
+        "name": "Plats {slot}",
+        "state_attributes": {
+          "pin_status": {
+            "name": "PIN-status",
+            "state": {
+              "set": "Inställd från Home Assistant",
+              "used": "Använd på låset",
+              "cleared": "Borttagen från Home Assistant",
+              "unknown": "Okänd"
+            }
+          }
+        }
       },
       "last_activity": {
         "name": "Senaste aktivitet"
@@ -329,6 +352,8 @@
     "slot_fallback_master": "Master",
     "slot_label": "Plats {slot}: {name}",
     "slot_status_pin_active": "(PIN aktiv)",
+    "slot_status_pin_used": "(PIN använd på låset)",
+    "slot_status_pin_unknown": "(okänd PIN-status)",
     "slot_status_no_pin": "(ingen PIN)",
     "slot_status_master": "(master)",
     "slots_none_known": "Ingen användarplats har ett namn eller en känd PIN-kod.",

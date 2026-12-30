@@ -163,6 +163,7 @@ async def test_menu(hass: HomeAssistant, entry: MockConfigEntry) -> None:
         "set_pin",
         "clear_pin",
         "name_slot",
+        "forget_slot",
         "view_slots",
         "notifications",
         "settings",
@@ -323,13 +324,15 @@ async def test_set_pin_can_retry_after_failure(
 
 
 async def test_set_pin_labels_slots_from_storage(hass: HomeAssistant, entry: MockConfigEntry) -> None:
-    hass.config_entries.async_update_entry(entry, options={"slots": {"4": {"name": "Kari", "has_pin": True}}})
+    await entry.runtime_data.set_slot_name(4, "Kari")
+    entry.runtime_data.mark_pin_used(5)
 
     result = await _open_step(hass, entry, "set_pin")
 
     choices = _slot_choices(result)
     assert choices["3"] == "Slot 3: Vacant"
     assert choices["4"] == "Slot 4: Kari"
+    assert choices["5"] == "Slot 5 (PIN used on the lock)"
 
 
 # -- Reserved slots --
@@ -370,7 +373,7 @@ async def test_clear_pin_never_offers_reserved_slots(hass: HomeAssistant, entry:
     result = await _open_step(hass, entry, "clear_pin")
 
     assert result["type"] is FlowResultType.FORM
-    assert _slot_choices(result) == {"3": "Slot 3: Kari", "500": "Slot 500"}
+    assert _slot_choices(result) == {"3": "Slot 3: Kari (PIN active)", "500": "Slot 500 (PIN active)"}
 
 
 # -- clear_pin --
@@ -419,19 +422,41 @@ async def test_clear_pin_clears_the_slot(
                 "4": {"name": "Kari", "has_pin": True},
                 "5": {"name": "Tag", "has_pin": False},
                 "6": {"name": "", "has_pin": True},
+                "7": {"name": "Ola", "pin": "used"},
+                "8": {"name": "Per", "pin": "cleared"},
             }
         }
     ],
 )
-async def test_clear_pin_lists_only_slots_with_a_pin(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+async def test_clear_pin_lists_the_slots_that_can_hold_a_pin(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     result = await _open_step(hass, entry, "clear_pin")
 
-    # Slot 5 is named but has no PIN, like an RFID tag. It is not offered.
-    assert _slot_choices(result) == {"4": "Slot 4: Kari", "6": "Slot 6"}
+    # Slot 5 may hold only a tag, but also a code set on the keypad. Slot 8
+    # was cleared from here.
+    assert _slot_choices(result) == {
+        "4": "Slot 4: Kari (PIN active)",
+        "5": "Slot 5: Tag (PIN status unknown)",
+        "6": "Slot 6 (PIN active)",
+        "7": "Slot 7: Ola (PIN used on the lock)",
+    }
 
 
-@pytest.mark.parametrize("entry_options", [{"slots": {"5": {"name": "Tag", "has_pin": False}}}])
-async def test_clear_pin_with_only_named_slots_aborts(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+@pytest.mark.parametrize("entry_options", [{"slots": {"5": {"name": "Kari", "has_pin": False}}}])
+async def test_clear_pin_reaches_a_code_nobody_has_used(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport
+) -> None:
+    result = await _open_step(hass, entry, "clear_pin")
+
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"slot": "5"})
+    result = await _finish_progress(hass, result)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert transport.sent == [(CLEAR_PIN_COMMAND, {"user_id": 5})]
+    assert entry.options["slots"]["5"] == {"name": "Kari", "pin": "cleared", "has_pin": False}
+
+
+@pytest.mark.parametrize("entry_options", [{"slots": {"5": {"name": "Tag", "pin": "cleared"}}}])
+async def test_clear_pin_with_only_cleared_slots_aborts(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     result = await _open_step(hass, entry, "clear_pin")
 
     assert result["type"] is FlowResultType.ABORT
@@ -586,6 +611,69 @@ async def test_name_slot_name_defaults_to_empty(hass: HomeAssistant, entry: Mock
     assert "7" not in entry.options["slots"]
 
 
+# -- forget_slot --
+
+
+@pytest.mark.parametrize(
+    "entry_options",
+    [
+        {
+            "slots": {
+                "0": {"name": "", "pin": "used"},
+                "1": {"name": "Admin", "pin": "unknown"},
+                "4": {"name": "Kari", "pin": "set"},
+                "999": {"name": "Ola", "pin": "cleared"},
+            }
+        }
+    ],
+)
+@pytest.mark.parametrize("slot", ["0", "1", "4", "999"])
+async def test_forget_slot_drops_a_known_slot_and_sends_nothing(
+    hass: HomeAssistant, entry: MockConfigEntry, transport: FakeTransport, slot: str
+) -> None:
+    """Master slots too, which nothing else here can get rid of."""
+    result = await _open_step(hass, entry, "forget_slot")
+    assert _slot_choices(result) == {
+        "0": "Slot 0: Master (PIN used on the lock)",
+        "1": "Slot 1: Admin (master) (PIN status unknown)",
+        "4": "Slot 4: Kari (PIN active)",
+        "999": "Slot 999: Ola (no PIN)",
+    }
+
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"slot": slot})
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert set(entry.options["slots"]) == {"0", "1", "4", "999"} - {slot}
+    unique_id = f"{entry.entry_id}-slot-{slot}"
+    assert er.async_get(hass).async_get_entity_id("sensor", DOMAIN, unique_id) is None
+    assert transport.sent == []
+
+
+async def test_forget_slot_with_nothing_known_aborts(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    result = await _open_step(hass, entry, "forget_slot")
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "no_known_slots"
+
+
+@pytest.mark.parametrize(
+    ("language", "warning"),
+    [
+        ("en", "keeps opening the door"),
+        ("nb", "åpner fortsatt døren"),
+        ("sv", "öppnar fortfarande dörren"),
+        ("da", "åbner stadig døren"),
+    ],
+)
+async def test_forget_slot_says_that_the_code_still_works(
+    hass: HomeAssistant, entry: MockConfigEntry, language: str, warning: str
+) -> None:
+    texts = await async_get_translations(hass, language, "options", {DOMAIN})
+
+    assert warning in texts[f"component.{DOMAIN}.options.step.forget_slot.description"]
+
+
 # -- view_slots --
 
 VIEW_SLOTS_OPTIONS = {
@@ -604,41 +692,41 @@ VIEW_SLOTS_OPTIONS = {
         (
             "en",
             [
-                "Slot 0: Kari (master)",
+                "Slot 0: Kari (master) (PIN active)",
                 "Slot 1: Master",
                 "Slot 2: Master",
                 "Slot 3: **Ola** (PIN active)",
-                "Slot 4: Tag (no PIN)",
+                "Slot 4: Tag (PIN status unknown)",
             ],
         ),
         (
             "nb",
             [
-                "Slot 0: Kari (master)",
+                "Slot 0: Kari (master) (PIN aktiv)",
                 "Slot 1: Master",
                 "Slot 2: Master",
                 "Slot 3: **Ola** (PIN aktiv)",
-                "Slot 4: Tag (ingen PIN)",
+                "Slot 4: Tag (ukjent PIN-status)",
             ],
         ),
         (
             "sv",
             [
-                "Plats 0: Kari (master)",
+                "Plats 0: Kari (master) (PIN aktiv)",
                 "Plats 1: Master",
                 "Plats 2: Master",
                 "Plats 3: **Ola** (PIN aktiv)",
-                "Plats 4: Tag (ingen PIN)",
+                "Plats 4: Tag (okänd PIN-status)",
             ],
         ),
         (
             "da",
             [
-                "Plads 0: Kari (master)",
+                "Plads 0: Kari (master) (PIN aktiv)",
                 "Plads 1: Master",
                 "Plads 2: Master",
                 "Plads 3: **Ola** (PIN aktiv)",
-                "Plads 4: Tag (ingen PIN)",
+                "Plads 4: Tag (ukendt PIN-status)",
             ],
         ),
     ],
@@ -674,7 +762,7 @@ async def test_view_slots_says_when_no_user_slot_is_known(
 
     lines = result["description_placeholders"]["slot_status"].split("\n")
     assert len(lines) == 4
-    assert lines[0].endswith(" 0: Kari (master)")
+    assert " 0: Kari (master) (" in lines[0]
     assert lines[3] == none_known
 
 
@@ -690,7 +778,7 @@ async def test_view_slots_says_when_no_user_slot_is_known(
                 "slots": {"1": {"name": "Kari", "has_pin": True}, "3": {"name": "Ola", "has_pin": False}},
                 CONF_RESERVED_SLOTS: 3,
             },
-            ["Slot 0: Master", "Slot 1: Kari (master)", "Slot 2: Master", "Slot 3: Ola (no PIN)"],
+            ["Slot 0: Master", "Slot 1: Kari (master) (PIN active)", "Slot 2: Master", "Slot 3: Ola (PIN status unknown)"],
         ),
     ],
 )
@@ -737,11 +825,11 @@ async def test_view_slots_lists_every_known_slot(
     result = await _open_step(hass, entry, "view_slots")
 
     lines = result["description_placeholders"]["slot_status"].split("\n")
-    assert lines[1] == "Slot 1: Kari (master)"
+    assert lines[1] == "Slot 1: Kari (master) (PIN status unknown)"
     assert lines[3:] == [
         "Slot 666: **Ola** (PIN active)",
         "Slot 700 (PIN active)",
-        "Slot 999: Tag (no PIN)",
+        "Slot 999: Tag (PIN status unknown)",
     ]
 
 

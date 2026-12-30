@@ -124,6 +124,12 @@ class TestEntityNames:
         assert "{slot}" in name, f"{filename}: slot name must interpolate {{slot}}"
 
     @pytest.mark.parametrize("filename", FILES)
+    def test_every_pin_status_has_a_name(self, filename):
+        """The pin_status attribute, whose values are the PIN_* states."""
+        attributes = _load(filename)["entity"]["sensor"]["slot"]["state_attributes"]
+        assert set(attributes["pin_status"]["state"]) == set(_load_const()["PIN_STATES"])
+
+    @pytest.mark.parametrize("filename", FILES)
     def test_last_activity_name_is_set(self, filename):
         name = _load(filename)["entity"]["sensor"]["last_activity"]["name"]
         assert name.strip()

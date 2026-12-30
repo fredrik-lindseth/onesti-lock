@@ -46,6 +46,7 @@
           "set_pin": "Sett PIN-kode",
           "clear_pin": "Fjern PIN-kode",
           "name_slot": "Navngi bruker",
+          "forget_slot": "Glem en slot",
           "view_slots": "Vis brukerslots",
           "notifications": "Varsler",
           "settings": "Innstillinger"
@@ -67,12 +68,12 @@
       },
       "clear_pin": {
         "title": "Fjern PIN-kode",
-        "description": "Velg brukeren som skal miste PIN-koden. Bare slots med PIN-kode vises. Navnet blir stående, så fjern det under Navngi bruker hvis sloten ikke er i bruk lenger. Sover låsen, vekker integrasjonen den med en låsekommando, og da blir en ulåst dør låst fysisk.",
+        "description": "Velg brukeren som skal miste PIN-koden. Listen har slots med en PIN-kode Home Assistant kjenner til, og slots med navn der den ikke vet om det finnes en. Navnet blir stående, så fjern det under Navngi bruker hvis sloten ikke er i bruk lenger. Sover låsen, vekker integrasjonen den med en låsekommando, og da blir en ulåst dør låst fysisk.",
         "data": {
           "slot": "Bruker"
         },
         "data_description": {
-          "slot": "Slots der koden er satt fra Home Assistant. En kode som er satt på tastaturet, vises ikke."
+          "slot": "Teksten i parentes sier hva Home Assistant vet. En kode som er satt på tastaturet eller i en app, vises når den har åpnet døren, eller når sloten har fått navn. En slot med ukjent status kan ha bare en brikke eller et fingeravtrykk. Hva som skjer med dem når PIN-koden fjernes, er ikke prøvd."
         }
       },
       "name_slot": {
@@ -85,6 +86,16 @@
         "data_description": {
           "slot": "Nummeret sloten har på låsen. Ingenting sendes til låsen, så masterslots kan også få navn.",
           "name": "Vises når noen bruker sloten. Navnet lagres i Home Assistant, ikke på låsen."
+        }
+      },
+      "forget_slot": {
+        "title": "Glem en slot",
+        "description": "Fjerner navnet, PIN-statusen og sensoren til sloten fra Home Assistant. Ingenting sendes til låsen, så en PIN-kode, brikke eller finger i sloten åpner fortsatt døren. Skal noen miste tilgangen, må du bruke Fjern PIN-kode først. Masterkoder kan ikke fjernes herfra, bare byttes på låsen. Brukes en kode i sloten igjen, kommer sloten tilbake.",
+        "data": {
+          "slot": "Slot"
+        },
+        "data_description": {
+          "slot": "Alle slots med navn eller en kjent PIN-kode, også masterslots."
         }
       },
       "view_slots": {
@@ -128,7 +139,8 @@
       "unknown": "En uventet feil oppstod. Sjekk loggene."
     },
     "abort": {
-      "no_active_slots": "Ingen aktive PIN-koder å fjerne",
+      "no_active_slots": "Ingen brukerslot har en PIN-kode Home Assistant kjenner til",
+      "no_known_slots": "Ingen slot har navn eller en kjent PIN-kode, så det er ingenting å glemme.",
       "lock_not_loaded": "Denne låsen kjører ikke akkurat nå, så brukere, PIN-koder, varsler og innstillinger kan ikke endres. Integrasjonssiden sier hvorfor. Finner ikke Home Assistant låsen blant Zigbee-enhetene sine, prøves oppsettet på nytt til den er tilbake."
     }
   },
@@ -144,7 +156,18 @@
   "entity": {
     "sensor": {
       "slot": {
-        "name": "Slot {slot}"
+        "name": "Slot {slot}",
+        "state_attributes": {
+          "pin_status": {
+            "name": "PIN-status",
+            "state": {
+              "set": "Satt fra Home Assistant",
+              "used": "Brukt på låsen",
+              "cleared": "Fjernet fra Home Assistant",
+              "unknown": "Ukjent"
+            }
+          }
+        }
       },
       "last_activity": {
         "name": "Siste aktivitet"
@@ -329,6 +352,8 @@
     "slot_fallback_master": "Master",
     "slot_label": "Slot {slot}: {name}",
     "slot_status_pin_active": "(PIN aktiv)",
+    "slot_status_pin_used": "(PIN brukt på låsen)",
+    "slot_status_pin_unknown": "(ukjent PIN-status)",
     "slot_status_no_pin": "(ingen PIN)",
     "slot_status_master": "(master)",
     "slots_none_known": "Ingen brukerslot har navn eller kjent PIN-kode.",

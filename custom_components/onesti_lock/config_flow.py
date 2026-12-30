@@ -17,7 +17,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.selector import SelectOptionDict, SelectSelector, SelectSelectorConfig
 
-from . import notifier, pin_rules
+from . import notifier, pin_rules, slot_state
 from .const import (
     CONF_IEEE,
     CONF_MODEL,
@@ -28,15 +28,17 @@ from .const import (
     MAX_SLOTS,
     NOTIFY_LEVELS,
     NUM_USER_SLOTS,
+    PIN_CLEARED,
     RESERVED_SLOTS_MAX,
     RESERVED_SLOTS_MIN,
     SUPPORTED_MODELS,
 )
 from .localize import (
     async_get_strings,
+    format_pin_status,
     format_reserved_slot_row,
     format_slot_label,
-    format_unnamed_pin_row,
+    format_slot_row,
 )
 from .notify_rules import Channel, parse_settings, stored_settings
 from .redact import redact_digits
@@ -394,16 +396,16 @@ class OnestiLockOptionsFlow(OptionsFlow):
         suggested: dict[str, Any] | None = None,
     ) -> vol.Schema:
         """Build set_pin form schema, optionally pre-filling values."""
-        slots = self.config_entry.options.get("slots", {})
+        coordinator = self._coordinator()
         vacant = strings.get("slot_vacant", "Vacant")
-        first = self._coordinator().first_user_slot()
+        first = coordinator.first_user_slot()
         slot_options = {}
         for i in range(first, first + NUM_USER_SLOTS):
-            slot_data = slots.get(str(i), {})
-            name = slot_data.get("name", "")
-            if not name and slot_data.get("has_pin"):
+            slot_data = coordinator.get_slot(i)
+            name = slot_data["name"]
+            if not name and slot_data["has_pin"]:
                 # Not vacant: picking it replaces a code that opens the door.
-                slot_options[str(i)] = format_unnamed_pin_row(strings, i)
+                slot_options[str(i)] = format_slot_row(strings, i, name, slot_data["pin"])
             else:
                 slot_options[str(i)] = format_slot_label(strings, i, name or vacant)
 
@@ -417,6 +419,23 @@ class OnestiLockOptionsFlow(OptionsFlow):
         if suggested:
             schema = self.add_suggested_values_to_schema(schema, suggested)
         return schema
+
+    def _slot_row(self, strings: Mapping[str, str], slot: int, *, bold: bool = False) -> str:
+        """One slot with its name and PIN status, for the slot lists.
+
+        bold marks the name of a user slot with a PIN, where the text is
+        Markdown. A master slot we know nothing about shows no status.
+        """
+        coordinator = self._coordinator()
+        slot_data = coordinator.get_slot(slot)
+        name, pin = slot_data["name"], slot_data["pin"]
+        if slot < coordinator.first_user_slot():
+            label = format_reserved_slot_row(strings, slot, name)
+            known = slot_state.is_known(slot_data)
+            return f"{label} {format_pin_status(strings, pin)}" if known else label
+        if bold and name and slot_data["has_pin"]:
+            name = f"**{name}**"
+        return format_slot_row(strings, slot, name, pin)
 
     def _start_write(
         self, write: Coroutine[Any, Any, _FormError | None]
@@ -521,7 +540,15 @@ class OnestiLockOptionsFlow(OptionsFlow):
 
         return self.async_show_menu(
             step_id="init",
-            menu_options=["set_pin", "clear_pin", "name_slot", "view_slots", "notifications", "settings"],
+            menu_options=[
+                "set_pin",
+                "clear_pin",
+                "name_slot",
+                "forget_slot",
+                "view_slots",
+                "notifications",
+                "settings",
+            ],
         )
 
     # -- Set PIN: form → progress → result --
@@ -616,22 +643,20 @@ class OnestiLockOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
 
         strings = await async_get_strings(self.hass, self.hass.config.language)
-        fallback_template = strings.get("slot_fallback_name", "Slot {slot}")
-        slots = self.config_entry.options.get("slots", {})
-        # Only slots with a PIN: a slot that is merely named may hold an RFID
-        # tag or a fingerprint, and has no code to clear. Reserved master
-        # slots are never offered, since the coordinator refuses them.
-        first = self._coordinator().first_user_slot()
+        # Every known user slot but the ones already cleared. A named slot of
+        # unknown status is offered as such: it may hold only a tag or a
+        # fingerprint, but it may also hold a code set on the keypad, which
+        # could otherwise not be cleared here before someone used it. Reserved
+        # master slots are never offered, since the coordinator refuses them.
+        coordinator = self._coordinator()
+        first = coordinator.first_user_slot()
         active_slots = {}
-        for i in range(first, MAX_SLOTS):
-            slot_data = slots.get(str(i), {})
-            if not slot_data.get("has_pin"):
-                continue
-            name = slot_data.get("name", "")
-            if name:
-                active_slots[str(i)] = format_slot_label(strings, i, name)
-            else:
-                active_slots[str(i)] = fallback_template.format(slot=i)
+        for i in coordinator.known_slots():
+            slot_data = coordinator.get_slot(i)
+            if i >= first and slot_data["pin"] != PIN_CLEARED:
+                active_slots[str(i)] = format_slot_row(
+                    strings, i, slot_data["name"], slot_data["pin"]
+                )
 
         if not active_slots:
             return self.async_abort(reason="no_active_slots")
@@ -717,7 +742,8 @@ class OnestiLockOptionsFlow(OptionsFlow):
             else:
                 # An empty name removes it, and a slot left with neither name
                 # nor PIN is dropped from storage. That is the only way to
-                # unname a reserved slot, since clear_slot refuses those.
+                # unname a reserved slot and keep its PIN status, since
+                # clear_slot refuses those and forget_slot drops both.
                 await self._coordinator().set_slot_name(slot, user_input.get("name", "").strip())
                 return self.async_create_entry(data=self.config_entry.options)
 
@@ -736,34 +762,41 @@ class OnestiLockOptionsFlow(OptionsFlow):
             errors=errors,
         )
 
+    # -- Forget slot --
+
+    async def async_step_forget_slot(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Drop what Home Assistant has stored about a slot. Sends nothing.
+
+        The only way to get rid of a master slot whose code has been used,
+        since those are never cleared from here.
+        """
+        coordinator = self._coordinator()
+        if user_input is not None:
+            coordinator.forget_slot(int(user_input["slot"]))
+            return self.async_create_entry(data=self.config_entry.options)
+
+        strings = await async_get_strings(self.hass, self.hass.config.language)
+        known = {str(i): self._slot_row(strings, i) for i in coordinator.known_slots()}
+        if not known:
+            return self.async_abort(reason="no_known_slots")
+        return self.async_show_form(
+            step_id="forget_slot",
+            data_schema=vol.Schema({vol.Required("slot"): vol.In(known)}),
+        )
+
     # -- View slots --
 
     async def async_step_view_slots(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """View current slot status, shown as description text."""
         strings = await async_get_strings(self.hass, self.hass.config.language)
-        pin_active = strings.get("slot_status_pin_active", "(PIN active)")
-        no_pin = strings.get("slot_status_no_pin", "(no PIN)")
         coordinator = self._coordinator()
         first = coordinator.first_user_slot()
         # Reserved master slots first, all of them: they cannot be written from
         # here, but a name on them is what events show for the master user.
-        lines = [
-            format_reserved_slot_row(strings, i, coordinator.get_slot(i)["name"])
-            for i in range(first)
-        ]
+        lines = [self._slot_row(strings, i, bold=True) for i in range(first)]
         # Then the user slots that have a sensor.
         known = [i for i in coordinator.known_slots() if i >= first]
-        for i in known:
-            slot_data = coordinator.get_slot(i)
-            name = slot_data["name"]
-            if not name:
-                lines.append(format_unnamed_pin_row(strings, i))
-            elif slot_data["has_pin"]:
-                line = format_slot_label(strings, i, f"**{name}**")
-                lines.append(f"{line} {pin_active}")
-            else:
-                line = format_slot_label(strings, i, name)
-                lines.append(f"{line} {no_pin}")
+        lines.extend(self._slot_row(strings, i, bold=True) for i in known)
         if not known:
             lines.append(
                 strings.get("slots_none_known", "No user slot has a name or a known PIN code.")

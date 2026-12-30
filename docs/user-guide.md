@@ -10,17 +10,26 @@ Automations trigger on the [`onesti_lock_activity` event](#the-onesti_lock_activ
 
 ZHA owns the lock itself: the lock entity, the battery, and whatever sensors ZHA's quirk adds, named `sensor.onesti_products_as_*`. This integration adds a device of its own, named after the model and the last four characters of the address. On Home Assistant 2026.8 and newer it is shown under ZHA's device for the same lock.
 
-Each lock gets one activity sensor, three diagnostic sensors that are off by default, and a sensor for every slot with a name or a PIN.
+Each lock gets one activity sensor, three diagnostic sensors that are off by default, and a sensor for every slot with a name or a known PIN.
 
 ### Slot sensors
 
-A slot has a sensor as long as Home Assistant has a name or a PIN stored for it, whatever its number, master slots included. A new lock has none. The sensor comes when you name the slot or set a PIN, and goes when both are gone. It shows the name, or "Slot 5" for a slot with a PIN and no name, with `slot_id` and `has_pin` as attributes.
+A slot has a sensor as long as Home Assistant has a name for it or knows of a PIN on it, whatever its number, master slots included. A new lock has none. The sensor comes when you name the slot, set a PIN, or someone unlocks with the slot's code, and goes when there is neither a name nor a known PIN. It shows the name, or "Slot 5" for a slot with a PIN and no name. The attributes are `slot_id`, `pin_status` and `has_pin`:
 
-`has_pin` says whether Home Assistant set a PIN on the slot. It is `false` for a code set on the keypad or in an app, although the code works, and `null` on a master slot, where codes are never set from here.
+| `pin_status` | `has_pin` | Meaning                                                      |
+| ------------ | --------- | ------------------------------------------------------------ |
+| `set`        | `true`    | The code was set from Home Assistant                         |
+| `used`       | `true`    | The code has opened the door. Home Assistant did not set it  |
+| `cleared`    | `false`   | The code was cleared from Home Assistant                     |
+| `unknown`    | `null`    | Home Assistant does not know. The slot may well have a code  |
+
+`has_pin` is only `false` after a clear from here, so a template that asks whether a slot has a code should test for `true` or use `pin_status`.
 
 If you empty a slot and fill it again later, older Home Assistant releases have forgotten the name, area and entity ID you gave the sensor.[^registry]
 
-A code, tag or finger added on the lock or in an app gets no sensor until you name its slot under **Configure → Name a user slot**. If you do not know the number, use the code once and read `user_slot` on the activity sensor. The integration does not go looking for these slots: the lock sleeps and runs on batteries, and finding them would mean asking it about up to a thousand slots over Zigbee, one request each. A lock that does not answer is woken with a lock command, which locks an unlocked door.
+A code added on the lock or in an app gets a sensor the first time it opens the door, and the same goes for a master code. A tag or a finger does not, since it says nothing about a PIN: name its slot under **Configure → Name a user slot**. If you do not know the number, use it once and read `user_slot` on the activity sensor. The integration does not go looking for these slots: the lock sleeps and runs on batteries, and finding them would mean asking it about up to a thousand slots over Zigbee, one request each. A lock that does not answer is woken with a lock command, which locks an unlocked door.
+
+To get rid of a slot sensor without touching the lock, use **Configure → Forget a slot**. It removes the name and the PIN status here, and a code in the slot still opens the door. The sensor comes back if that code is used again. For a master slot this is the only way, since master codes are never cleared from here.
 
 ### Activity sensor
 
@@ -215,7 +224,7 @@ English, Norwegian (bokmål), Swedish and Danish. Sensor states, entity names, t
 
 4. **RFID and fingerprint enrollment** only works from the keypad or the BLE app, not over Zigbee.
 
-5. **Slot state drift.** If PINs are changed on the keypad or in another app, nothing here can show it: "View user slots" and the slot sensors list what Home Assistant has stored, not what is on the lock. Try the code on the keypad to find out. Setting the code again from here brings the two back in line.
+5. **Slot state drift.** "View user slots" and the slot sensors show what Home Assistant knows, not what is on the lock. A code set on the keypad or in another app shows up when it has opened the door. A code that is deleted there is not noticed: the slot stays `set` or `used` until you clear or forget it here. A code that is changed there is not noticed either. A slot can also turn `used` right after you cleared it. Then the code was used after the clear and still works, or the report of an earlier unlock came late. Try the code on the keypad to find out, and clear it again if it works.[^replay]
 
 6. **No OTA firmware updates over Zigbee.** The module can ask for them, but no firmware image for it exists in the community zigbee-OTA index, so ZHA has nothing to offer.[^ota]
 
@@ -250,6 +259,8 @@ ZHA's device and its lock entity are not touched, so you can still lock and unlo
 [^reconfigure]: "Reconfigure device" was tried on a NimlyPRO on 2026-12-29: no false event, and the events after it arrived. The rest is tested against a simulated lock.
 
 [^read]: With the zigpy those releases have (tested on 0.80.1), an answer to a read of the attribute the lock reports events in looks like a new event. On 2.5.2 it does not. This integration never reads the attribute. Whether ZHA does on those releases is not known.
+
+[^replay]: On Home Assistant 2025.6 to 2026.1 there is a third possibility: something else in Home Assistant read the lock's last event, and the answer looks like a new unlock.[^read]
 
 [^silent]: The old `notify.mobile_app_*` actions log most errors themselves instead of passing them on. Read in Home Assistant 2025.6.0 and 2026.12.4.
 

@@ -46,6 +46,7 @@
           "set_pin": "Indstil PIN-kode",
           "clear_pin": "Fjern PIN-kode",
           "name_slot": "Navngiv bruger",
+          "forget_slot": "Glem en plads",
           "view_slots": "Vis brugerpladser",
           "notifications": "Notifikationer",
           "settings": "Indstillinger"
@@ -67,12 +68,12 @@
       },
       "clear_pin": {
         "title": "Fjern PIN-kode",
-        "description": "Vælg den bruger, hvis PIN-kode skal fjernes. Kun pladser med PIN-kode vises. Navnet bliver stående, så fjern det under Navngiv bruger, hvis pladsen ikke bruges længere. Sover låsen, vækker integrationen den med en låsekommando, og så bliver en ulåst dør låst fysisk.",
+        "description": "Vælg den bruger, hvis PIN-kode skal fjernes. Listen har pladser med en PIN-kode, som Home Assistant kender, og pladser med navn, hvor den ikke ved, om der er en. Navnet bliver stående, så fjern det under Navngiv bruger, hvis pladsen ikke bruges længere. Sover låsen, vækker integrationen den med en låsekommando, og så bliver en ulåst dør låst fysisk.",
         "data": {
           "slot": "Bruger"
         },
         "data_description": {
-          "slot": "Pladser, hvor koden er indstillet fra Home Assistant. En kode, der er indstillet på tastaturet, vises ikke."
+          "slot": "Teksten i parentes siger, hvad Home Assistant ved. En kode, der er indstillet på tastaturet eller i en app, vises, når den har åbnet døren, eller når pladsen har fået et navn. En plads med ukendt status kan have kun en brik eller et fingeraftryk. Hvad der sker med dem, når PIN-koden fjernes, er ikke afprøvet."
         }
       },
       "name_slot": {
@@ -85,6 +86,16 @@
         "data_description": {
           "slot": "Pladsens nummer på låsen. Der sendes intet til låsen, så masterpladser kan også få navn.",
           "name": "Vises, når nogen bruger pladsen. Navnet gemmes i Home Assistant, ikke på låsen."
+        }
+      },
+      "forget_slot": {
+        "title": "Glem en plads",
+        "description": "Fjerner pladsens navn, PIN-status og sensor fra Home Assistant. Der sendes intet til låsen, så en PIN-kode, en brik eller et fingeraftryk på pladsen åbner stadig døren. Skal nogen miste adgangen, skal du bruge Fjern PIN-kode først. Masterkoder kan ikke fjernes herfra, kun ændres på låsen. Bruges en kode på pladsen igen, kommer pladsen tilbage.",
+        "data": {
+          "slot": "Plads"
+        },
+        "data_description": {
+          "slot": "Alle pladser med et navn eller en kendt PIN-kode, også masterpladser."
         }
       },
       "view_slots": {
@@ -128,7 +139,8 @@
       "unknown": "Der opstod en uventet fejl. Tjek logfilerne."
     },
     "abort": {
-      "no_active_slots": "Ingen aktive PIN-koder at fjerne",
+      "no_active_slots": "Ingen brugerplads har en PIN-kode, som Home Assistant kender",
+      "no_known_slots": "Ingen plads har et navn eller en kendt PIN-kode, så der er ingenting at glemme.",
       "lock_not_loaded": "Denne lås kører ikke lige nu, så brugere, PIN-koder, notifikationer og indstillinger kan ikke ændres. Integrationssiden siger hvorfor. Hvis Home Assistant ikke kan finde låsen blandt sine Zigbee-enheder, forsøges opsætningen igen, indtil den er tilbage."
     }
   },
@@ -144,7 +156,18 @@
   "entity": {
     "sensor": {
       "slot": {
-        "name": "Plads {slot}"
+        "name": "Plads {slot}",
+        "state_attributes": {
+          "pin_status": {
+            "name": "PIN-status",
+            "state": {
+              "set": "Indstillet fra Home Assistant",
+              "used": "Brugt på låsen",
+              "cleared": "Fjernet fra Home Assistant",
+              "unknown": "Ukendt"
+            }
+          }
+        }
       },
       "last_activity": {
         "name": "Seneste aktivitet"
@@ -329,6 +352,8 @@
     "slot_fallback_master": "Master",
     "slot_label": "Plads {slot}: {name}",
     "slot_status_pin_active": "(PIN aktiv)",
+    "slot_status_pin_used": "(PIN brugt på låsen)",
+    "slot_status_pin_unknown": "(ukendt PIN-status)",
     "slot_status_no_pin": "(ingen PIN)",
     "slot_status_master": "(master)",
     "slots_none_known": "Ingen brugerplads har et navn eller en kendt PIN-kode.",

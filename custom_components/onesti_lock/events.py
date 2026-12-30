@@ -14,6 +14,7 @@ from .const import (
     ACTION_LOCK,
     ACTION_UNKNOWN,
     ACTION_UNLOCK,
+    MAX_SLOTS,
     SOURCE_AUTO,
     SOURCE_FINGERPRINT,
     SOURCE_KEYPAD,
@@ -117,6 +118,21 @@ def is_system_lock(decoded: dict[str, Any], wake_echo_pending: bool = False) -> 
     if source == SOURCE_ZIGBEE:
         return anonymous_lock and wake_echo_pending
     return False
+
+
+def slot_with_used_pin(decoded: dict[str, Any]) -> int | None:
+    """The slot a decoded event proves has a working PIN, or None.
+
+    Only an unlock from the keypad does. A fingerprint or a tag can share its
+    number with a code and says nothing about one, and what the lock reports
+    when someone locks from the outside has not been measured. Master slots
+    count like the rest. The slot field is 16 bits wide, so the ceiling keeps
+    a damaged frame from storing a slot no lock has.
+    """
+    slot: int | None = decoded["user_slot"]
+    if decoded["action"] != ACTION_UNLOCK or decoded["source"] != SOURCE_KEYPAD:
+        return None
+    return slot if slot is not None and 0 <= slot < MAX_SLOTS else None
 
 
 class ZhaInternalsMissing(Exception):
@@ -236,9 +252,13 @@ def register_event_listener(
             "onesti_lock_activity",
             {"ieee": coordinator.ieee, **decoded},
         )
-        # Last, so that nothing about a notification can hold up the sensor
-        # or the event.
+        # After those two, so that nothing about a notification can hold up
+        # the sensor or the event.
         coordinator.notify_activity(decoded, system_lock=system_lock)
+        # Last, since it writes storage and can add a sensor.
+        used_slot = slot_with_used_pin(decoded)
+        if used_slot is not None:
+            coordinator.mark_pin_used(used_slot)
 
     unsub, how = _subscribe(cluster, _handle_report)
     coordinator.listened_cluster = cluster

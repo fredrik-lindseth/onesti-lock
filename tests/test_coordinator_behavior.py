@@ -294,6 +294,129 @@ class TestPinOperationsAreSerialised:
         assert asyncio.run(coord.set_pin(5, "Kari", "1234")) == DELIVERED
 
 
+class TestPinUsed:
+    """A code that opened the door. Nothing is sent, and little is written."""
+
+    @pytest.mark.parametrize(
+        ("stored", "name"),
+        [
+            ({}, ""),
+            ({"5": {"name": "Kari", "pin": "unknown"}}, "Kari"),
+            ({"5": {"name": "Kari", "pin": "cleared"}}, "Kari"),
+        ],
+    )
+    def test_the_slot_becomes_used(self, stored, name):
+        hass, _entry, coord = _make_coordinator({"slots": stored})
+        calls = []
+        coord.add_listener(lambda: calls.append(coord.known_slots()))
+        coord.mark_pin_used(5)
+        assert hass.config_entries.written[-1]["slots"] == {"5": {"name": name, "pin": "used", "has_pin": True}}
+        assert calls == [[5]]
+        assert hass.cluster.commands == []
+
+    @pytest.mark.parametrize("pin", ["set", "used"])
+    def test_a_known_pin_is_not_written_again(self, pin):
+        slots = {"5": {"name": "Kari", "pin": pin, "has_pin": True}}
+        hass, entry, coord = _make_coordinator({"slots": slots})
+        coord.add_listener(lambda: pytest.fail("nothing changed"))
+        coord.mark_pin_used(5)
+        assert hass.config_entries.written == []
+        assert entry.options["slots"] == slots
+
+    def test_a_hundred_unlocks_are_one_write(self):
+        hass, _entry, coord = _make_coordinator({"slots": {}})
+        for _ in range(100):
+            coord.mark_pin_used(0)
+        assert len(hass.config_entries.written) == 1
+
+    @pytest.mark.parametrize("reported", [5, 6], ids=["same_slot", "other_slot"])
+    @pytest.mark.parametrize(
+        ("operation", "args", "after"),
+        [
+            ("set_pin", (5, "Kari", "1234"), {"name": "Kari", "pin": "set", "has_pin": True}),
+            ("clear_pin", (5,), {"name": "Ola", "pin": "cleared", "has_pin": False}),
+            ("clear_slot", (5,), None),
+        ],
+    )
+    def test_an_unlock_while_a_pin_operation_waits(self, operation, args, after, reported):
+        """The unlock is saved at once, and the lock's answer settles its own slot."""
+        transport = GatedTransport()
+        stored = {"5": {"name": "Ola", "pin": "unknown", "has_pin": False}}
+        _hass, entry, coord = _make_coordinator({"slots": stored}, transport=transport)
+
+        async def scenario():
+            task = asyncio.create_task(getattr(coord, operation)(*args))
+            await asyncio.sleep(0)
+            assert transport.in_flight == 1
+            coord.mark_pin_used(reported)
+            assert entry.options["slots"][str(reported)]["pin"] == "used"
+            transport.gate.set()
+            await task
+
+        asyncio.run(scenario())
+        slots = entry.options["slots"]
+        assert slots.get("5") == after
+        if reported == 6:
+            assert slots["6"] == {"name": "", "pin": "used", "has_pin": True}
+        assert len(transport.started) == 1
+
+    @pytest.mark.parametrize("operation", ["set_pin", "clear_pin", "clear_slot"])
+    def test_an_unlock_stands_when_the_operation_fails(self, operation):
+        class Unreached(GatedTransport):
+            async def send(self, command, params):
+                await super().send(command, params)
+                return UNREACHED
+
+        transport = Unreached()
+        _hass, entry, coord = _make_coordinator({"slots": {}}, transport=transport)
+
+        async def scenario():
+            args = (5, "Kari", "1234") if operation == "set_pin" else (5,)
+            task = asyncio.create_task(getattr(coord, operation)(*args))
+            await asyncio.sleep(0)
+            coord.mark_pin_used(5)
+            transport.gate.set()
+            await task
+
+        asyncio.run(scenario())
+        assert entry.options["slots"] == {"5": {"name": "", "pin": "used", "has_pin": True}}
+
+    @pytest.mark.parametrize("operation", ["clear_pin", "clear_slot"])
+    def test_an_unlock_right_after_a_clear_counts(self, operation):
+        """send() takes an unreadable answer as delivered, and then this is the
+        only sign that the code still works. No window hides it."""
+        transport = GatedTransport()
+        transport.gate.set()
+        stored = {"5": {"name": "", "pin": "set", "has_pin": True}}
+        _hass, entry, coord = _make_coordinator({"slots": stored}, transport=transport)
+        asyncio.run(getattr(coord, operation)(5))
+        assert entry.options["slots"] == {}
+        coord.mark_pin_used(5)
+        assert entry.options["slots"]["5"]["pin"] == "used"
+
+
+class TestForgetSlot:
+    @pytest.mark.parametrize("slot", [0, 5])
+    def test_the_name_and_the_status_go_and_nothing_is_sent(self, slot):
+        other = {"name": "Ola", "pin": "set", "has_pin": True}
+        stored = {str(slot): {"name": "Kari", "pin": "used", "has_pin": True}, "7": other}
+        hass, entry, coord = _make_coordinator({"slots": stored})
+        calls = []
+        coord.add_listener(lambda: calls.append(coord.known_slots()))
+        coord.forget_slot(slot)
+        assert entry.options["slots"] == {"7": other}
+        assert calls == [[7]]
+        assert hass.cluster.commands == []
+        # The code is still on the lock, so using it brings the slot back.
+        coord.mark_pin_used(slot)
+        assert coord.known_slots() == sorted([slot, 7])
+
+    def test_an_unknown_slot_writes_nothing(self):
+        hass, _entry, coord = _make_coordinator({"slots": {}})
+        coord.forget_slot(5)
+        assert hass.config_entries.written == []
+
+
 class TestLoadSlots:
     """Stored slots are read back in DEFAULT_SLOT's shape and nothing else."""
 

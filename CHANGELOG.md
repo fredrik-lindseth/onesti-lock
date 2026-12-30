@@ -7,9 +7,14 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 ### Action required
 
 - **Empty slots no longer have a sensor, so change dashboards and automations that use one.** Up to 1.6.0 ten slots had a sensor whether you used them or not, and the empty ones read "Vacant". The upgrade removes those. A card that shows an empty slot says the entity is missing, and an automation that waits for "Vacant" never starts. The sensors of slots with a name or a PIN stay, with the entity ids, names and areas you gave them. Name an empty slot, or set a PIN on it, and its sensor comes back.
+- **Check templates that use `has_pin` on a slot sensor.** It is now `null`, not `false`, when Home Assistant does not know whether the slot has a code, and it is `true` when a code set at the lock has been used. `false` only means that the code was cleared from Home Assistant. A template that compares with `false` should use the new `pin_status` attribute instead. The old `false` could also mean never set or not known, so every slot that had it starts as unknown after the upgrade.
 
 ### Features
 
+- **A code set at the lock shows up when it is used.** The first time someone unlocks with a code Home Assistant did not set, its slot gets a sensor and is listed as used on the lock. That goes for the master code too. Nothing is sent to the lock. Tags and fingerprints still need a name to show up, and a code deleted at the lock is not noticed. (#10) <!--short-->
+- **"No PIN" is only said when it is known.** A named slot whose code was set at the lock used to read "no PIN". It now says that the status is unknown, until the code is used. Slot sensors have a new attribute, `pin_status`, with `set`, `used`, `cleared` or `unknown`. (#10) <!--short-->
+- **Clear PIN code reaches codes set at the lock.** The list now has the slots that are in use and the named ones where Home Assistant does not know, each with what it knows. (#10) <!--short-->
+- **Forget a slot.** A new choice under Configure removes a slot's name, PIN status and sensor from Home Assistant, master slots included. It sends nothing to the lock, so a code in the slot still opens the door. To take away someone's access, clear the code first. <!--short-->
 - **Only the slots you use have a sensor.** A slot gets one when you give it a name or a PIN, whatever its number, and loses it when both are gone. View user slots lists the master slots and the slots with a name or a PIN, without the empty ones. (#10) <!--short-->
 - **Changing the number of reserved master slots takes effect at once.** It no longer reloads the integration, and it no longer adds or removes sensors.
 

@@ -24,7 +24,7 @@ ZHA alene gir deg låsen, batterinivået og de sensorene ZHAs quirk legger til. 
 
 - [Varsler](#varsler) når døren låses opp, på telefonene du velger. Av til du slår dem på.
 - En aktivitetssensor som sier for eksempel «Kari låste opp med kode». Den overlever omstart og blir ikke overskrevet når døren låser seg selv.
-- En sensor for hver slot du har gitt navn eller PIN-kode, med navnet og om sloten har PIN-kode.
+- En sensor for hver slot du har gitt navn eller PIN-kode, med navnet og det som er kjent om PIN-koden. En kode som er satt på låsen, får en første gang den åpner døren.
 - En meny under Konfigurer der du setter og fjerner koder og gir slots navn.
 - Hendelsen `onesti_lock_activity` hver gang døren låses eller låses opp, med slot, navn, handling og kilde, og fire [blåkopier](#blåkopier).
 - En advarsel hvis låsens egen Zigbee-sensor for siste PIN-kode er slått på, for den viser dørkoden din [i klartekst](docs/user-guide.nb.md#dørkoden-i-klartekst).
@@ -93,9 +93,10 @@ Når den første låsen er på plass, dukker nye låser opp under **Oppdaget** p
 Bytt masterkoden fra fabrikken på tastaturet før du gjør noe annet. Alt nedenfor ligger under **Innstillinger → Enheter og tjenester → Onesti Lock → Konfigurer**:
 
 - **Sett PIN-kode**: velg en av de ti første brukerslotene, og skriv inn navn og kode.
-- **Fjern PIN-kode**: viser bare slots som har kode, og fjerner koden. Navnet blir stående.
+- **Fjern PIN-kode**: fjerner koden fra en slot. Navnet blir stående. Listen har slots med en kode Home Assistant kjenner til, og slots med navn der den ikke vet.
 - **Navngi bruker**: alle slots fra 0 til 999, også masterslots. Bruk det for brikker, fingeravtrykk, masterkoden og så videre. Tomt navn fjerner navnet.
-- **Vis brukerslots**: masterslotene og alle brukerslots med navn eller PIN-kode.
+- **Glem en slot**: fjerner navnet, PIN-statusen og sensoren til en slot fra Home Assistant, også for masterslots. Ingenting sendes til låsen, så en kode i sloten åpner fortsatt døren.
+- **Vis brukerslots**: masterslotene og alle brukerslots med navn eller kjent PIN-kode, med det som er kjent om koden.
 - **Innstillinger**: hvor mange slots fra 0 og oppover som har masterkoder på denne låsen (1-3, 3 som standard). Brukerslotene starter etter dem, og ingenting i Home Assistant skriver PIN-koder til dem. Code Pro har bare én masterslot, så sett 1 der. Slot 0 skrives aldri, uansett innstilling.
 
 Lukk døren før du setter eller fjerner en kode. En lås som sover, vekkes med en låsekommando, og den kjører ut bolten.
@@ -142,7 +143,8 @@ Hele listen, med råd, står i [brukerveiledningen](docs/user-guide.nb.md#begren
 
 - **Zigbee2MQTT støttes ikke.** En lås i Z2M må flyttes til ZHA.
 - **Låsen sover.** En kommando som ikke får svar, sendes på nytt etter at låsen er vekket, og den vekkes med en låsekommando. Er døren ulåst, blir den låst, og står den åpen, kjøres bolten ut i løse luften. Ha en Zigbee-ruter med strøm fra stikkontakten nær døren.
-- **Koder, brikker og fingeravtrykk som er lagt inn på låsen, har ingen sensor her** før du gir sloten navn. Låsen blir ikke spurt om hva den har. Det ville vært opptil tusen slots med én forespørsel hver, og den sover og går på batteri.
+- **Det som legges inn på låsen, vises ikke her med en gang.** En kode dukker opp første gang den åpner døren, eller når du gir sloten navn. En brikke eller et fingeravtrykk dukker bare opp når du gir sloten navn. Låsen blir ikke spurt om hva den har. Det ville vært opptil tusen slots med én forespørsel hver, og den sover og går på batteri.
+- **En kode som slettes på låsen, står fortsatt som i bruk her** til du fjerner koden herfra eller glemmer sloten.
 - **RFID-brikker og fingeravtrykk legges inn på tastaturet**, ikke over Zigbee.
 - **Hendelsene kan stoppe etter batteribytte** til låsen er konfigurert på nytt i ZHA.
 - **ZHA har ikke noe offentlig API for det integrasjonen leser**, så en oppdatering av Home Assistant kan stoppe hendelsene. Da får du en sak om det under Reparasjoner.

@@ -276,7 +276,9 @@ async def test_service_set_pin(hass, entry, mock_zha, zha_service, bus_events, c
 
     assert _pin_sent(zha_service)
     assert (raised.translation_key if raised else None) == error
-    assert entry.options["slots"].get(str(SLOT), {}).get("has_pin", False) is (error is None)
+    # Slot 5 was used after the write, so its code counts either way.
+    expected = {"name": "Kari", "pin": "set"} if error is None else {"name": "", "pin": "used"}
+    assert entry.options["slots"][str(SLOT)] == {**expected, "has_pin": True}
     assert_no_canary(hass, entry, caplog, bus_events, raised)
 
 

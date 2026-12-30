@@ -240,7 +240,8 @@ class OnestiCoordinator:
 
         These are the slots that have a sensor. Read from storage only. The
         lock is never asked, since every request costs battery, so a code set
-        on the keypad or in an app is unknown until someone names its slot.
+        on the keypad or in an app is unknown until someone uses it or names
+        its slot.
         A stored key that is no slot on the lock is left out.
         """
         return [
@@ -274,6 +275,40 @@ class OnestiCoordinator:
         if stored is None and not name:
             return
         self._put_slot(slot, slot_state.with_name(stored, name))
+        self._save_slots()
+        self._notify_listeners()
+
+    def mark_pin_used(self, slot: int) -> None:
+        """Remember that the code on a slot just opened the door.
+
+        Sends nothing. A slot already set or used is left alone, so a code in
+        daily use is written once and not at every unlock.
+
+        This counts during and right after a clear too. send() takes some
+        failures to read the lock's answer as delivered, and then an unlock is
+        the only sign that the code still works.
+
+        Nothing suspends between the read and the save, so this cannot land in
+        the middle of a PIN operation's own save.
+        """
+        self._load_slots()
+        stored = self._slots.get(str(slot))
+        used = slot_state.with_pin_used(stored)
+        if used == stored:
+            return
+        self._put_slot(slot, used)
+        self._save_slots()
+        self._notify_listeners()
+
+    def forget_slot(self, slot: int) -> None:
+        """Drop the name and PIN status of a slot, master slots included.
+
+        Sends nothing, so a code on the lock keeps working, and using it
+        brings the slot back.
+        """
+        self._load_slots()
+        if self._slots.pop(str(slot), None) is None:
+            return
         self._save_slots()
         self._notify_listeners()
 

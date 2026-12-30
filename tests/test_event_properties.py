@@ -19,6 +19,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from tests.conftest import load_component_module
 from tests.test_event_decoding import MockCoordinator, _load_decode_operation_event
 
 # A fixed seed keeps the sample, and so the test IDs, identical between runs,
@@ -134,6 +135,17 @@ class TestEdgeCases:
         assert "user_slot" in result
         assert "action" in result
         assert "source" in result
+
+
+class TestUsedPinRule:
+    """slot_with_used_pin is None or a slot a lock can have, whatever comes in."""
+
+    @pytest.mark.parametrize("low", RANDOM_UINT32S)
+    def test_only_a_keypad_unlock_on_a_real_slot(self, low):
+        rule = load_component_module("events").slot_with_used_pin
+        assert rule(decode(low)) == (low & 0xFFFF if low >> 16 == 0x0202 and low & 0xFFFF <= 999 else None)
+        keypad_unlock = 0x02020000 | (low & 0xFFFF)
+        assert rule(decode(keypad_unlock)) == (low & 0xFFFF if low & 0xFFFF <= 999 else None)
 
 
 class TestKnownValues:

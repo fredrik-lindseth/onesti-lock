@@ -29,6 +29,18 @@ Slot 0 means two things. With source keypad, fingerprint or rfid, a person used 
 
 `attrid 0x0101` holds the PIN code in BCD plaintext. The integration leaves it alone: every state attribute ends up in the recorder, the logbook and diagnostics, which would put real access codes on disk (see zha-device-handlers#4881), and the slot number from 0x0100 already identifies the user.
 
+### What an unlock says about a slot
+
+A keypad unlock with a slot number proves that the slot has a working code. `slot_with_used_pin()` in `events.py` picks those reports out: action unlock, source keypad, slot 0-999. The slot field is 16 bits wide, so the ceiling keeps a damaged frame from storing slot 40000. Master slots count like the rest.
+
+Nothing else counts. A fingerprint and a code can share a number ([slot-numbering.md](slot-numbering.md#fingerprints-have-their-own-numbering)), and a tag says nothing about a code either. What the lock reports when someone locks from the outside has not been measured, so a keypad lock is left out.
+
+`_handle_report()` hands the slot to `coordinator.mark_pin_used()` last, after the sensor, the event and the notification. It sends nothing to the lock, and writes only when the status changes, so a code in daily use is written once. It does not suspend between reading and saving, so it cannot land inside a PIN operation's own save. An unlock that arrives while a command for the same slot waits for the lock is saved at once, and the command's outcome settles the slot afterwards.
+
+An unlock right after a clear counts too. `send()` takes an `IndexError` as delivered without having read an answer (see [Nimly response quirk](#nimly-response-quirk)), and then the unlock is the only sign that the code still works. The price is that a late report of an unlock from before the clear also makes the slot `used`. Whether reports come that late has not been measured. On zigpy before 0.91 an answer to a read of 0x0100 looks like a new report and does the same. In both cases the slot stays `used` until it is cleared again or forgotten.
+
+A code deleted on the lock is not noticed. The lock is never asked: the answer to Get PIN Code holds the code in clear text, and the command is not in the vendor's 2021 spec.
+
 ## Listening for reports
 
 ZHA and zigpy expose the reports through nothing public, so `register_event_listener()` hangs off zigpy's own cluster object. Which hook it uses depends on the zigpy version, because `Cluster.on_event` only exists from zigpy 0.91.0, where `Cluster` started inheriting `EventBase`. Home Assistant pins zigpy through zha:
@@ -209,10 +221,14 @@ Slot data is stored in the config entry's options (`.storage`), which survives r
 | --------- | ------------------------------------------------- |
 | `unknown` | Nothing is known. The lock is not asked.          |
 | `set`     | A Set PIN from Home Assistant was delivered       |
-| `used`    | The code opened the door. Nothing writes this yet |
+| `used`    | The code opened the door                          |
 | `cleared` | A Clear PIN from Home Assistant was delivered     |
 
 `has_pin` is true for `set` and `used`, and is stored only so that 1.6.0 can read the entry after a downgrade. A slot is stored while it has a name or `has_pin` is true, so clearing an unnamed slot removes it. The transitions are in `slot_state.py`.
+
+The slot sensors show `pin` as `pin_status`. Their `has_pin` is not the stored one: it is `null` for `unknown`, so that `false` only means cleared from here.
+
+`forget_slot()` removes a stored slot and sends nothing. It is the only one of these that also takes a reserved slot, whose status could otherwise never be removed once the master code had been used.
 
 1.6.0 drops `pin` the first time it saves and leaves the entry version as it is, so no migration step runs on the way back up. The coordinator therefore reads `pin` off `has_pin` on every load when it is missing: true becomes `set`, false `unknown`. The round trip loses the difference between `set` and `used` and between `cleared` and `unknown`, not a name or whether there is a code.
 
@@ -230,7 +246,7 @@ The slot sensors register callbacks with `add_listener(callback)`. When slot dat
 
 ### Slot sensors and reloads
 
-A slot has a sensor while `known_slots()` lists it, that is while a name or a PIN is stored for it, master slots included. The unique_id is `<entry_id>-slot-<n>`. `_follow_known_slots()` in `sensor.py` compares that list with the sensors it has on every notification, adds the new ones and removes the others from the registry, with no reload. On setup, registry entries for slot sensors that are not on the list are removed. That is also the whole upgrade from 1.6.0, which gave ten slots a sensor whether they held anything or not: the empty ones go, and a slot that is still shown keeps its entity id.
+A slot has a sensor while `known_slots()` lists it, that is while it has a name or `pin` is `set` or `used`, master slots included. The unique_id is `<entry_id>-slot-<n>`. `_follow_known_slots()` in `sensor.py` compares that list with the sensors it has on every notification, adds the new ones and removes the others from the registry, with no reload. On setup, registry entries for slot sensors that are not on the list are removed. That is also the whole upgrade from 1.6.0, which gave ten slots a sensor whether they held anything or not: the empty ones go, and a slot that is still shown keeps its entity id.
 
 The update listener compares `entry.data` with a copy taken at setup and reloads the entry when it changed. Once the entry is loaded only the reconfigure flow writes the data, with a new address or model. The options never cause a reload: the coordinator writes slot data and capabilities there, and `reserved_slots` is read each time it is needed.
 

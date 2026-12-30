@@ -15,6 +15,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 from homeassistant.util import dt as dt_util
 
+from .const import PIN_UNKNOWN
 from .coordinator import OnestiConfigEntry, OnestiCoordinator
 from .entity import OnestiEntity
 from .localize import format_activity
@@ -130,13 +131,14 @@ class OnestiSlotSensor(OnestiEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        has_pin: bool | None = self._coordinator.get_slot(self._slot).get("has_pin", False)
-        if not has_pin and self._slot < self._coordinator.first_user_slot():
-            # A master slot, never written from here, so there is no telling.
-            has_pin = None
+        slot = self._coordinator.get_slot(self._slot)
+        pin = slot["pin"]
         return {
             "slot_id": self._slot,
-            "has_pin": has_pin,
+            # Not the stored has_pin alone, which has to be a boolean for
+            # older releases and is false when nothing is known.
+            "has_pin": None if pin == PIN_UNKNOWN else slot["has_pin"],
+            "pin_status": pin,
         }
 
     async def async_added_to_hass(self) -> None:

@@ -10,17 +10,26 @@ Automasjoner utløses av [hendelsen `onesti_lock_activity`](#hendelsen-onesti_lo
 
 Selve låsen hører til ZHA: låsentiteten, batteriet og de sensorene ZHAs quirk legger til, med navn som `sensor.onesti_products_as_*`. Integrasjonen legger til en egen enhet, med navn etter modellen og de fire siste tegnene i adressen. Fra Home Assistant 2026.8 vises den under ZHAs enhet for samme lås.
 
-Hver lås får en aktivitetssensor, tre diagnosesensorer som er av som standard, og en sensor for hver slot med navn eller PIN-kode.
+Hver lås får en aktivitetssensor, tre diagnosesensorer som er av som standard, og en sensor for hver slot med navn eller kjent PIN-kode.
 
 ### Slotsensorer
 
-En slot har en sensor så lenge Home Assistant har lagret et navn eller en PIN-kode for den, uansett nummer, også masterslots. En ny lås har ingen. Sensoren kommer når du gir sloten navn eller setter en PIN-kode, og forsvinner når begge er borte. Den viser navnet, eller «Slot 5» for en slot med PIN-kode og uten navn, og har `slot_id` og `has_pin` som attributter.
+En slot har en sensor så lenge Home Assistant har et navn på den eller kjenner til en PIN-kode i den, uansett nummer, også masterslots. En ny lås har ingen. Sensoren kommer når du gir sloten navn, setter en PIN-kode eller noen låser opp med koden i sloten, og forsvinner når det verken er navn eller kjent PIN-kode. Den viser navnet, eller «Slot 5» for en slot med PIN-kode og uten navn. Attributtene er `slot_id`, `pin_status` og `has_pin`:
 
-`has_pin` sier om Home Assistant har satt en PIN-kode på sloten. Den er `false` for en kode som er satt på tastaturet eller i en app, selv om koden virker, og `null` på en masterslot, der koder aldri settes herfra.
+| `pin_status` | `has_pin` | Betydning                                                 |
+| ------------ | --------- | --------------------------------------------------------- |
+| `set`        | `true`    | Koden er satt fra Home Assistant                          |
+| `used`       | `true`    | Koden har åpnet døren. Home Assistant har ikke satt den   |
+| `cleared`    | `false`   | Koden er fjernet fra Home Assistant                       |
+| `unknown`    | `null`    | Home Assistant vet ikke. Sloten kan godt ha en kode       |
+
+`has_pin` er bare `false` etter at koden er fjernet herfra. En mal som spør om sloten har en kode, bør derfor se etter `true` eller bruke `pin_status`.
 
 Tømmer du en slot og tar den i bruk igjen senere, har eldre utgaver av Home Assistant glemt navnet, området og entitets-ID-en du ga sensoren.[^registry]
 
-En kode, brikke eller finger som er lagt inn på låsen eller i en app, får ingen sensor før du gir sloten navn under **Konfigurer → Navngi bruker**. Vet du ikke nummeret, bruker du koden én gang og leser `user_slot` på aktivitetssensoren. Integrasjonen leter ikke etter disse slotene selv. Låsen sover og går på batteri, og for å finne dem måtte den spørres om opptil tusen slots over Zigbee, med én forespørsel for hver. En lås som ikke svarer, vekkes med en låsekommando, og den låser en ulåst dør.
+En kode som er lagt inn på låsen eller i en app, får sensor første gang den åpner døren, og det samme gjelder en masterkode. En brikke eller finger får det ikke, for den sier ingenting om en PIN-kode. Gi sloten navn under **Konfigurer → Navngi bruker**. Vet du ikke nummeret, bruker du den én gang og leser `user_slot` på aktivitetssensoren. Integrasjonen leter ikke etter disse slotene selv. Låsen sover og går på batteri, og for å finne dem måtte den spørres om opptil tusen slots over Zigbee, med én forespørsel for hver. En lås som ikke svarer, vekkes med en låsekommando, og den låser en ulåst dør.
+
+Vil du bli kvitt en slotsensor uten å røre låsen, bruker du **Konfigurer → Glem en slot**. Den fjerner navnet og PIN-statusen her, og en kode i sloten åpner fortsatt døren. Brukes koden igjen, kommer sensoren tilbake. For en masterslot er dette eneste vei, for masterkoder fjernes aldri herfra.
 
 ### Aktivitetssensor
 
@@ -215,7 +224,7 @@ Engelsk, norsk (bokmål), svensk og dansk. Sensortilstander, entitetsnavn, menye
 
 4. **RFID-brikker og fingeravtrykk** kan bare legges inn på tastaturet eller i BLE-appen, ikke over Zigbee.
 
-5. **Slots kan komme i utakt.** Endres PIN-koder på tastaturet eller i en annen app, kan ingenting her vise det: «Vis brukerslots» og slotsensorene viser det Home Assistant har lagret, ikke det som er i låsen. Prøv koden på tastaturet for å finne det ut. Setter du koden på nytt herfra, stemmer de igjen.
+5. **Slots kan komme i utakt.** «Vis brukerslots» og slotsensorene viser det Home Assistant vet, ikke det som er i låsen. En kode som settes på tastaturet eller i en annen app, vises når den har åpnet døren. En kode som slettes der, oppdages ikke: sloten står som `set` eller `used` til du fjerner koden eller glemmer sloten her. At en kode byttes der, oppdages heller ikke. En slot kan også bli `used` rett etter at du fjernet koden. Da er koden brukt etterpå og virker fortsatt, eller så kom rapporten om en tidligere opplåsing sent. Prøv koden på tastaturet for å finne det ut, og fjern den på nytt hvis den virker.[^replay]
 
 6. **Ingen fastvareoppdatering over Zigbee.** Modulen kan spørre etter en, men det finnes ingen fastvare til den i den felles zigbee-OTA-indeksen, så ZHA har ingenting å tilby.[^ota]
 
@@ -250,6 +259,8 @@ ZHAs enhet og låsentiteten blir ikke rørt, så du kan fortsatt låse og låse 
 [^reconfigure]: «Konfigurer på nytt» ble prøvd på en NimlyPRO 29. desember 2026: ingen falsk hendelse, og hendelsene etterpå kom fram. Resten er testet mot en simulert lås.
 
 [^read]: Med den zigpy-versjonen disse utgavene har (testet på 0.80.1), ser svaret på en lesing av attributtet låsen melder hendelser i, ut som en ny hendelse. På 2.5.2 gjør det ikke det. Integrasjonen leser aldri attributtet. Om ZHA gjør det på disse utgavene, vet vi ikke.
+
+[^replay]: På Home Assistant 2025.6 til 2026.1 er det en tredje mulighet: noe annet i Home Assistant har lest den siste hendelsen fra låsen, og svaret ser ut som en ny opplåsing.[^read]
 
 [^silent]: De gamle `notify.mobile_app_*`-handlingene logger de fleste feil selv i stedet for å sende dem videre. Lest i Home Assistant 2025.6.0 og 2026.12.4.
 

@@ -577,6 +577,7 @@ async def test_options_flow_shows_menu(hass: HomeAssistant, mock_zha) -> None:
         "set_pin",
         "clear_pin",
         "name_slot",
+        "forget_slot",
         "view_slots",
         "notifications",
         "settings",

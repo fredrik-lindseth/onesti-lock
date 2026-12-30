@@ -1714,7 +1714,7 @@ async def test_notifications_list_entities_and_actions(hass: HomeAssistant, entr
         (f"action:{PHONE_ACTION}", PHONE_ACTION),
         ("action:notify.persistent_notification", "notify.persistent_notification"),
     ]
-    assert _suggested(result) == {"channels": []}
+    assert _suggested(result) == {"channels": [], "users": []}
     assert result["description_placeholders"] == {"no_channels": ""}
 
 
@@ -1771,15 +1771,61 @@ async def test_notifications_are_saved(hass: HomeAssistant, entry: MockConfigEnt
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert dict(entry.options) == {
         **stored,
-        CONF_NOTIFY: {"entities": [PHONE], "services": ["notify.family"], "level": "credential"},
+        CONF_NOTIFY: {"entities": [PHONE], "services": ["notify.family"], "level": "credential", "slots": []},
     }
     # Read anew for every event, so nothing has to be set up again.
     assert entry.runtime_data is before
 
     result = await _open_step(hass, entry, "notifications")
-    assert _suggested(result) == {"channels": [f"entity:{PHONE}", "action:notify.family"]}
+    assert _suggested(result) == {"channels": [f"entity:{PHONE}", "action:notify.family"], "users": []}
     level = next(key for key in result["data_schema"].schema if key == "level")
     assert level.default() == "credential"
+
+
+def _user_choices(result: dict[str, Any]) -> dict[str, str]:
+    selector = next(field for key, field in result["data_schema"].schema.items() if key == "users")
+    return {option["value"]: option["label"] for option in selector.config["options"]}
+
+
+CHILD_AND_PARTNER = {
+    "slots": {
+        "0": {"name": "", "pin": "used", "has_pin": True},
+        "12": {"name": "Ola", "pin": "unknown", "has_pin": None},
+        "5": {"name": "Kari", "pin": "set", "has_pin": True},
+    }
+}
+
+
+@pytest.mark.parametrize("entry_options", [CHILD_AND_PARTNER])
+async def test_users_to_be_told_about_are_saved_and_emptied(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    _notify_entity(hass, PHONE, "Kari's phone")
+    channels = [f"entity:{PHONE}"]
+    result = await _open_step(hass, entry, "notifications")
+    assert list(_user_choices(result).items()) == [("0", "Master"), ("5", "Slot 5: Kari"), ("12", "Slot 12: Ola")]
+
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {"channels": channels, "level": "unlock", "users": ["12", "5"]}
+    )
+    assert entry.options[CONF_NOTIFY]["slots"] == [5, 12]
+
+    result = await _open_step(hass, entry, "notifications")
+    assert _suggested(result)["users"] == ["5", "12"]
+    # The frontend leaves out a field that has been emptied.
+    await hass.config_entries.options.async_configure(result["flow_id"], {"channels": channels, "level": "unlock"})
+    assert entry.options[CONF_NOTIFY]["slots"] == []
+
+
+@pytest.mark.parametrize("entry_options", [CHILD_AND_PARTNER])
+async def test_a_forgotten_user_stays_chosen(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Dropped from the list, it would leave the choice empty, which is everyone."""
+    result = await _open_step(hass, entry, "notifications")
+    await hass.config_entries.options.async_configure(result["flow_id"], {"level": "unlock", "users": ["12"]})
+    entry.runtime_data.forget_slot(12)
+
+    result = await _open_step(hass, entry, "notifications")
+
+    assert _user_choices(result)["12"] == "Slot 12"
+    assert _suggested(result)["users"] == ["12"]
 
 
 async def test_every_unlock_is_the_level_to_start_from(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -1808,7 +1854,7 @@ async def test_emptying_the_list_turns_it_off(
 
     await hass.config_entries.options.async_configure(result["flow_id"], {**submitted, "level": "unlock"})
 
-    assert entry.options[CONF_NOTIFY] == {"entities": [], "services": [], "level": "unlock"}
+    assert entry.options[CONF_NOTIFY] == {"entities": [], "services": [], "level": "unlock", "slots": []}
 
 
 @pytest.mark.parametrize("entry_options", [STORED_CHANNELS])
@@ -1826,7 +1872,7 @@ async def test_saving_drops_what_is_gone_and_the_issue_with_it(hass: HomeAssista
         result["flow_id"], {"channels": suggested, "level": "unlock"}
     )
 
-    assert entry.options[CONF_NOTIFY] == {"entities": [PHONE], "services": [PHONE_ACTION], "level": "unlock"}
+    assert entry.options[CONF_NOTIFY] == {"entities": [PHONE], "services": [PHONE_ACTION], "level": "unlock", "slots": []}
     assert _notify_issue(hass, entry) is None
 
 

@@ -109,6 +109,7 @@ Names live in Home Assistant, codes on the lock. Tags and fingerprints are enrol
 
 - **Send to**: phones with the Home Assistant app, groups, and anything else Home Assistant can send notifications through. Pick as many as you like. An empty list turns notifications off.
 - **Notify about**: **Unlocking with a code, tag or finger**, **All unlocking** (the default) or **All unlocking and locking**. You are never told that the lock locked itself.
+- **Only for these users**: the people you want to be told about. Left empty, it is everyone.
 
 The text is in the language Home Assistant is set to, and a change applies from the next time the door is used. If you already have an automation that does this, turn it off, or you get every message twice.
 

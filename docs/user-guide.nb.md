@@ -121,7 +121,7 @@ En opplåsing som låsen melder som automatisk, sendes på de to siste, selv om 
 
 Bare en rapport fra låsen sender noe. Det gjør ikke omstart av Home Assistant, ny innlasting av integrasjonen eller ZHA, eller «Konfigurer på nytt» i ZHA.[^reconfigure] På Home Assistant før 2026.2 kan det i teorien komme et varsel om noe som alt har skjedd.[^read] Låser samme person opp to ganger, får du to varsler, og to varsler tett på hverandre kan komme i feil rekkefølge.
 
-Du kan ikke velge hvem det skal varsles om. Til det bruker du en [blåkopi](../README.nb.md#blåkopier) eller [hendelsen](#eksempler-på-automasjoner). Slå av det av de to du ikke trenger, ellers får du begge.
+Under **Bare for disse brukerne** kan du velge hvem du vil ha varsel om, for eksempel bare barnet ditt. Er feltet tomt, gjelder det alle. Velger du noen, sendes ingenting om opplåsing uten slot, for da vet vi ikke hvem det var. Valget gjelder slotten: Gir du den til noen andre, får du varsel om dem.
 
 Er en kanal du har valgt, borte, får du saken «En varslingskanal mangler» under Reparasjoner, med navnet på kanalen. De andre kanalene får varslene sine likevel. Saken forsvinner når kanalen er tilbake. En kanal som er borte når du åpner skjemaet, er ikke valgt der, så den forsvinner fra valgene dine når du lagrer. Et varsel som ikke kan sendes, fordi kanalen er borte eller feiler, går tapt. Det kommer én advarsel i loggen for hver kanal, og ingen ny før den har virket igjen.
 
@@ -186,7 +186,7 @@ automation:
             unlocked via {{ trigger.event.data.source }}
 ```
 
-Vil du bare ha «Kari låste opp med kode» på telefonen, trenger du ingen automasjon, se [Varsler](#varsler). To [blåkopier](../README.nb.md#blåkopier) sender det samme og er et sted å begynne hvis du vil endre på det: Varsel på telefon til én telefon du velger fra en liste, og Varsel ved opplåsing til en hvilken som helst varslingstjeneste, for eksempel en gruppe telefoner.
+Vil du bare ha «Kari låste opp med kode» på telefonen, trenger du ingen automasjon, se [Varsler](#varsler). To [blueprints](../README.nb.md#blueprints) sender det samme og er et sted å begynne hvis du vil endre på det: Varsel på telefon til én telefon du velger fra en liste, og Varsel ved opplåsing til en hvilken som helst varslingstjeneste, for eksempel en gruppe telefoner.
 
 Gi hvert barn en egen slot med kode eller brikke, og utløs på navnet, så får du beskjed når de kommer hjem på ettermiddagen på hverdager:
 
@@ -246,7 +246,7 @@ Fjern oppføringen til hver lås, og deretter selve integrasjonen:
 2. Gå til **Innstillinger → Enheter og tjenester → Onesti Lock**, åpne ⋮-menyen på oppføringen til hver lås og velg **Slett**. Det fjerner Onesti Lock-enheten og sensorene, og sletter slotnavnene og PIN-statusen i Home Assistant.
 3. På Home Assistant 2026.11 eller nyere går du til **Innstillinger → Marketplace**, åpner Onesti Lock, velger **Avinstaller** fra ⋮-menyen og starter Home Assistant på nytt når den ber om det. På eldre utgaver åpner du Onesti Lock i HACS, velger å fjerne den fra ⋮-menyen og starter på nytt. Er integrasjonen installert manuelt, sletter du `config/custom_components/onesti_lock` og starter på nytt.
 
-ZHAs enhet og låsentiteten blir ikke rørt, så du kan fortsatt låse og låse opp fra Home Assistant. Importerte blåkopier og automasjoner som bruker dem, blir værende til du sletter dem selv.
+ZHAs enhet og låsentiteten blir ikke rørt, så du kan fortsatt låse og låse opp fra Home Assistant. Importerte blueprints og automasjoner som bruker dem, blir værende til du sletter dem selv.
 
 [^registry]: Home Assistant 2025.6.0 mister dem, 2026.12.4 henter dem tilbake.
 
@@ -254,7 +254,7 @@ ZHAs enhet og låsentiteten blir ikke rørt, så du kan fortsatt låse og låse 
 
 [^copies]: Lest i kildekoden til Home Assistant 2025.6.0 og 2026.12.4, ikke prøvd. `.storage/core.restore_state` beholder siste tilstand for en entitet som er borte, i sju dager. `recorder.purge_entities`, som sletter historikken, rører verken den filen, zigpys `zigbee.db` eller sikkerhetskopier.
 
-[^untried]: Det innebygde varselet er bare testet mot en simulert lås. Det som er prøvd på en ekte, en NimlyPRO 29. desember 2026, er blåkopien Varsel på telefon, og varselet kom fram på en iPhone.
+[^untried]: Det innebygde varselet er bare testet mot en simulert lås. Det som er prøvd på en ekte, en NimlyPRO 29. desember 2026, er blueprinten Varsel på telefon, og varselet kom fram på en iPhone.
 
 [^phone]: `mobile_app/notify.py` i Home Assistant har ingen varslingsentitet i 2026.4.4 og har en i 2026.5.0. Lest 29. desember 2026.
 

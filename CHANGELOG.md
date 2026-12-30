@@ -20,6 +20,7 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 - **A dialog does not act on a slot that has changed.** If the slot may have got another user or another code from Home Assistant while Set PIN code, Clear PIN code or Forget a slot is open, or while the command waits for the lock, nothing is done and the form says so. That goes for a new user with the same name too. Two things do not stop it: Set PIN code goes on when the slot has been emptied, and Clear PIN code and Forget a slot go on when the code in the slot has only been used. A change made at the lock cannot be seen. A command that waits also follows a changed number of master slots and the limits the lock reports meanwhile. <!--short-->
 - **Forget a slot.** A new choice under Configure removes a slot's name, PIN status and sensor from Home Assistant, master slots included. It sends nothing to the lock, so a code in the slot still opens the door. To take away someone's access, clear the code first. <!--short-->
 - **Only the slots you use have a sensor.** A slot gets one when you give it a name or a PIN, whatever its number, and loses it when both are gone. View user slots lists the master slots and the slots with a name or a PIN, without the empty ones. (#10) <!--short-->
+- **Choose who to be notified about.** The notification settings have a new field, Only for these users. Choose one or more slots, and you are only told when they are used. Left empty, you are told about everyone, as before. <!--short-->
 - **Changing the number of reserved master slots takes effect at once.** It no longer reloads the integration, and it no longer adds or removes sensors.
 
 ### Bug fixes
@@ -28,7 +29,7 @@ All notable changes to Onesti Lock. The format is based on [Keep a Changelog](ht
 - **The actions refuse a slot number that is not whole.** Slot 5.9 was read as slot 5, and `true` as slot 1.
 - **A PIN command does not go to a lock you have removed or given a new Connect Module.** A command that waited for a sleeping lock was sent anyway, and the result was stored as if the new module had received it. Now it is not sent. If it had already gone to the old module, the result is not stored and the dialog says so. An open Configure dialog ends instead of going on with the new module. <!--short-->
 - **A failed Clear PIN code is always told.** If the slot had left the list in the meantime, the dialog said that no slot had a PIN code, and not that the code may still open the door. <!--short-->
-- **A Configure dialog says why when the lock stops running.** Going on in an open dialog gave "Unknown error". <!--short-->
+- **A Configure dialog says why when the lock stops running.** Going on in an open dialog gave "Unknown error".
 - **A new Connect Module is asked how many codes it takes.** The highest slot and the PIN length of the old one were kept.
 - **The forms under Configure only take whole numbers.** Through Home Assistant's API, 1.9 was read as 1, and so was `true`.
 

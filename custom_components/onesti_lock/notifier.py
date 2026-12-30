@@ -94,7 +94,7 @@ def notify_activity(
     """
     try:
         settings = parse_settings(entry.options)
-        if not should_notify(settings.level, decoded, system_lock=system_lock):
+        if not should_notify(settings, decoded, system_lock=system_lock):
             return
         if not settings.channels:
             return

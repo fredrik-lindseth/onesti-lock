@@ -136,8 +136,8 @@
     "error": {
       "invalid_pin": "PIN code must be {min}-{max} digits",
       "invalid_pin_slot": "The slot must be a whole number between {first} and {last}",
-      "slot_changed": "The slot has changed since you opened the form, so nothing was done. Look at what it holds now before you go on.",
-      "invalid_slot": "Slot number must be between 0 and 999",
+      "slot_changed": "The slot has changed, or may have, since you opened the form, so nothing was done. Look at what it holds now before you go on.",
+      "invalid_slot": "The slot must be a whole number between 0 and 999",
       "lock_unreachable": "Could not reach the lock. Wake the radio by turning the knob, or with a valid code + # on the keypad, which also unlocks the door. Touching the keypad only lights it up. Then try again.",
       "lock_rejected": "The lock refused the command (status {status}). Check the slot and the code, then try again.",
       "lock_rejected_duplicate": "The lock refused the code because another slot already uses it. Pick a different code.",
@@ -147,7 +147,15 @@
     "abort": {
       "no_active_slots": "No user slot has a PIN code that Home Assistant knows of, or a name with an unknown PIN status",
       "no_known_slots": "No slot has a name or a known PIN code, so there is nothing to forget.",
-      "lock_not_loaded": "This lock is not running right now, so users, PIN codes, notifications and settings cannot be changed. The integration page says why. If Home Assistant cannot find the lock among its Zigbee devices, setup is retried until it is back."
+      "lock_not_loaded": "This lock is not running right now, so users, PIN codes, notifications and settings cannot be changed. The integration page says why. If Home Assistant cannot find the lock among its Zigbee devices, setup is retried until it is back.",
+      "lock_gone": "This lock was removed from the integration, or set to another Zigbee module, while the dialog was open. Nothing was sent to a lock, and nothing was changed. Open Configure again to go on with the module the lock has now.",
+      "lock_gone_sent": "This lock was removed from the integration, or set to another Zigbee module, after the command had gone to the old module. Home Assistant has not stored the result and does not know whether the lock carried it out. Nothing was sent to the new module. Try the code on the keypad to find out what works.",
+      "set_pin_failed": "The PIN code was not set, or the lock did not confirm it. The lock has also stopped running here, so the form cannot be shown again. The integration page says why. Try the code on the keypad to find out whether it works.",
+      "slot_changed": "The slot you picked has changed and can no longer be cleared from here. Nothing was sent to the lock, so a PIN code in the slot may still open the door.",
+      "invalid_pin_slot": "The slot you picked is now a reserved master slot. Nothing was sent to the lock, so the PIN code in it may still open the door. The slots that can be cleared start at {first}. Change that under Settings.",
+      "lock_unreachable": "Could not reach the lock, so the PIN code was not confirmed cleared and may still open the door. Wake the radio by turning the knob, or with a valid code + # on the keypad, which also unlocks the door. Then try Clear PIN code again. If the slot is not in the list, give it a name first, or change the number of master slots under Settings.",
+      "lock_rejected": "The lock refused to clear the PIN code (status {status}), so the code may still open the door. Try Clear PIN code again. If the slot is not in the list, give it a name first, or change the number of master slots under Settings.",
+      "unknown": "An unexpected error occurred, and the PIN code may still open the door. Check the logs."
     }
   },
   "selector": {
@@ -222,6 +230,12 @@
     },
     "lock_not_in_zha": {
       "message": "The lock {ieee} is not among the devices in Zigbee Home Automation (ZHA). If it was removed or its Zigbee module replaced, pair it there again. Setup is retried until the lock is back."
+    },
+    "lock_gone": {
+      "message": "The lock was removed from the integration, or set to another Zigbee module, while the command waited. Nothing was sent."
+    },
+    "lock_gone_sent": {
+      "message": "The lock was removed from the integration, or set to another Zigbee module, after the command had gone to the old module. Home Assistant has not stored the result. Try the code on the keypad to find out what works."
     }
   },
   "issues": {

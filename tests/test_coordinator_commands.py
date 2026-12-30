@@ -44,6 +44,8 @@ ZHA_ENTRY_ID = "zha-entry"
 
 
 class FakeConfigEntry:
+    entry_id = "lock-entry"
+
     def __init__(self, options=None, ieee=IEEE):
         self.data = {"ieee": ieee}
         self.options = dict(options or {})
@@ -63,6 +65,10 @@ class FakeConfigEntries:
 
     def __init__(self):
         self.written = []
+        self.entry = None  # the one entry, None once it is removed
+
+    def async_get_entry(self, entry_id):
+        return self.entry
 
     def async_update_entry(self, entry, *, options):
         if entry.options == options:
@@ -177,6 +183,7 @@ def _run(coro):
 def _make(options=None, transport=None, **hass_kwargs):
     hass = FakeHass(**hass_kwargs)
     entry = FakeConfigEntry(options)
+    hass.config_entries.entry = entry
     return hass, entry, coordinator_mod.OnestiCoordinator(hass, entry, transport)
 
 
@@ -243,6 +250,7 @@ def _coordinator_reading(cluster, options=None):
     hass, transport = _transport()
     transport.cluster = lambda: cluster
     entry = FakeConfigEntry(options)
+    hass.config_entries.entry = entry
     return hass, entry, coordinator_mod.OnestiCoordinator(hass, entry, transport)
 
 

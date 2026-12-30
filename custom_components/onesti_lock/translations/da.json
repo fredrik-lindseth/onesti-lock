@@ -136,8 +136,8 @@
     "error": {
       "invalid_pin": "PIN-koden skal være {min}-{max} cifre",
       "invalid_pin_slot": "Pladsen skal være et helt tal mellem {first} og {last}",
-      "slot_changed": "Pladsen er ændret, siden du åbnede formularen, så der er ikke gjort noget. Se, hvad den har nu, før du går videre.",
-      "invalid_slot": "Pladsnummeret skal være mellem 0 og 999",
+      "slot_changed": "Pladsen er ændret, eller kan være det, siden du åbnede formularen, så der er ikke gjort noget. Se, hvad den har nu, før du går videre.",
+      "invalid_slot": "Pladsen skal være et helt tal mellem 0 og 999",
       "lock_unreachable": "Kunne ikke nå låsen. Væk radioen ved at dreje på vrideren, eller med en gyldig kode + # på tastaturet, som også låser døren op. At røre ved tastaturet tænder kun lyset. Prøv så igen.",
       "lock_rejected": "Låsen afviste kommandoen (status {status}). Tjek plads og kode, og prøv igen.",
       "lock_rejected_duplicate": "Låsen afviste koden, fordi en anden plads allerede bruger den. Vælg en anden kode.",
@@ -147,7 +147,15 @@
     "abort": {
       "no_active_slots": "Ingen brugerplads har en PIN-kode, som Home Assistant kender, eller et navn med ukendt PIN-status",
       "no_known_slots": "Ingen plads har et navn eller en kendt PIN-kode, så der er ingenting at glemme.",
-      "lock_not_loaded": "Denne lås kører ikke lige nu, så brugere, PIN-koder, notifikationer og indstillinger kan ikke ændres. Integrationssiden siger hvorfor. Hvis Home Assistant ikke kan finde låsen blandt sine Zigbee-enheder, forsøges opsætningen igen, indtil den er tilbage."
+      "lock_not_loaded": "Denne lås kører ikke lige nu, så brugere, PIN-koder, notifikationer og indstillinger kan ikke ændres. Integrationssiden siger hvorfor. Hvis Home Assistant ikke kan finde låsen blandt sine Zigbee-enheder, forsøges opsætningen igen, indtil den er tilbage.",
+      "lock_gone": "Låsen blev fjernet fra integrationen, eller fik et andet Zigbee-modul, mens dialogen var åben. Der er ikke sendt noget til nogen lås, og intet er ændret. Åbn Konfigurer igen for at gå videre med det modul, låsen har nu.",
+      "lock_gone_sent": "Låsen blev fjernet fra integrationen, eller fik et andet Zigbee-modul, efter at kommandoen var sendt til det gamle modul. Home Assistant har ikke gemt resultatet og ved ikke, om låsen udførte den. Der er ikke sendt noget til det nye modul. Prøv koden på tastaturet for at finde ud af, hvad der virker.",
+      "set_pin_failed": "PIN-koden blev ikke indstillet, eller låsen bekræftede det ikke. Låsen kører heller ikke her længere, så formularen kan ikke vises igen. Integrationssiden siger hvorfor. Prøv koden på tastaturet for at finde ud af, om den virker.",
+      "slot_changed": "Pladsen, du valgte, er ændret og kan ikke længere ryddes herfra. Der er ikke sendt noget til låsen, så en PIN-kode på pladsen kan stadig åbne døren.",
+      "invalid_pin_slot": "Pladsen, du valgte, er nu en reserveret masterplads. Der er ikke sendt noget til låsen, så PIN-koden på den kan stadig åbne døren. Pladserne, der kan ryddes, starter på {first}. Det ændrer du under Indstillinger.",
+      "lock_unreachable": "Kunne ikke nå låsen, så det er ikke bekræftet, at PIN-koden er fjernet, og den kan stadig åbne døren. Væk radioen ved at dreje på vrideren, eller med en gyldig kode + # på tastaturet, som også låser døren op. Prøv så Fjern PIN-kode igen. Står pladsen ikke på listen, giver du den et navn først, eller ændrer antallet af masterpladser under Indstillinger.",
+      "lock_rejected": "Låsen ville ikke fjerne PIN-koden (status {status}), så koden kan stadig åbne døren. Prøv Fjern PIN-kode igen. Står pladsen ikke på listen, giver du den et navn først, eller ændrer antallet af masterpladser under Indstillinger.",
+      "unknown": "Der opstod en uventet fejl, og PIN-koden kan stadig åbne døren. Tjek logfilerne."
     }
   },
   "selector": {
@@ -222,6 +230,12 @@
     },
     "lock_not_in_zha": {
       "message": "Låsen {ieee} findes ikke blandt enhederne i Zigbee Home Automation (ZHA). Hvis den er fjernet eller har fået et nyt Zigbee-modul, så par den der igen. Opsætningen forsøges igen, indtil låsen er tilbage."
+    },
+    "lock_gone": {
+      "message": "Låsen blev fjernet fra integrationen, eller fik et andet Zigbee-modul, mens kommandoen ventede. Der er ikke sendt noget."
+    },
+    "lock_gone_sent": {
+      "message": "Låsen blev fjernet fra integrationen, eller fik et andet Zigbee-modul, efter at kommandoen var sendt til det gamle modul. Home Assistant har ikke gemt resultatet. Prøv koden på tastaturet for at finde ud af, hvad der virker."
     }
   },
   "issues": {

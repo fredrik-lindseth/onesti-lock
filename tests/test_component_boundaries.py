@@ -2,7 +2,7 @@
 
 Three of them, and none shows itself when it breaks:
 
-* events.py, notify_rules.py, pin_rules.py, redact.py and slot_state.py are pure logic. tests/ runs them with
+* the modules in PURE_MODULES are pure logic. tests/ runs them with
   homeassistant stubbed into sys.modules, so an import added to one of them
   would pass here and only fail in scripts/ci_sim.py, or not at all.
 * every ZCL command goes through ZhaLockTransport.send(), which is what handles
@@ -31,7 +31,7 @@ COMPONENT = Path(COMPONENT_DIR).resolve()
 # The integration's own modules. ble/ is a library with its own boundary test.
 MODULES = sorted(COMPONENT.glob("*.py"))
 
-PURE_MODULES = ("events.py", "notify_rules.py", "pin_rules.py", "redact.py", "slot_state.py")
+PURE_MODULES = ("events.py", "notify_rules.py", "pin_rules.py", "redact.py", "slot_state.py", "slot_target.py")
 FORBIDDEN_ROOTS = {"homeassistant", "zigpy", "voluptuous"}
 
 # The one module that talks to a zigpy cluster.

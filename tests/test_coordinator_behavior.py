@@ -30,6 +30,8 @@ IEEE = "00:11:22:33:44:55:66:77"
 
 
 class FakeConfigEntry:
+    entry_id = "lock-entry"
+
     def __init__(self, options=None):
         self.data = {"ieee": IEEE}
         self.options = dict(options or {})
@@ -51,6 +53,10 @@ class FakeConfigEntries:
 
     def __init__(self):
         self.written = []
+        self.entry = None  # the one entry, None once it is removed
+
+    def async_get_entry(self, entry_id):
+        return self.entry
 
     def async_update_entry(self, entry, *, options):
         if entry.options == options:
@@ -112,6 +118,7 @@ class FakeHass:
 def _make_coordinator(options=None, fail_services=False, transport=None):
     hass = FakeHass(fail_services=fail_services)
     entry = FakeConfigEntry(options)
+    hass.config_entries.entry = entry
     return hass, entry, coordinator_mod.OnestiCoordinator(hass, entry, transport)
 
 
@@ -528,10 +535,11 @@ class TestLossLogging:
         loss and reported events "arriving again" that never went away.
         """
         caplog.set_level("INFO")
-        _hass, entry, coord = _make_coordinator({"slots": {}})
+        hass, entry, coord = _make_coordinator({"slots": {}})
         coord.set_available(False)
         assert len(self._losses(caplog)) == 1
 
+        hass.config_entries.entry = None
         del entry, coord
         gc.collect()
         assert len(coordinator_mod._LOSS_LOGGED) == 0

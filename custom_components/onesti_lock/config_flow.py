@@ -14,6 +14,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.selector import (
     NumberSelector,
@@ -39,6 +40,7 @@ from .const import (
     RESERVED_SLOTS_MIN,
     SUPPORTED_MODELS,
 )
+from .coordinator import OPTION_CAPABILITIES
 from .localize import (
     async_get_strings,
     format_pin_status,
@@ -47,6 +49,7 @@ from .localize import (
 )
 from .notify_rules import Channel, parse_settings, stored_settings
 from .redact import redact_digits
+from .slot_target import SlotTarget, same_address
 from .zha import (
     Delivery,
     SendOutcome,
@@ -83,6 +86,11 @@ class _FormError(NamedTuple):
     placeholders: dict[str, str]
     # The Set PIN field the error belongs to, or the form as a whole.
     field: str = "base"
+
+
+# The errors of a write whose lock is gone. The dialog ends there, since a form
+# would be about another module.
+_LOCK_GONE = ("lock_gone", "lock_gone_sent")
 
 
 class OnestiLockConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -266,12 +274,19 @@ class OnestiLockConfigFlow(ConfigFlow, domain=DOMAIN):
 
         async_update_entry rather than async_update_and_abort, which the
         config flow only gained after 2025.6, the minimum in hacs.json.
+
+        What the old module said about its limits goes, so that the new one
+        is asked. The slots stay, see async_step_reconfigure.
         """
+        options = dict(entry.options)
+        if not same_address(ieee, entry.data[CONF_IEEE]):
+            options.pop(OPTION_CAPABILITIES, None)
         self.hass.config_entries.async_update_entry(
             entry,
             unique_id=ieee,
             title=f"Onesti Lock ({ieee[-8:]})",
             data={**entry.data, CONF_IEEE: ieee, CONF_MODEL: model},
+            options=options,
         )
         if entry.state is not ConfigEntryState.LOADED and entry.state.recoverable:
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
@@ -370,17 +385,34 @@ class OnestiLockConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class _SlotSelector(NumberSelector):
-    """A number field that leaves the range check to the step.
+    """A number field that leaves the check to the step.
 
     The base class refuses a number outside min and max itself, with an
-    English "Value 60.0 is too large". The step refuses it with a translated
-    text that names the range.
+    English "Value 60.0 is too large", and reads true as 1. The step refuses
+    both with a translated text that names the range.
     """
 
-    def __call__(self, data: Any) -> float:
-        """Take any number."""
-        value: float = vol.Coerce(float)(data)
-        return value
+    def __call__(self, data: Any) -> Any:
+        """Take anything, unconverted."""
+        return data
+
+
+class _WholeNumber(vol.Coerce):  # type: ignore[type-arg]  # not generic on HA 2025.6
+    """vol.Coerce(int), but 1.9 and true are refused instead of read as 1.
+
+    A subclass because Home Assistant draws the field from the validator, and
+    knows Coerce(int) as a whole number.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(int)
+
+    def __call__(self, value: Any) -> int:
+        """The number, or vol.Invalid."""
+        try:
+            return pin_rules.whole_number(value)
+        except ValueError as err:
+            raise vol.Invalid(str(err)) from None
 
 
 class OnestiLockOptionsFlow(OptionsFlow):
@@ -394,24 +426,47 @@ class OnestiLockOptionsFlow(OptionsFlow):
 
     def __init__(self) -> None:
         super().__init__()
+        # The module the entry pointed at when the menu opened. The rest of the
+        # dialog is about that one.
+        self._ieee: str | None = None
         self._set_pin_input: dict[str, Any] | None = None
         # The slot as the confirm step last showed it.
-        self._set_pin_shown: dict[str, Any] | None = None
+        self._set_pin_shown: SlotTarget | None = None
         self._set_pin_task: asyncio.Task[_FormError | None] | None = None
         self._set_pin_error: _FormError | None = None
         self._clear_pin_input: dict[str, Any] | None = None
         self._clear_pin_task: asyncio.Task[_FormError | None] | None = None
         self._clear_pin_error: _FormError | None = None
         # The slots as the open form lists them, and the one that was picked.
-        self._clear_pin_offered: dict[str, dict[str, Any]] = {}
-        self._clear_pin_seen: dict[str, Any] | None = None
-        self._forget_offered: dict[str, dict[str, Any]] = {}
+        self._clear_pin_offered: dict[str, SlotTarget] = {}
+        self._clear_pin_seen: SlotTarget | None = None
+        self._forget_offered: dict[str, SlotTarget] = {}
 
     # -- Helpers --
 
-    def _coordinator(self) -> OnestiCoordinator:
-        entry: OnestiConfigEntry = self.config_entry
-        return entry.runtime_data
+    def _coordinator(self, failed: _FormError | None = None) -> OnestiCoordinator:
+        """The coordinator of the lock this dialog was opened for.
+
+        Ends the dialog with a reason when there is none. The lock can be
+        reloaded, removed or given another module while the dialog stands
+        open, and Home Assistant has runtime_data only on a loaded entry.
+        Steps call this after their last await, so it still holds when they
+        use what it returns.
+
+        failed is a write that came back with an error. That is then the
+        reason, since the form that would have shown it cannot be.
+        """
+        entry: OnestiConfigEntry | None = self.hass.config_entries.async_get_entry(self.handler)
+        if entry is None or (
+            self._ieee is not None and not same_address(entry.data[CONF_IEEE], self._ieee)
+        ):
+            ended = _FormError("lock_gone", {})
+        elif entry.state is not ConfigEntryState.LOADED:
+            ended = _FormError("lock_not_loaded", {})
+        else:
+            return entry.runtime_data
+        reason = failed or ended
+        raise AbortFlow(reason.key, reason.placeholders)
 
     def _pin_length_placeholders(self) -> dict[str, str]:
         """{min} and {max} for the set_pin texts, from the lock's reported range."""
@@ -446,10 +501,12 @@ class OnestiLockOptionsFlow(OptionsFlow):
     def _set_pin_errors(self, user_input: Mapping[str, Any]) -> dict[str, str]:
         """Field errors for a submitted set_pin form, empty when it can be sent."""
         errors: dict[str, str] = {}
-        slot = user_input["slot"]
         first, last = self._set_pin_range()
-        # The selector hands over a float. Truncating 4.5 would write slot 4.
-        if not first <= slot <= last or slot != int(slot):
+        try:
+            in_range = first <= pin_rules.whole_number(user_input["slot"]) <= last
+        except ValueError:
+            in_range = False
+        if not in_range:
             errors["slot"] = "invalid_pin_slot"
         if not pin_rules.is_valid_pin(user_input["code"], self._coordinator().lock_capabilities):
             errors["code"] = "invalid_pin"
@@ -539,12 +596,16 @@ class OnestiLockOptionsFlow(OptionsFlow):
         only trace of the outcome once the dialog is gone. It carries the
         slot, never the PIN code.
         """
-        entry_id = self.config_entry.entry_id
+        # Not self.config_entry, which raises once the entry is removed.
+        entry_id = self.handler
         try:
             outcome = await write
         except TimeoutError:
             _LOGGER.warning("Timeout %s on slot %s for %s", action, slot, entry_id)
             return _FormError("lock_unreachable", {})
+        except pin_rules.LockGoneError as err:
+            _LOGGER.warning("Stopped %s on slot %s for %s: %s", action, slot, entry_id, err)
+            return _FormError("lock_gone_sent" if err.sent else "lock_gone", {})
         except (
             pin_rules.SlotOutOfRangeError,
             pin_rules.InvalidPinError,
@@ -607,7 +668,7 @@ class OnestiLockOptionsFlow(OptionsFlow):
                 _LOGGER.info(
                     "Options dialog for %s closed while %s; the command keeps "
                     "running and its result is logged",
-                    self.config_entry.entry_id,
+                    self.handler,
                     action,
                 )
 
@@ -616,15 +677,9 @@ class OnestiLockOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Main menu: choose action, or say that the lock is not running.
 
-        Every step below reads the coordinator from entry.runtime_data, which
-        Home Assistant sets while the entry is loaded and drops on unload. A
-        lock that is missing from ZHA leaves the entry in SETUP_RETRY, and
-        reading it there is an AttributeError the dialog shows as "Unknown
-        error". The menu is the only way into this flow, so the check belongs
-        here.
+        A lock that is missing from ZHA leaves the entry in SETUP_RETRY.
         """
-        if self.config_entry.state is not ConfigEntryState.LOADED:
-            return self.async_abort(reason="lock_not_loaded")
+        self._ieee = self._coordinator().ieee
 
         return self.async_show_menu(
             step_id="init",
@@ -650,6 +705,9 @@ class OnestiLockOptionsFlow(OptionsFlow):
         if self._set_pin_error:
             error = self._set_pin_error
             self._set_pin_error = None
+            if error.key in _LOCK_GONE:
+                return self.async_abort(reason=error.key)
+            self._coordinator(_FormError("set_pin_failed", {}))
             return await self._show_set_pin_form(
                 self._set_pin_input, {error.field: error.key}, error.placeholders
             )
@@ -659,7 +717,7 @@ class OnestiLockOptionsFlow(OptionsFlow):
             return await self._show_set_pin_form(user_input, errors)
         self._set_pin_input = {
             **user_input,
-            "slot": int(user_input["slot"]),
+            "slot": pin_rules.whole_number(user_input["slot"]),
             "name": user_input["name"].strip(),
         }
         return await self.async_step_set_pin_confirm()
@@ -679,15 +737,15 @@ class OnestiLockOptionsFlow(OptionsFlow):
             return await self._show_set_pin_form(inp, range_errors)
 
         slot = inp["slot"]
+        strings = await async_get_strings(self.hass, self.hass.config.language)
         coordinator = self._coordinator()
         current = coordinator.slot_to_replace(slot, inp["name"])
         if current is None or (user_input is not None and current == self._set_pin_shown):
             # Checked once more when the write's turn comes.
-            self._set_pin_shown = coordinator.get_slot(slot)
+            self._set_pin_shown = coordinator.slot_target(slot)
             return await self.async_step_set_pin_progress()
 
         self._set_pin_shown = current
-        strings = await async_get_strings(self.hass, self.hass.config.language)
         return self.async_show_form(
             step_id="set_pin_confirm",
             data_schema=vol.Schema({}),
@@ -746,6 +804,15 @@ class OnestiLockOptionsFlow(OptionsFlow):
     async def async_step_clear_pin(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Clear a PIN code: show form, start background task."""
         errors: dict[str, str] = {}
+        # A failed attempt goes before user_input: when the task finishes within
+        # the submit itself, HA routes progress_done back here with the submitted
+        # input still attached, and it must not start another send. It goes
+        # before everything else that can end the dialog too. The code may still
+        # open the door, and that must not be lost behind an empty list.
+        error = self._clear_pin_error
+        self._clear_pin_error = None
+        if error and error.key in _LOCK_GONE:
+            return self.async_abort(reason=error.key)
 
         strings = await async_get_strings(self.hass, self.hass.config.language)
         # Every known user slot but the ones already cleared. A named slot of
@@ -753,33 +820,35 @@ class OnestiLockOptionsFlow(OptionsFlow):
         # fingerprint, but it may also hold a code set on the keypad, which
         # could otherwise not be cleared here before someone used it. Reserved
         # master slots are never offered, since the coordinator refuses them.
-        coordinator = self._coordinator()
+        coordinator = self._coordinator(error)
         first = coordinator.first_user_slot()
         active_slots = {}
         offered = {}
         for i in coordinator.known_slots():
-            slot_data = coordinator.get_slot(i)
+            target = coordinator.slot_target(i)
+            slot_data = target.seen
             if i >= first and slot_data["pin"] != PIN_CLEARED:
-                offered[str(i)] = slot_data
+                offered[str(i)] = target
                 active_slots[str(i)] = format_slot_row(
                     strings, i, slot_data["name"], slot_data["pin"]
                 )
 
         if not active_slots:
-            return self.async_abort(reason="no_active_slots")
+            if error:
+                return self.async_abort(
+                    reason=error.key, description_placeholders=error.placeholders
+                )
+            # The slot that was picked is no longer among them.
+            return self.async_abort(reason="slot_changed" if user_input else "no_active_slots")
 
-        # A failed attempt is checked before user_input: when the task finishes
-        # within the submit itself, HA routes progress_done back here with the
-        # submitted input still attached, and it must not start another send.
         suggested: dict[str, Any] | None = None
         error_placeholders: dict[str, str] = {}
-        if self._clear_pin_error:
-            errors["base"] = self._clear_pin_error.key
-            error_placeholders = self._clear_pin_error.placeholders
+        if error:
+            errors["base"] = error.key
+            error_placeholders = error.placeholders
             # A slot that is no longer a choice cannot be filled in either.
             if self._clear_pin_input and self._clear_pin_input["slot"] in active_slots:
                 suggested = self._clear_pin_input
-            self._clear_pin_error = None
         elif user_input is not None:
             # As the form showed the slot, not as it is now.
             self._clear_pin_seen = self._clear_pin_offered[user_input["slot"]]
@@ -813,7 +882,11 @@ class OnestiLockOptionsFlow(OptionsFlow):
             slot = int(inp["slot"])
             # clear_pin, not clear_slot: the name stays, as the step text says.
             self._clear_pin_task = self._start_write(
-                self._write("clearing PIN", slot, self._coordinator().clear_pin(slot, seen=self._clear_pin_seen))
+                self._write(
+                    "clearing PIN",
+                    slot,
+                    self._coordinator().clear_pin(slot, seen=self._clear_pin_seen),
+                )
             )
 
         if not self._clear_pin_task.done():
@@ -842,10 +915,11 @@ class OnestiLockOptionsFlow(OptionsFlow):
 
     async def async_step_name_slot(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Assign a name to any slot (for RFID tags, fingerprints, etc.)."""
+        coordinator = self._coordinator()
         errors: dict[str, str] = {}
         suggested: dict[str, Any] | None = None
         if user_input is not None:
-            slot = int(user_input["slot"])
+            slot = user_input["slot"]
             # Same range set_name enforces. Names never reach the lock, so
             # master slots can be named too (issue #6).
             if not 0 <= slot < MAX_SLOTS:
@@ -856,12 +930,12 @@ class OnestiLockOptionsFlow(OptionsFlow):
                 # nor PIN is dropped from storage. That is the only way to
                 # unname a reserved slot and keep its PIN status, since
                 # clear_slot refuses those and forget_slot drops both.
-                await self._coordinator().set_slot_name(slot, user_input.get("name", "").strip())
+                await coordinator.set_slot_name(slot, user_input.get("name", "").strip())
                 return self.async_create_entry(data=self.config_entry.options)
 
         schema = vol.Schema(
             {
-                vol.Required("slot"): vol.Coerce(int),
+                vol.Required("slot"): _WholeNumber(),
                 vol.Optional("name", default=""): str,
             }
         )
@@ -882,6 +956,7 @@ class OnestiLockOptionsFlow(OptionsFlow):
         The only way to get rid of a master slot whose code has been used,
         since those are never cleared from here.
         """
+        strings = await async_get_strings(self.hass, self.hass.config.language)
         coordinator = self._coordinator()
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -893,11 +968,10 @@ class OnestiLockOptionsFlow(OptionsFlow):
             else:
                 return self.async_create_entry(data=self.config_entry.options)
 
-        strings = await async_get_strings(self.hass, self.hass.config.language)
         known = {str(i): self._slot_row(strings, i) for i in coordinator.known_slots()}
         if not known:
             return self.async_abort(reason="no_known_slots")
-        self._forget_offered = {i: coordinator.get_slot(int(i)) for i in known}
+        self._forget_offered = {i: coordinator.slot_target(int(i)) for i in known}
         schema = vol.Schema({vol.Required("slot"): vol.In(known)})
         if user_input is not None:
             schema = self.add_suggested_values_to_schema(schema, user_input)
@@ -935,6 +1009,7 @@ class OnestiLockOptionsFlow(OptionsFlow):
 
     async def async_step_notifications(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Where to send the unlock notification, and about what."""
+        self._coordinator()
         if user_input is not None:
             # The next event is sent to the new channels, and what the repair
             # issue said about the old ones no longer applies.
@@ -987,12 +1062,13 @@ class OnestiLockOptionsFlow(OptionsFlow):
 
     async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Per-lock settings: how many slots from 0 up are master codes."""
+        coordinator = self._coordinator()
         if user_input is not None:
             # Merged into the existing options, which also hold slot data.
             return self.async_create_entry(
                 data={
                     **self.config_entry.options,
-                    CONF_RESERVED_SLOTS: int(user_input[CONF_RESERVED_SLOTS]),
+                    CONF_RESERVED_SLOTS: user_input[CONF_RESERVED_SLOTS],
                 }
             )
 
@@ -1002,9 +1078,9 @@ class OnestiLockOptionsFlow(OptionsFlow):
                 {
                     vol.Required(
                         CONF_RESERVED_SLOTS,
-                        default=self._coordinator().first_user_slot(),
+                        default=coordinator.first_user_slot(),
                     ): vol.All(
-                        vol.Coerce(int),
+                        _WholeNumber(),
                         vol.Range(min=RESERVED_SLOTS_MIN, max=RESERVED_SLOTS_MAX),
                     ),
                 }

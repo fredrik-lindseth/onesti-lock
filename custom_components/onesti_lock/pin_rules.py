@@ -34,9 +34,9 @@ PIN_LENGTH_SANE_MIN = 4
 PIN_LENGTH_SANE_MAX = 20
 
 
-# Why the coordinator sent nothing. Raised when a write's turn has come, since
-# what the caller checked may have changed while it waited. No message holds
-# a PIN code or a name.
+# Why the coordinator sent nothing, or did not keep the answer. Raised when a
+# write's turn has come, since what the caller checked may have changed while it
+# waited. No message holds a PIN code or a name.
 
 
 class SlotOutOfRangeError(ValueError):
@@ -66,7 +66,22 @@ class SlotChangedError(Exception):
     """The slot no longer holds what the user was shown."""
 
     def __init__(self, slot: int) -> None:
-        super().__init__(f"Slot {slot} has changed since it was shown")
+        super().__init__(f"Slot {slot} may have changed since it was shown")
+
+
+class LockGoneError(Exception):
+    """The config entry is removed, or points at another module by now.
+
+    sent says whether the command had already gone to the module the caller
+    meant. Nothing about it is stored then.
+    """
+
+    def __init__(self, *, sent: bool) -> None:
+        self.sent = sent
+        super().__init__(
+            "The lock was removed or got another module "
+            + ("after the command was sent to it" if sent else "before anything was sent")
+        )
 
 
 def whole_number(value: object) -> int:

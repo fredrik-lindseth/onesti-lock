@@ -173,6 +173,21 @@ config_entries.ConfigFlowResult = dict
 config_entries.OptionsFlow = OptionsFlow
 
 
+data_entry_flow = _module("homeassistant.data_entry_flow")
+
+
+class AbortFlow(Exception):
+    """Ends a flow with a reason, as HA's does."""
+
+    def __init__(self, reason, description_placeholders=None):
+        super().__init__(f"Flow aborted: {reason}")
+        self.reason = reason
+        self.description_placeholders = description_placeholders
+
+
+data_entry_flow.AbortFlow = AbortFlow
+
+
 _module("homeassistant.helpers", package=True)
 
 config_validation = _module("homeassistant.helpers.config_validation")
@@ -432,6 +447,13 @@ class Marker:
         return isinstance(other, Marker) and other.key == self.key
 
 
+class Coerce:
+    """A class, since config_flow.py has a subclass of it."""
+
+    def __init__(self, type_, msg=None):
+        self.type = type_
+
+
 class In:
     def __init__(self, container):
         self.container = container
@@ -443,7 +465,7 @@ vol.Optional = Marker
 vol.In = In
 vol.All = lambda *validators: validators
 vol.Range = lambda **kwargs: kwargs
-vol.Coerce = lambda type_: type_
+vol.Coerce = Coerce
 
 
 # --- integration loader ------------------------------------------------------

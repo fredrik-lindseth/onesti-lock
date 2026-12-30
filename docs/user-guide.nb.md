@@ -133,7 +133,7 @@ Noen varslingshandlinger skjuler sine egne feil, og da kan vi ikke se dem.[^sile
 
 Det er én oppføring per lås. Når den første er satt opp, dukker den neste opp under **Oppdaget** så snart den er paret med ZHA, og **Legg til integrasjon** virker fortsatt for hånd. Begge viser modellen og IEEE-adressen, som ZHA har på enhetssiden til låsen under Zigbee-informasjonen, skrevet som `00:0d:6f:00:11:22:33:44`. En lås du velger Ignorer på, blir ikke foreslått igjen. Gi enhetene navn etter dørene.
 
-En ny Connect-modul er ikke en ny lås. Par den med ZHA, bruk så **Rekonfigurer** på oppføringen du har, og velg den nye modulen: navn, PIN-status og sensorer blir som de var. Ikke godta kortet under Oppdaget som paringen ga, for det blir en oppføring til for samme dør. Fjern den gamle modulen fra ZHA etterpå, ellers dukker den stadig opp som en ny lås.
+En ny Connect-modul er ikke en ny lås. Par den med ZHA, bruk så **Rekonfigurer** på oppføringen du har, og velg den nye modulen: navn, PIN-status og sensorer blir som de var. En åpen Konfigurer-dialog avsluttes da, og en PIN-kommando som fortsatt venter, blir ikke sendt. Var kommandoen alt sendt til den gamle modulen, prøver du koden på tastaturet, for resultatet blir ikke lagret. Ikke godta kortet under Oppdaget som paringen ga, for det blir en oppføring til for samme dør. Fjern den gamle modulen fra ZHA etterpå, ellers dukker den stadig opp som en ny lås.
 
 Handlingene tar en `device_id`, og i grensesnittet velger du låsen fra en liste. Fra Home Assistant 2026.8 velger du enheten fra Onesti Lock, ikke ZHAs enhet for samme lås. Skript kan bruke `ieee` i stedet, med store eller små bokstaver. Har du mer enn én lås og oppgir ingen av delene, feiler kallet med `multiple_locks` og en liste over adressene.
 

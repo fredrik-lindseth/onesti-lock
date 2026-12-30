@@ -46,6 +46,7 @@ Three layers, each described in full in `docs/technical.md`; the file names belo
 | `custom_components/onesti_lock/services.yaml`  | Service fields, including the device selector                                                                    |
 | `custom_components/onesti_lock/pin_rules.py`   | Slot/PIN validation, reserved slots, PIN length floor (pure logic, no HA imports)                                |
 | `custom_components/onesti_lock/slot_state.py`  | The stored slot: what is known about its PIN, the transitions, reading older shapes (pure logic, no HA imports)  |
+| `custom_components/onesti_lock/slot_target.py` | The module, slot, revision and content a dialog showed, compared again before a command is sent (pure logic, no HA imports) |
 | `custom_components/onesti_lock/redact.py`      | Masks digit runs in error text before it is logged (pure logic, no HA imports)                                   |
 | `custom_components/onesti_lock/const.py`       | Constants, source/action enums, known models, slot ranges, wake echo window                                      |
 | `custom_components/onesti_lock/localize.py`    | Runtime string lookup (reads the `common` section of translations/*.json)                                        |

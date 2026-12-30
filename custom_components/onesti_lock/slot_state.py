@@ -14,16 +14,27 @@ where the two disagree, `has_pin` is the newer.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal, TypedDict
 
 from .const import PIN_CLEARED, PIN_SET, PIN_STATES, PIN_UNKNOWN, PIN_USED
 
+# The values of PIN_STATES.
+type PinStatus = Literal["unknown", "set", "used", "cleared"]
 
-def _has_pin(pin: str) -> bool:
+
+class SlotData(TypedDict):
+    """A slot as it is stored. DEFAULT_SLOT in const.py is the empty one."""
+
+    name: str
+    pin: PinStatus
+    has_pin: bool
+
+
+def _has_pin(pin: PinStatus) -> bool:
     return pin in (PIN_SET, PIN_USED)
 
 
-def _record(name: str, pin: str) -> dict[str, Any]:
+def _record(name: str, pin: PinStatus) -> SlotData:
     """The one place a slot is built, so has_pin cannot disagree with pin."""
     return {"name": name, "pin": pin, "has_pin": _has_pin(pin)}
 
@@ -32,25 +43,26 @@ def _record(name: str, pin: str) -> dict[str, Any]:
 _EMPTY = _record("", PIN_UNKNOWN)
 
 
-def is_known(slot: Mapping[str, Any]) -> bool:
+def is_known(slot: SlotData) -> bool:
     """Whether there is anything to show, and so to store, for this slot."""
     return bool(slot["name"] or slot["has_pin"])
 
 
-def normalize(stored: Mapping[str, Any]) -> dict[str, Any]:
+def normalize(stored: Mapping[str, Any]) -> SlotData:
     """A stored slot in the current shape, whichever release wrote it.
 
     has_pin decides when `pin` is missing or says otherwise. An old has_pin of
     False meant never set from here, cleared from here or not known, with
     nothing to tell them apart, so it becomes unknown.
     """
-    pin, has_pin = stored.get("pin"), stored.get("has_pin")
+    pin: Any = stored.get("pin")
+    has_pin = stored.get("has_pin")
     if pin not in PIN_STATES or (has_pin is not None and has_pin != _has_pin(pin)):
         pin = PIN_SET if has_pin else PIN_UNKNOWN
     return _record(stored.get("name", ""), pin)
 
 
-def load_slots(stored: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+def load_slots(stored: Mapping[str, Mapping[str, Any]]) -> dict[str, SlotData]:
     """Every stored slot in the current shape, without the blank ones."""
     slots = {key: normalize(slot) for key, slot in stored.items()}
     return {key: slot for key, slot in slots.items() if is_known(slot)}
@@ -60,22 +72,22 @@ def load_slots(stored: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, A
 # stored, and returns the new one. The caller drops a result that is not known.
 
 
-def with_name(slot: Mapping[str, Any] | None, name: str) -> dict[str, Any]:
+def with_name(slot: SlotData | None, name: str) -> SlotData:
     """Named, or with an empty name unnamed. Says nothing about the PIN."""
     return _record(name, (slot or _EMPTY)["pin"])
 
 
-def with_pin_set(name: str) -> dict[str, Any]:
+def with_pin_set(name: str) -> SlotData:
     """The lock took a PIN from Home Assistant, whatever the slot held before."""
     return _record(name, PIN_SET)
 
 
-def with_pin_cleared(slot: Mapping[str, Any] | None) -> dict[str, Any]:
+def with_pin_cleared(slot: SlotData | None) -> SlotData:
     """The lock took a clear from Home Assistant. The name stays."""
     return _record((slot or _EMPTY)["name"], PIN_CLEARED)
 
 
-def with_pin_used(slot: Mapping[str, Any] | None) -> dict[str, Any]:
+def with_pin_used(slot: SlotData | None) -> SlotData:
     """The slot's code opened the door.
 
     That tells us nothing new about a slot already set or used, so it comes

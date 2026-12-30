@@ -1,5 +1,7 @@
 """Constants for Onesti Lock integration."""
 
+from typing import Final
+
 DOMAIN = "onesti_lock"
 
 CONF_IEEE = "ieee"
@@ -102,10 +104,10 @@ USER_TYPE_UNRESTRICTED = 0
 
 # What Home Assistant knows about the PIN on a slot. The lock is never asked,
 # so "unknown" is the honest start. slot_state.py has the transitions.
-PIN_UNKNOWN = "unknown"
-PIN_SET = "set"  # a Set PIN from here was delivered
-PIN_USED = "used"  # the code opened the door
-PIN_CLEARED = "cleared"  # a Clear PIN from here was delivered
+PIN_UNKNOWN: Final = "unknown"
+PIN_SET: Final = "set"  # a Set PIN from here was delivered
+PIN_USED: Final = "used"  # the code opened the door
+PIN_CLEARED: Final = "cleared"  # a Clear PIN from here was delivered
 PIN_STATES = (PIN_UNKNOWN, PIN_SET, PIN_USED, PIN_CLEARED)
 
 # Default empty slot. Its keys are the whole stored slot schema: anything else

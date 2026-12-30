@@ -33,6 +33,14 @@ ATTR_DEVICE_ID = "device_id"
 ATTR_IEEE = "ieee"
 
 
+def _slot_number(value: object) -> int:
+    """whole_number() for a schema, which would drop the text of a ValueError."""
+    try:
+        return pin_rules.whole_number(value)
+    except ValueError as err:
+        raise vol.Invalid(str(err)) from None
+
+
 # Errors in the call itself (a slot out of range, a bad PIN, a lock that is
 # not there) are ServiceValidationError, which Home Assistant shows to the
 # user without logging a traceback. Errors from reaching the lock stay
@@ -275,7 +283,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         handle_set_pin,
         schema=vol.Schema(
             {
-                vol.Required("slot"): vol.Coerce(int),
+                vol.Required("slot"): _slot_number,
                 vol.Required("name"): cv.string,
                 vol.Required("code"): cv.string,
                 vol.Optional(ATTR_DEVICE_ID): cv.string,
@@ -291,7 +299,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         handle_clear_pin,
         schema=vol.Schema(
             {
-                vol.Required("slot"): vol.Coerce(int),
+                vol.Required("slot"): _slot_number,
                 vol.Optional(ATTR_DEVICE_ID): cv.string,
                 vol.Optional(ATTR_IEEE): cv.string,
             }
@@ -305,7 +313,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         handle_set_name,
         schema=vol.Schema(
             {
-                vol.Required("slot"): vol.Coerce(int),
+                vol.Required("slot"): _slot_number,
                 vol.Required("name"): cv.string,
                 vol.Optional(ATTR_DEVICE_ID): cv.string,
                 vol.Optional(ATTR_IEEE): cv.string,
@@ -320,7 +328,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         handle_clear_slot,
         schema=vol.Schema(
             {
-                vol.Required("slot"): vol.Coerce(int),
+                vol.Required("slot"): _slot_number,
                 vol.Optional(ATTR_DEVICE_ID): cv.string,
                 vol.Optional(ATTR_IEEE): cv.string,
             }

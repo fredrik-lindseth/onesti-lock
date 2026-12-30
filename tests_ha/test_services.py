@@ -11,13 +11,14 @@ on how zha.py reaches ZHA.
 from __future__ import annotations
 
 import pytest
+import voluptuous as vol
 from homeassistant.config_entries import SOURCE_IGNORE, ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.translation import async_get_translations
 
-from custom_components.onesti_lock.const import CONF_IEEE, DOMAIN
+from custom_components.onesti_lock.const import CONF_IEEE, CONF_RESERVED_SLOTS, DOMAIN
 from custom_components.onesti_lock.zha import SEND_DELIVERED, SendOutcome
 from tests_ha.conftest import LOCK_IEEE, make_lock_proxy
 from tests_ha.plugin import MockConfigEntry
@@ -234,6 +235,45 @@ async def test_a_lock_without_a_stored_address_is_listed_by_title(hass: HomeAssi
     err = await _refused_without_a_target(hass)
 
     assert err.translation_placeholders == {"ieees": f"{LOCK_IEEE}, Back door"}
+
+
+SLOT_CALLS = {
+    "set_pin": {"name": "Next", "code": "1234"},
+    "clear_pin": {},
+    "set_name": {"name": "Next"},
+    "clear_slot": {},
+}
+
+
+@pytest.mark.parametrize("service", SLOT_CALLS)
+@pytest.mark.parametrize("slot", [5.9, "5.9", True, None])
+async def test_a_slot_that_is_no_whole_number_is_refused(
+    hass: HomeAssistant, mock_zha, service: str, slot: object
+) -> None:
+    """5.9 used to act on slot 5, and True on slot 1."""
+    slots = {str(number): {"name": "Guest", "has_pin": True} for number in (1, 5)}
+    entry, transport = await _setup_lock(hass, LOCK_IEEE, {"slots": slots, CONF_RESERVED_SLOTS: 1})
+    before = entry.options["slots"]
+
+    with pytest.raises(vol.Invalid, match="expected a whole number.*slot"):
+        await hass.services.async_call(DOMAIN, service, {**SLOT_CALLS[service], "slot": slot}, blocking=True)
+
+    assert transport.sent == []
+    assert entry.options["slots"] == before
+
+
+@pytest.mark.parametrize("service", SLOT_CALLS)
+@pytest.mark.parametrize("slot", ["5", 5.0])
+async def test_a_slot_from_a_template_or_a_selector_is_read(
+    hass: HomeAssistant, mock_zha, service: str, slot: object
+) -> None:
+    slots = {"5": {"name": "Guest", "has_pin": True}}
+    entry, _ = await _setup_lock(hass, LOCK_IEEE, {"slots": slots})
+    before = entry.options["slots"]["5"]
+
+    await hass.services.async_call(DOMAIN, service, {**SLOT_CALLS[service], "slot": slot}, blocking=True)
+
+    assert entry.options["slots"].get("5") != before
 
 
 async def test_invalid_pin_names_the_lock_s_range(hass: HomeAssistant, mock_zha) -> None:

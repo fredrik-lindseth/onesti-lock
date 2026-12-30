@@ -18,6 +18,58 @@ from .test_service_slot_limits import DELIVERED, FakeCall, FakeCoordinator, _han
 pin_rules = load_component_module("pin_rules")
 
 
+class TestWholeNumber:
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            (5, 5),
+            (0, 0),
+            (-1, -1),
+            (5.0, 5),
+            (-0.0, 0),
+            ("5", 5),
+            (" 5 ", 5),
+            ("5\n", 5),
+            ("005", 5),
+            ("-1", -1),
+            ("+5", 5),
+        ],
+    )
+    def test_whole_numbers_are_read(self, value, expected):
+        number = pin_rules.whole_number(value)
+        assert number == expected
+        assert type(number) is int
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            True,
+            False,
+            5.9,
+            "5.9",
+            "5.0",
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            "nan",
+            None,
+            "",
+            " ",
+            "five",
+            "1_0",
+            "1 0",
+            "\u0665",
+            b"5",
+            [5],
+            {"slot": 5},
+            5 + 0j,
+        ],
+    )
+    def test_anything_else_is_refused(self, value):
+        with pytest.raises(ValueError, match=r"^expected a whole number$"):
+            pin_rules.whole_number(value)
+
+
 class TestMaxUserSlotFallback:
     """Without a trustworthy attribute the manual's range still applies."""
 

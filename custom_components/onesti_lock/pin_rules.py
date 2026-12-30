@@ -6,6 +6,7 @@ this module which slots and which PIN codes a lock takes.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 
 from .const import (
@@ -66,6 +67,25 @@ class SlotChangedError(Exception):
 
     def __init__(self, slot: int) -> None:
         super().__init__(f"Slot {slot} has changed since it was shown")
+
+
+def whole_number(value: object) -> int:
+    """The whole number in value, or ValueError when it is not one.
+
+    int() alone reads 5.9 as 5 and True as 1, and the slot number decides
+    whose code is written. Number selectors send 5.0 and templates send "5",
+    so both are taken. The message leaves the value out, since it can end up
+    in the log.
+    """
+    if isinstance(value, int) and not isinstance(value, bool):
+        return int(value)
+    # is_integer() is False for nan and the infinities.
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    # int() also reads "1_0" and digits from other scripts.
+    if isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]+", value.strip()):
+        return int(value)
+    raise ValueError("expected a whole number")
 
 
 def first_user_slot(options: Mapping[str, object] | None) -> int:

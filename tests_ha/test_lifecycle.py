@@ -57,6 +57,9 @@ ACTIVITY_ENTITY_ID = f"sensor.{DEVICE_SLUG}_last_activity"
 KARI_UNLOCKS_WITH_CODE = 0x02020005  # keypad, unlock, slot 5
 ZIGBEE_LOCK = 0x00010000  # zigbee, lock, no user
 
+# Slot 5 has a sensor only while something is known about it.
+KARI_ON_SLOT_5 = {"slots": {"5": {"name": "Kari", "pin": "set", "has_pin": True}}}
+
 # From HA 2026.12 an entity that defines async_entity_id_changed is renamed
 # without being removed and added again.
 RENAMES_IN_PLACE = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 12)
@@ -258,7 +261,7 @@ async def test_migration_to_entry_id_keys_keeps_the_entities(
     are a single registry entry carrying ("zha", ieee) as well. ZHA finds
     its device by that identifier, so the migration must leave it alone.
     """
-    entry = _entry(minor_version=2, data={CONF_IEEE: LOCK_IEEE})
+    entry = _entry(minor_version=2, data={CONF_IEEE: LOCK_IEEE}, options=KARI_ON_SLOT_5)
     entry.add_to_hass(hass)
     zha_entry = MockConfigEntry(domain="zha", title="ZHA")
     zha_entry.add_to_hass(hass)
@@ -411,7 +414,7 @@ async def test_an_interrupted_migration_is_finished_on_the_next_start(
     Both HA targets prove this one: no device of ZHA's is involved, so
     nothing here depends on how the registry treats a connection.
     """
-    entry = _entry(minor_version=3)
+    entry = _entry(minor_version=3, options=KARI_ON_SLOT_5)
     entry.add_to_hass(hass)
     device_id, entity_ids = _ieee_keyed_rows(hass, entry)
 
@@ -433,7 +436,7 @@ async def test_a_migration_whose_version_bump_was_lost_is_a_no_op_for_the_regist
     The next start bumps the version again and finds nothing to rewrite. The
     rows must come out as they went in, not doubled or renamed.
     """
-    entry = _entry(minor_version=2, data={CONF_IEEE: LOCK_IEEE})
+    entry = _entry(minor_version=2, data={CONF_IEEE: LOCK_IEEE}, options=KARI_ON_SLOT_5)
     entry.add_to_hass(hass)
     device = dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id,
@@ -476,9 +479,8 @@ async def test_an_upgrade_from_a_lived_in_install_keeps_what_the_user_made(
     registries keyed on the address, and ZHA has a device of its own for the
     lock. The migration steps run after each other up to the current version.
 
-    The row the user kept from an earlier reserved_slots setting, slot 12
-    here, is outside 1-10 and empty, so it goes. Everything else the user
-    set stays: entity ids, names, areas and a disabled sensor.
+    Slot 12 is empty, so its sensor goes. Everything else the user set stays:
+    entity ids, names, areas and a disabled sensor.
     """
     stale_field = {"has_rfid": False} if minor_version == 1 else {}
     capabilities = {"num_pin_users": 50, "min_pin_length": 4, "max_pin_length": 8}
@@ -554,7 +556,7 @@ async def test_an_upgrade_from_a_lived_in_install_keeps_what_the_user_made(
     assert (kept.name_by_user, kept.area_id) == ("Front door", hall)
     assert ("zha", LOCK_IEEE) in devices.async_get(zha_device.id).identifiers
 
-    assert registry.async_get(rows.pop("slot-12")) is None, "an empty slot outside the row"
+    assert registry.async_get(rows.pop("slot-12")) is None, "an empty slot"
     migrated = {key: registry.async_get(entity_id) for key, entity_id in rows.items()}
     for key, row in migrated.items():
         assert row is not None, f"{key} lost its entity id"
@@ -599,7 +601,7 @@ async def test_a_rollback_duplicate_is_folded_back_in(
     Both HA targets prove this one: the two device rows are built here
     without a connection, so neither registry merges them.
     """
-    entry = _entry(minor_version=3)
+    entry = _entry(minor_version=3, options=KARI_ON_SLOT_5)
     entry.add_to_hass(hass)
     kept_device = dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id,
@@ -1253,8 +1255,8 @@ async def test_the_zha_message_watch_is_removed_on_unload(
 async def test_the_activity_sensor_is_unavailable_while_zha_is_down(
     hass: HomeAssistant, mock_zha, zha_entry: MockConfigEntry
 ) -> None:
-    """The slot row keeps showing our own stored data: ZHA cannot make it stale."""
-    entry = await _setup(hass)
+    """The slot sensors keep showing our own stored data: ZHA cannot make it stale."""
+    entry = await _setup(hass, _entry(options=KARI_ON_SLOT_5))
     assert entry.runtime_data.available is True
     assert hass.states.get(ACTIVITY_ENTITY_ID).state != "unavailable"
 
@@ -1337,17 +1339,19 @@ async def test_a_sleeping_lock_stays_available(
 # -- Update listener --
 
 
-async def test_changing_reserved_slots_reloads(hass: HomeAssistant, mock_zha) -> None:
+async def test_changing_reserved_slots_does_not_reload(hass: HomeAssistant, mock_zha) -> None:
+    """Nothing is built from the setting, and the new value counts at once."""
     entry = await _setup(hass)
     coordinator = entry.runtime_data
-    assert coordinator.setup_first_user_slot == 3
+    assert coordinator.first_user_slot() == 3
 
     hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_RESERVED_SLOTS: 1})
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.runtime_data is not coordinator
-    assert entry.runtime_data.setup_first_user_slot == 1
+    assert entry.runtime_data is coordinator
+    assert coordinator.first_user_slot() == 1
+    assert (await coordinator.set_pin(1, "Kari", "1234")).delivered
 
 
 async def test_slot_and_capability_writes_do_not_reload(hass: HomeAssistant, mock_zha, zha_commands) -> None:
@@ -1364,18 +1368,6 @@ async def test_slot_and_capability_writes_do_not_reload(hass: HomeAssistant, moc
 
     assert entry.runtime_data is coordinator
     assert entry.options["slots"]["6"]["name"] == "Ola"
-
-
-async def test_saving_the_same_reserved_slots_does_not_reload(hass: HomeAssistant, mock_zha) -> None:
-    entry = await _setup(hass, _entry(options={"slots": {}, CONF_RESERVED_SLOTS: 2}))
-    coordinator = entry.runtime_data
-
-    hass.config_entries.async_update_entry(
-        entry, options={**entry.options, CONF_RESERVED_SLOTS: 2, "slots": {"7": {"name": "X", "has_pin": False}}}
-    )
-    await hass.async_block_till_done()
-
-    assert entry.runtime_data is coordinator
 
 
 # -- Startup capability read --
@@ -1479,7 +1471,7 @@ async def test_a_renamed_entity_keeps_updating(hass: HomeAssistant, mock_zha) ->
     From HA 2026.12 the rename happens in place, so nothing is taken down on
     the way. Older releases remove the entity and add it again.
     """
-    entry = await _setup(hass)
+    entry = await _setup(hass, _entry(options=KARI_ON_SLOT_5))
     registry = er.async_get(hass)
     ids = {
         key: registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}-{key}")
@@ -1507,8 +1499,8 @@ async def test_a_renamed_entity_keeps_updating(hass: HomeAssistant, mock_zha) ->
         assert hass.states.get(entity_id) is None
     assert hass.states.get("sensor.renamed_pin_users").state == "50"
 
-    await entry.runtime_data.set_slot_name(5, "Kari")
+    await entry.runtime_data.set_slot_name(5, "Ola")
     await _report(hass, _cluster(mock_zha), KARI_UNLOCKS_WITH_CODE)
 
-    assert hass.states.get("sensor.renamed_slot_5").state == "Kari"
-    assert hass.states.get("sensor.renamed_activity").attributes["user_name"] == "Kari"
+    assert hass.states.get("sensor.renamed_slot_5").state == "Ola"
+    assert hass.states.get("sensor.renamed_activity").attributes["user_name"] == "Ola"

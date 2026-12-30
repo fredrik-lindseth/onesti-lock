@@ -2,6 +2,17 @@
 
 All notable changes to Onesti Lock. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Action required
+
+- **Empty slots no longer have a sensor, so change dashboards and automations that use one.** Up to 1.6.0 ten slots had a sensor whether you used them or not, and the empty ones read "Vacant". The upgrade removes those. A card that shows an empty slot says the entity is missing, and an automation that waits for "Vacant" never starts. The sensors of slots with a name or a PIN stay, with the entity ids, names and areas you gave them. Name an empty slot, or set a PIN on it, and its sensor comes back.
+
+### Features
+
+- **Only the slots you use have a sensor.** A slot gets one when you give it a name or a PIN, whatever its number, and loses it when both are gone. View user slots lists the master slots and the slots with a name or a PIN, without the empty ones. (#10) <!--short-->
+- **Changing the number of reserved master slots takes effect at once.** It no longer reloads the integration, and it no longer adds or removes sensors.
+
 ## [1.6.0] - 2026-12-29
 
 ### Action required

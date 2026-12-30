@@ -24,13 +24,13 @@ ZHA alone gives you the lock entity, the battery level and whatever sensors its 
 
 - [Notifications](#notifications) when the door is unlocked, on the phones you pick. Off until you turn them on.
 - An activity sensor that reads like "Kari unlocked with code". It survives a restart, and is not overwritten when the door relocks itself.
-- Ten slot sensors, with the name on the slot and whether it has a PIN, and one more for every other slot you have given a name or a PIN.
+- A sensor for every slot you have given a name or a PIN, showing the name and whether it has a PIN.
 - A menu under Configure for setting, clearing and naming slots.
 - The `onesti_lock_activity` event for every lock and unlock, with slot, name, action and source, and four [blueprints](#blueprints).
 - A warning if the lock's own Zigbee sensor for the last PIN code is turned on, since it shows your door code [in plain text](docs/user-guide.md#the-door-code-in-plain-text).
 - A repair issue when ZHA stops delivering events, and a diagnostics download with no PIN, no address and no slot names.
 
-Four actions, `onesti_lock.set_pin`, `clear_pin`, `set_name` and `clear_slot`, do from automations and scripts what the Configure menu does by hand, and reach slots beyond the ten listed ones: `set_name` takes any slot from 0 to 999, `clear_pin` and `clear_slot` any user slot, and `set_pin` stops at the PIN capacity the lock reports ([From services](docs/user-guide.md#from-services)). Only administrators and automations can use them.
+Four actions, `onesti_lock.set_pin`, `clear_pin`, `set_name` and `clear_slot`, do from automations and scripts what the Configure menu does by hand, and reach slots beyond the ten in the Set PIN form: `set_name` takes any slot from 0 to 999, `clear_pin` and `clear_slot` any user slot, and `set_pin` stops at the PIN capacity the lock reports ([From services](docs/user-guide.md#from-services)). Only administrators and automations can use them.
 
 Attributes, the event and automation examples are in the [user guide](docs/user-guide.md). Strings come in English, Norwegian (bokmål), Swedish and Danish, following the Home Assistant server language.
 
@@ -95,7 +95,7 @@ Change the factory master code on the keypad before anything else. Everything be
 - **Set PIN code**: pick one of the first ten user slots, enter a name and a code.
 - **Clear PIN code**: lists only the slots with a code, and removes it. The name stays.
 - **Name a user slot**: any slot from 0 to 999, master slots included, for tags, fingerprints, the master code and so on. An empty name removes it.
-- **View user slots**: the master slots, the ten user slots, and any other slot with a name or a PIN.
+- **View user slots**: the master slots, and every user slot with a name or a PIN.
 - **Settings**: how many slots from 0 up hold master codes on this lock (1-3, default 3). User slots start after them, and nothing in Home Assistant writes a PIN to them. A Code Pro has only one master slot, so set it to 1 there. Slot 0 is never written, whatever the setting.
 
 Close the door before you set or clear a code: a sleeping lock is woken with a lock command, which moves the bolt.

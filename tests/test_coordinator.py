@@ -33,7 +33,7 @@ class TestConstants:
         assert c["MAX_SLOTS"] == 1000
 
     def test_num_user_slots(self):
-        """UI shows 10 slots (3-12)."""
+        """The Set PIN list has 10 slots (3-12)."""
         c = _load_const()
         assert c["NUM_USER_SLOTS"] == 10
         assert c["SLOT_FIRST_USER"] + c["NUM_USER_SLOTS"] == 13

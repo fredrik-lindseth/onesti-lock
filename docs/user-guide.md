@@ -10,15 +10,15 @@ Automations trigger on the [`onesti_lock_activity` event](#the-onesti_lock_activ
 
 ZHA owns the lock itself: the lock entity, the battery, and whatever sensors ZHA's quirk adds, named `sensor.onesti_products_as_*`. This integration adds a device of its own, named after the model and the last four characters of the address. On Home Assistant 2026.8 and newer it is shown under ZHA's device for the same lock.
 
-Each lock gets ten slot sensors, one activity sensor and three diagnostic sensors that are off by default.
+Each lock gets one activity sensor, three diagnostic sensors that are off by default, and a sensor for every slot with a name or a PIN.
 
 ### Slot sensors
 
-The row starts at the first user slot, so slots 3-12 by default and 1-10 on a Code Pro set to one master slot. Changing that setting moves the row and removes the sensors that fell out of it. A slot sensor shows the name on the slot, "Slot 5" for a slot with a PIN and no name, or "Vacant", with `slot_id` and `has_pin` as attributes.
+A slot has a sensor as long as Home Assistant has a name or a PIN stored for it, whatever its number, master slots included. A new lock has none. The sensor comes when you name the slot or set a PIN, and goes when both are gone. It shows the name, or "Slot 5" for a slot with a PIN and no name, with `slot_id` and `has_pin` as attributes.
 
 `has_pin` says whether Home Assistant set a PIN on the slot. It is `false` for a code set on the keypad or in an app, although the code works, and `null` on a master slot, where codes are never set from here.
 
-A slot outside the row, up to 999 and master slots included, has a sensor as long as Home Assistant has a name or a PIN stored for it. If you empty the slot and fill it again later, older Home Assistant releases have forgotten the name, area and entity ID you gave the sensor.[^registry]
+If you empty a slot and fill it again later, older Home Assistant releases have forgotten the name, area and entity ID you gave the sensor.[^registry]
 
 A code, tag or finger added on the lock or in an app gets no sensor until you name its slot under **Configure → Name a user slot**. If you do not know the number, use the code once and read `user_slot` on the activity sensor. The integration does not go looking for these slots: the lock sleeps and runs on batteries, and finding them would mean asking it about up to a thousand slots over Zigbee, one request each. A lock that does not answer is woken with a lock command, which locks an unlocked door.
 

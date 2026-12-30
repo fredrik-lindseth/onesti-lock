@@ -226,13 +226,13 @@ In the options flow, a PIN write runs as its own task, and the progress task HA 
 
 ### Listener pattern
 
-The slot sensors register callbacks with `add_listener(callback)`. When slot data changes, the coordinator calls `_notify_listeners()`, which runs `async_write_ha_state()` in each sensor. The sensor platform registers one listener of its own, first, which adds and removes the sensors outside the row.
+The slot sensors register callbacks with `add_listener(callback)`. When slot data changes, the coordinator calls `_notify_listeners()`, which runs `async_write_ha_state()` in each sensor. The sensor platform registers one listener of its own, first, which adds and removes slot sensors.
 
 ### Slot sensors and reloads
 
-The slot sensor row starts at the first user slot and has `NUM_USER_SLOTS` (10) sensors, each with the unique_id `<entry_id>-slot-<n>`. A slot outside the row has the same kind of sensor while `extra_slots()` lists it, that is while a name or a PIN is stored for it. `_follow_extra_slots()` in `sensor.py` compares that list with the sensors it has on every notification, adds the new ones and removes the others from the registry, with no reload. On setup, registry entries for slot sensors that are in neither are removed, so moving `reserved_slots` leaves no unavailable entities behind, and a slot that is still shown keeps its entity id.
+A slot has a sensor while `known_slots()` lists it, that is while a name or a PIN is stored for it, master slots included. The unique_id is `<entry_id>-slot-<n>`. `_follow_known_slots()` in `sensor.py` compares that list with the sensors it has on every notification, adds the new ones and removes the others from the registry, with no reload. On setup, registry entries for slot sensors that are not on the list are removed. That is also the whole upgrade from 1.6.0, which gave ten slots a sensor whether they held anything or not: the empty ones go, and a slot that is still shown keeps its entity id.
 
-Changing `reserved_slots` reloads the entry through an update listener. The coordinator writes slot data and capabilities to the same options, and every write calls that listener, so it compares the first user slot with the one the setup was built for and reloads only when that changed. The listener also compares `entry.data` with a copy taken at setup. Once the entry is loaded only the reconfigure flow writes the data, with a new address or model.
+The update listener compares `entry.data` with a copy taken at setup and reloads the entry when it changed. Once the entry is loaded only the reconfigure flow writes the data, with a new address or model. The options never cause a reload: the coordinator writes slot data and capabilities there, and `reserved_slots` is read each time it is needed.
 
 ### Activity sensor
 

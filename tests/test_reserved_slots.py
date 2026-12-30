@@ -48,15 +48,15 @@ def _refused(coord, service, **data):
     return excinfo.value
 
 
-class TestExtraSlots:
-    """Which slots outside the ten get a sensor (issue #10)."""
+class TestKnownSlots:
+    """Which slots have a sensor (issue #10)."""
 
-    def _extra(self, slots, **options):
+    def _known(self, slots, **options):
         _hass, _entry, coord, _sent = _lock({"slots": slots, **options})
-        return coord.extra_slots()
+        return coord.known_slots()
 
     def test_a_name_or_a_pin_is_enough(self):
-        assert self._extra(
+        assert self._known(
             {
                 "999": {"name": "", "has_pin": True},
                 "666": {"name": "Kari", "has_pin": False},
@@ -64,13 +64,16 @@ class TestExtraSlots:
             }
         ) == [666, 999]
 
-    def test_the_ten_are_never_extra(self):
+    def test_nothing_is_known_about_a_new_lock(self):
+        assert self._known({}) == []
+
+    @pytest.mark.parametrize("reserved", [1, 2, 3])
+    def test_the_reserved_slots_setting_does_not_matter(self, reserved):
         slots = {str(slot): {"name": "Kari", "has_pin": True} for slot in range(15)}
-        assert self._extra(slots) == [0, 1, 2, 13, 14]
-        assert self._extra(slots, reserved_slots=1) == [0, 11, 12, 13, 14]
+        assert self._known(slots, reserved_slots=reserved) == list(range(15))
 
     def test_a_key_that_is_no_slot_on_the_lock_is_left_out(self):
-        assert self._extra(
+        assert self._known(
             {key: {"name": "Kari", "has_pin": True} for key in ("1000", "-1", "x", "0666")}
         ) == []
 

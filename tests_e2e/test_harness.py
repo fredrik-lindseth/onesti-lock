@@ -70,20 +70,39 @@ class TestSeed(unittest.TestCase):
         for store in stores:
             self.assertEqual((store["version"], store["minor_version"]), (1, 1))
 
-    def test_the_seeded_registries_are_keyed_on_the_ieee_address(self):
+    def test_the_2_2_registries_are_keyed_on_the_ieee_address(self):
         plan = run.seed_plan()
         devices, entities = run.seed_registries(plan)
         ieee = plan["migrated"]["ieee"]
-        (device,) = devices["data"]["devices"]
+        (device,) = [
+            row for row in devices["data"]["devices"] if row["id"] == plan["migrated"]["device_id"]
+        ]
+        rows = [
+            row
+            for row in entities["data"]["entities"]
+            if row["config_entry_id"] == plan["migrated"]["entry_id"]
+        ]
         self.assertEqual(device["identifiers"], [["onesti_lock", ieee]])
         # No connections: a migration that failed to rewrite the identifier
         # must show up as a second device, not be merged into this one.
         self.assertEqual(device["connections"], [])
-        self.assertTrue(
-            all(row["unique_id"].startswith(f"{ieee}-") for row in entities["data"]["entities"])
-        )
-        self.assertTrue(any(row["name"] for row in entities["data"]["entities"]))
-        self.assertTrue(any(row["disabled_by"] == "user" for row in entities["data"]["entities"]))
+        self.assertTrue(rows)
+        self.assertTrue(all(row["unique_id"].startswith(f"{ieee}-") for row in rows))
+        self.assertTrue(any(row["name"] for row in rows))
+        self.assertTrue(any(row["disabled_by"] == "user" for row in rows))
+
+    def test_the_2_3_lock_has_the_sensors_1_6_0_registered(self):
+        """Ten in a row and one outside it, some of them for slots with nothing in them."""
+        plan = run.seed_plan()
+        previous = plan["previous"]
+        _devices, entities = run.seed_registries(plan)
+        slots = {
+            row["unique_id"].removeprefix(f"{previous['entry_id']}-slot-")
+            for row in entities["data"]["entities"]
+            if row["config_entry_id"] == previous["entry_id"]
+        }
+        self.assertEqual(slots, {*map(str, range(3, 13)), "666"})
+        self.assertLess(set(previous["slots_after"]), slots)
 
     def test_prepare_lays_out_config_storage_and_blueprints(self):
         with tempfile.TemporaryDirectory() as directory:

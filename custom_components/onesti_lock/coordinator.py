@@ -11,7 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from . import notifier, pin_rules, slot_state
-from .const import CONF_IEEE, DEFAULT_SLOT, MAX_SLOTS, NUM_USER_SLOTS
+from .const import CONF_IEEE, DEFAULT_SLOT, MAX_SLOTS
 from .zha import SendOutcome, ZhaLockTransport, is_zha_loaded
 
 if TYPE_CHECKING:
@@ -67,13 +67,11 @@ class OnestiCoordinator:
         # Populated from async_setup_entry: reading the translation files is
         # blocking IO and this constructor runs on the event loop.
         self.strings: Mapping[str, str] = {}
-        # The first user slot this setup was built for. The sensor rows
-        # follow it, so only a change to it is worth a reload (see the update
-        # listener in __init__.py); slot and capability writes are not.
-        self.setup_first_user_slot = self.first_user_slot()
         # The entry data this setup was built from. Only the reconfigure
         # flow writes entry.data once the entry is loaded, and any change
-        # it makes reloads the entry for the same reason.
+        # it makes reloads the entry (see the update listener in
+        # __init__.py). Nothing is built from the options, so writing them
+        # reloads nothing.
         self.setup_data: dict[str, Any] = dict(entry.data)
         # The zigpy cluster the event listener is registered on, or None.
         # A ZHA reload replaces it, which __init__.py watches for.
@@ -237,30 +235,18 @@ class OnestiCoordinator:
         """Lowest slot PIN writes and clears may touch on this lock."""
         return pin_rules.first_user_slot(self.entry.options)
 
-    def slot_row(self) -> range:
-        """The slots that always have a sensor, whatever they hold.
+    def known_slots(self) -> list[int]:
+        """Every slot with a name or a PIN we know of, master slots included.
 
-        Built from the first user slot this setup started with, not the
-        current option: changing the option reloads the entry, and until
-        then the sensors are still the old row.
+        These are the slots that have a sensor. Read from storage only. The
+        lock is never asked, since every request costs battery, so a code set
+        on the keypad or in an app is unknown until someone names its slot.
+        A stored key that is no slot on the lock is left out.
         """
-        first = self.setup_first_user_slot
-        return range(first, first + NUM_USER_SLOTS)
-
-    def extra_slots(self) -> list[int]:
-        """Slots outside the row that have a name or a PIN we know of.
-
-        Read from storage only. The lock is never asked, since every
-        request costs battery, so a code set on the keypad or in an app is
-        unknown until someone names its slot.
-        """
-        row = self.slot_row()
         return [
             slot
             for slot in range(MAX_SLOTS)
-            if slot not in row
-            and (data := self._slots.get(str(slot)))
-            and slot_state.is_known(data)
+            if (data := self._slots.get(str(slot))) and slot_state.is_known(data)
         ]
 
     def _check_writable(self, slot: int) -> None:

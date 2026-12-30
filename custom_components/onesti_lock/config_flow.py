@@ -743,33 +743,31 @@ class OnestiLockOptionsFlow(OptionsFlow):
         strings = await async_get_strings(self.hass, self.hass.config.language)
         pin_active = strings.get("slot_status_pin_active", "(PIN active)")
         no_pin = strings.get("slot_status_no_pin", "(no PIN)")
-        vacant = strings.get("slot_vacant", "Vacant")
-        slots = self.config_entry.options.get("slots", {})
-        first = self._coordinator().first_user_slot()
-        lines = []
-        # Reserved master slots first: they cannot be written from here, but
-        # a name on them is what events show for the master user. They hold
-        # a master code, so they are never "Vacant".
-        for i in range(first):
-            name = slots.get(str(i), {}).get("name", "")
-            lines.append(format_reserved_slot_row(strings, i, name))
-        # Then the ten user slots, and the slots further out that have a sensor
-        # of their own.
-        further_out = [i for i in self._coordinator().extra_slots() if i > first]
-        for i in [*range(first, first + NUM_USER_SLOTS), *further_out]:
-            slot_data = slots.get(str(i), {})
-            name = slot_data.get("name", "")
-            has_pin = slot_data.get("has_pin", False)
-            if name and has_pin:
+        coordinator = self._coordinator()
+        first = coordinator.first_user_slot()
+        # Reserved master slots first, all of them: they cannot be written from
+        # here, but a name on them is what events show for the master user.
+        lines = [
+            format_reserved_slot_row(strings, i, coordinator.get_slot(i)["name"])
+            for i in range(first)
+        ]
+        # Then the user slots that have a sensor.
+        known = [i for i in coordinator.known_slots() if i >= first]
+        for i in known:
+            slot_data = coordinator.get_slot(i)
+            name = slot_data["name"]
+            if not name:
+                lines.append(format_unnamed_pin_row(strings, i))
+            elif slot_data["has_pin"]:
                 line = format_slot_label(strings, i, f"**{name}**")
                 lines.append(f"{line} {pin_active}")
-            elif name:
+            else:
                 line = format_slot_label(strings, i, name)
                 lines.append(f"{line} {no_pin}")
-            elif has_pin:
-                lines.append(format_unnamed_pin_row(strings, i))
-            else:
-                lines.append(format_slot_label(strings, i, vacant))
+        if not known:
+            lines.append(
+                strings.get("slots_none_known", "No user slot has a name or a known PIN code.")
+            )
 
         # Return to menu
         if user_input is not None:

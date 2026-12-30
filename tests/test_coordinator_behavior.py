@@ -326,14 +326,6 @@ class TestLoadSlots:
 class TestSetupState:
     """What the coordinator remembers from setup for the update listener."""
 
-    def test_first_user_slot_at_setup_follows_the_option(self):
-        _hass, _entry, coord = _make_coordinator({"slots": {}, "reserved_slots": 1})
-        assert coord.setup_first_user_slot == 1
-
-    def test_first_user_slot_at_setup_defaults_to_three(self):
-        _hass, _entry, coord = _make_coordinator({"slots": {}})
-        assert coord.setup_first_user_slot == 3
-
     def test_data_at_setup_does_not_follow_later_data_changes(self):
         entry = FakeConfigEntry({"slots": {}})
         entry.data = {**entry.data, "model": "NimlyPRO"}
@@ -342,10 +334,10 @@ class TestSetupState:
         assert coord.setup_data["model"] == "NimlyPRO"
         assert coord.setup_data != entry.data
 
-    def test_setup_value_does_not_follow_later_option_changes(self):
+    def test_first_user_slot_follows_later_option_changes(self):
+        """Nothing is remembered from setup, so the change needs no reload."""
         _hass, entry, coord = _make_coordinator({"slots": {}})
         entry.options = {**entry.options, "reserved_slots": 2}
-        assert coord.setup_first_user_slot == 3
         assert coord.first_user_slot() == 2
 
     def test_wake_echo_is_the_transports(self):

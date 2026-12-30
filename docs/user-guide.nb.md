@@ -10,15 +10,15 @@ Automasjoner utløses av [hendelsen `onesti_lock_activity`](#hendelsen-onesti_lo
 
 Selve låsen hører til ZHA: låsentiteten, batteriet og de sensorene ZHAs quirk legger til, med navn som `sensor.onesti_products_as_*`. Integrasjonen legger til en egen enhet, med navn etter modellen og de fire siste tegnene i adressen. Fra Home Assistant 2026.8 vises den under ZHAs enhet for samme lås.
 
-Hver lås får ti slotsensorer, en aktivitetssensor og tre diagnosesensorer som er av som standard.
+Hver lås får en aktivitetssensor, tre diagnosesensorer som er av som standard, og en sensor for hver slot med navn eller PIN-kode.
 
 ### Slotsensorer
 
-Rekken starter på den første brukersloten, altså slot 3-12 som standard og 1-10 på en Code Pro som er satt til én masterslot. Endrer du den innstillingen, flytter rekken seg, og sensorene som faller utenfor, blir fjernet. En slotsensor viser navnet på sloten, «Slot 5» for en slot med PIN-kode og uten navn, eller «Ledig». Den har `slot_id` og `has_pin` som attributter.
+En slot har en sensor så lenge Home Assistant har lagret et navn eller en PIN-kode for den, uansett nummer, også masterslots. En ny lås har ingen. Sensoren kommer når du gir sloten navn eller setter en PIN-kode, og forsvinner når begge er borte. Den viser navnet, eller «Slot 5» for en slot med PIN-kode og uten navn, og har `slot_id` og `has_pin` som attributter.
 
 `has_pin` sier om Home Assistant har satt en PIN-kode på sloten. Den er `false` for en kode som er satt på tastaturet eller i en app, selv om koden virker, og `null` på en masterslot, der koder aldri settes herfra.
 
-En slot utenfor rekken, opp til 999 og også masterslots, har en sensor så lenge Home Assistant har lagret et navn eller en PIN-kode for den. Tømmer du sloten og tar den i bruk igjen senere, har eldre utgaver av Home Assistant glemt navnet, området og entitets-ID-en du ga sensoren.[^registry]
+Tømmer du en slot og tar den i bruk igjen senere, har eldre utgaver av Home Assistant glemt navnet, området og entitets-ID-en du ga sensoren.[^registry]
 
 En kode, brikke eller finger som er lagt inn på låsen eller i en app, får ingen sensor før du gir sloten navn under **Konfigurer → Navngi bruker**. Vet du ikke nummeret, bruker du koden én gang og leser `user_slot` på aktivitetssensoren. Integrasjonen leter ikke etter disse slotene selv. Låsen sover og går på batteri, og for å finne dem måtte den spørres om opptil tusen slots over Zigbee, med én forespørsel for hver. En lås som ikke svarer, vekkes med en låsekommando, og den låser en ulåst dør.
 

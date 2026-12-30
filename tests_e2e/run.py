@@ -53,7 +53,7 @@ MIGRATED_DEVICE_NAME = "Front door"
 # them is a claim the migration has to earn.
 MIGRATED_ENTITIES = (
     ("sensor.front_door_slot_3", "slot-3", None, None),
-    ("sensor.front_door_slot_4", "slot-4", None, "user"),
+    ("sensor.front_door_slot_7", "slot-7", None, "user"),
     ("sensor.front_door_doorbell_log", "activity", "Doorbell log", None),
     ("sensor.front_door_pin_users", "pin-users", None, "integration"),
 )
@@ -66,19 +66,28 @@ MIGRATED_SLOTS_AFTER = {
     "3": {"name": "Kari", "pin": "set", "has_pin": True},
     "7": {"name": "Ola", "pin": "unknown", "has_pin": False},
 }
-# The 2.3 shape, with a PIN on an unnamed slot and the blank record clear_slot
-# left behind up to 1.6.0.
+# The 2.3 shape, with a PIN on an unnamed slot, a slot outside the ten and the
+# blank record clear_slot left behind up to 1.6.0.
 PREVIOUS_SLOTS = {
     "4": {"name": "Berit", "has_pin": True},
     "5": {"name": "", "has_pin": True},
     "6": {"name": "Nils", "has_pin": False},
     "8": {"name": "", "has_pin": False},
+    "666": {"name": "Guest", "has_pin": True},
 }
 PREVIOUS_SLOTS_AFTER = {
     "4": {"name": "Berit", "pin": "set", "has_pin": True},
     "5": {"name": "", "pin": "set", "has_pin": True},
     "6": {"name": "Nils", "pin": "unknown", "has_pin": False},
+    "666": {"name": "Guest", "pin": "set", "has_pin": True},
 }
+# The slot sensors 1.6.0 registered for that lock: slots 3-12 whatever they
+# held, and slot 666 because it is in use. Keyed on the entry id already. The
+# user has renamed one of them.
+PREVIOUS_ENTITIES = tuple(
+    (f"sensor.back_door_slot_{slot}", f"slot-{slot}", "Nils' tag" if slot == 6 else None, None)
+    for slot in (*range(3, 13), 666)
+)
 # The 2.1 shape: slots still carry has_rfid, which 2.2 strips.
 LEGACY_SLOT = "5"
 LEGACY_SLOTS = {LEGACY_SLOT: {"name": "Per", "has_pin": True, "has_rfid": False}}
@@ -219,12 +228,19 @@ def build_integration(sha: str, run_dir: Path) -> tuple[str, str]:
     return resolved, digest.group(1)
 
 
+def _seeded_entities(rows: tuple[tuple[str, str, str | None, str | None], ...]) -> list[dict]:
+    return [
+        {"entity_id": entity_id, "key": key, "name": name, "disabled_by": disabled_by}
+        for entity_id, key, name, disabled_by in rows
+    ]
+
+
 def seed_plan() -> dict:
     """The five locks this run seeds, as the driver needs to know them.
 
     One entry per stored shape a user can start Home Assistant with: one
-    already at the current version, one at 2.3 whose slots only say has_pin,
-    one at 2.2 with registry rows keyed on
+    already at the current version with no slot in use, one at 2.3 whose slots
+    only say has_pin and whose empty slots have sensors, one at 2.2 with registry rows keyed on
     the IEEE address and customised by hand, one at 2.1 whose slots still
     carry has_rfid, and one written by a newer major version that this
     release has to refuse rather than guess at.
@@ -233,8 +249,10 @@ def seed_plan() -> dict:
         "current": {"entry_id": uuid.uuid4().hex, "ieee": E2E_IEEE},
         "previous": {
             "entry_id": uuid.uuid4().hex,
+            "device_id": uuid.uuid4().hex,
             "ieee": PREVIOUS_IEEE,
             "slots_after": PREVIOUS_SLOTS_AFTER,
+            "entities": _seeded_entities(PREVIOUS_ENTITIES),
         },
         "migrated": {
             "entry_id": uuid.uuid4().hex,
@@ -242,10 +260,7 @@ def seed_plan() -> dict:
             "ieee": MIGRATED_IEEE,
             "device_name": MIGRATED_DEVICE_NAME,
             "slots_after": MIGRATED_SLOTS_AFTER,
-            "entities": [
-                {"entity_id": entity_id, "key": key, "name": name, "disabled_by": disabled_by}
-                for entity_id, key, name, disabled_by in MIGRATED_ENTITIES
-            ],
+            "entities": _seeded_entities(MIGRATED_ENTITIES),
         },
         "legacy": {"entry_id": uuid.uuid4().hex, "ieee": LEGACY_IEEE, "slot": LEGACY_SLOT},
         "future": {"entry_id": uuid.uuid4().hex, "ieee": FUTURE_IEEE, "title": FUTURE_TITLE},
@@ -340,51 +355,63 @@ def seed_config_entry(plan: dict | None = None) -> dict:
     }
 
 
-def seed_registries(plan: dict) -> tuple[dict, dict]:
-    """The device and entity registry a 2.2 user has, in the oldest format.
-
-    Both stores are written at 1.1, the way the config entry store is, so
-    Home Assistant's own registry migrations fill in every key added since
-    and this harness does not track a schema that is not ours. What is ours
-    is the shape 2.2 wrote: the device identifier and every entity unique id
-    hold the lock's IEEE address.
-
-    The device is seeded without connections on purpose. The integration
-    registers one, so a migration that failed to rewrite the identifier
-    would be caught as a second device rather than quietly merged into the
-    seeded one.
-    """
-    migrated = plan["migrated"]
-    ieee = migrated["ieee"]
+def _registry_rows(seeded: dict, key: str, name_by_user: str | None) -> tuple[dict, list[dict]]:
+    """One lock's device and entities, keyed on the IEEE address or the entry id."""
     device = {
-        "id": migrated["device_id"],
-        "config_entries": [migrated["entry_id"]],
+        "id": seeded["device_id"],
+        "config_entries": [seeded["entry_id"]],
         "connections": [],
-        "identifiers": [["onesti_lock", ieee]],
+        "identifiers": [["onesti_lock", key]],
         "manufacturer": "Onesti Products AS",
         "model": E2E_MODEL,
-        "name": "Onesti Lock (0002)",
-        "name_by_user": migrated["device_name"],
+        "name": f"Onesti Lock ({seeded['ieee'].replace(':', '')[-4:]})",
+        "name_by_user": name_by_user,
         "sw_version": None,
     }
     entities = [
         {
             "entity_id": row["entity_id"],
             "platform": "onesti_lock",
-            "unique_id": f"{ieee}-{row['key']}",
-            "config_entry_id": migrated["entry_id"],
-            "device_id": migrated["device_id"],
+            "unique_id": f"{key}-{row['key']}",
+            "config_entry_id": seeded["entry_id"],
+            "device_id": seeded["device_id"],
             "name": row["name"],
             "disabled_by": row["disabled_by"],
         }
-        for row in migrated["entities"]
+        for row in seeded["entities"]
     ]
+    return device, entities
+
+
+def seed_registries(plan: dict) -> tuple[dict, dict]:
+    """The device and entity registry the 2.2 and 2.3 users have, in the oldest format.
+
+    Both stores are written at 1.1, the way the config entry store is, so
+    Home Assistant's own registry migrations fill in every key added since
+    and this harness does not track a schema that is not ours. What is ours
+    is the shape each release wrote: in 2.2 the device identifier and every
+    entity unique id hold the lock's IEEE address, in 2.3 the entry id.
+
+    The devices are seeded without connections on purpose. The integration
+    registers one, so a migration that failed to rewrite the identifier
+    would be caught as a second device rather than quietly merged into the
+    seeded one.
+    """
+    migrated, previous = plan["migrated"], plan["previous"]
+    devices, entities = [], []
+    for seeded, key, name in (
+        (migrated, migrated["ieee"], migrated["device_name"]),
+        (previous, previous["entry_id"], None),
+    ):
+        device, rows = _registry_rows(seeded, key, name)
+        devices.append(device)
+        entities.extend(rows)
     return (
         {
             "version": 1,
             "minor_version": 1,
             "key": "core.device_registry",
-            "data": {"devices": [device], "deleted_devices": []},
+            "data": {"devices": devices, "deleted_devices": []},
         },
         {
             "version": 1,

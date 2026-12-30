@@ -77,7 +77,7 @@
       },
       "name_slot": {
         "title": "Navngi bruker",
-        "description": "Gi et slot-nummer (0-999) et navn. Bruk det for RFID-brikker, fingeravtrykk, masterkodene og annet som ikke settes via PIN-menyen. En slot med navn utenfor de ti i listen får sin egen sensor. La navnet stå tomt for å fjerne det.",
+        "description": "Gi et slot-nummer (0-999) et navn. Bruk det for RFID-brikker, fingeravtrykk, masterkodene og annet som ikke settes via PIN-menyen. En slot med navn får sin egen sensor. La navnet stå tomt for å fjerne det.",
         "data": {
           "slot": "Slot-nummer",
           "name": "Navn"
@@ -89,7 +89,7 @@
       },
       "view_slots": {
         "title": "Brukerslots",
-        "description": "{slot_status}"
+        "description": "Masterslotene, og brukerslotene med navn eller en PIN-kode Home Assistant kjenner til.\n\n{slot_status}"
       },
       "notifications": {
         "title": "Varsler",
@@ -283,7 +283,7 @@
     },
     "set_name": {
       "name": "Navngi slot",
-      "description": "Sett eller endre navnet på en slot uten å endre PIN-koden. En slot utenfor de ti som alltid har en sensor, får en så lenge den har navn eller PIN-kode. Bare administratorer kan bruke handlingen.",
+      "description": "Sett eller endre navnet på en slot uten å endre PIN-koden. En slot har en sensor så lenge den har navn eller PIN-kode. Bare administratorer kan bruke handlingen.",
       "fields": {
         "slot": {
           "name": "Slot",
@@ -331,6 +331,7 @@
     "slot_status_pin_active": "(PIN aktiv)",
     "slot_status_no_pin": "(ingen PIN)",
     "slot_status_master": "(master)",
+    "slots_none_known": "Ingen brukerslot har navn eller kjent PIN-kode.",
     "lock_keypad": "{name} låste med kode",
     "unlock_keypad": "{name} låste opp med kode",
     "lock_fingerprint": "{name} låste med fingeravtrykk",

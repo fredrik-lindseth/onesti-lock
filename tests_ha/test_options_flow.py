@@ -599,7 +599,7 @@ VIEW_SLOTS_OPTIONS = {
 
 @pytest.mark.parametrize("entry_options", [VIEW_SLOTS_OPTIONS])
 @pytest.mark.parametrize(
-    ("language", "expected_head"),
+    ("language", "expected"),
     [
         (
             "en",
@@ -609,7 +609,6 @@ VIEW_SLOTS_OPTIONS = {
                 "Slot 2: Master",
                 "Slot 3: **Ola** (PIN active)",
                 "Slot 4: Tag (no PIN)",
-                "Slot 5: Vacant",
             ],
         ),
         (
@@ -620,7 +619,6 @@ VIEW_SLOTS_OPTIONS = {
                 "Slot 2: Master",
                 "Slot 3: **Ola** (PIN aktiv)",
                 "Slot 4: Tag (ingen PIN)",
-                "Slot 5: Ledig",
             ],
         ),
         (
@@ -631,7 +629,6 @@ VIEW_SLOTS_OPTIONS = {
                 "Plats 2: Master",
                 "Plats 3: **Ola** (PIN aktiv)",
                 "Plats 4: Tag (ingen PIN)",
-                "Plats 5: Ledig",
             ],
         ),
         (
@@ -642,33 +639,67 @@ VIEW_SLOTS_OPTIONS = {
                 "Plads 2: Master",
                 "Plads 3: **Ola** (PIN aktiv)",
                 "Plads 4: Tag (ingen PIN)",
-                "Plads 5: Ledig",
             ],
         ),
     ],
 )
 async def test_view_slots_text_per_language(
-    hass: HomeAssistant, entry: MockConfigEntry, language: str, expected_head: list[str]
+    hass: HomeAssistant, entry: MockConfigEntry, language: str, expected: list[str]
 ) -> None:
     hass.config.language = language
 
     result = await _open_step(hass, entry, "view_slots")
 
     assert result["type"] is FlowResultType.FORM
-    lines = result["description_placeholders"]["slot_status"].split("\n")
-    # Reserved slots 0-2, then ten user slots from 3.
-    assert len(lines) == 13
-    assert lines[:6] == expected_head
-    assert lines[-1].split(":")[0].endswith(" 12")
+    assert result["description_placeholders"]["slot_status"].split("\n") == expected
 
 
-@pytest.mark.parametrize("entry_options", [{"slots": {}, CONF_RESERVED_SLOTS: 1}])
-async def test_view_slots_follows_reserved_slots(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+@pytest.mark.parametrize(
+    ("language", "none_known"),
+    [
+        ("en", "No user slot has a name or a known PIN code."),
+        ("nb", "Ingen brukerslot har navn eller kjent PIN-kode."),
+        ("sv", "Ingen användarplats har ett namn eller en känd PIN-kod."),
+        ("da", "Ingen brugerplads har et navn eller en kendt PIN-kode."),
+    ],
+)
+# A named master slot is listed with the master slots, and is no user slot.
+@pytest.mark.parametrize("entry_options", [{"slots": {"0": {"name": "Kari", "has_pin": False}}}])
+async def test_view_slots_says_when_no_user_slot_is_known(
+    hass: HomeAssistant, entry: MockConfigEntry, language: str, none_known: str
+) -> None:
+    hass.config.language = language
+
     result = await _open_step(hass, entry, "view_slots")
 
     lines = result["description_placeholders"]["slot_status"].split("\n")
-    assert lines[:3] == ["Slot 0: Master", "Slot 1: Vacant", "Slot 2: Vacant"]
-    assert len(lines) == 11
+    assert len(lines) == 4
+    assert lines[0].endswith(" 0: Kari (master)")
+    assert lines[3] == none_known
+
+
+@pytest.mark.parametrize(
+    ("entry_options", "expected"),
+    [
+        (
+            {"slots": {"1": {"name": "Kari", "has_pin": True}}, CONF_RESERVED_SLOTS: 1},
+            ["Slot 0: Master", "Slot 1: **Kari** (PIN active)"],
+        ),
+        (
+            {
+                "slots": {"1": {"name": "Kari", "has_pin": True}, "3": {"name": "Ola", "has_pin": False}},
+                CONF_RESERVED_SLOTS: 3,
+            },
+            ["Slot 0: Master", "Slot 1: Kari (master)", "Slot 2: Master", "Slot 3: Ola (no PIN)"],
+        ),
+    ],
+)
+async def test_view_slots_follows_reserved_slots(
+    hass: HomeAssistant, entry: MockConfigEntry, expected: list[str]
+) -> None:
+    result = await _open_step(hass, entry, "view_slots")
+
+    assert result["description_placeholders"]["slot_status"].split("\n") == expected
 
 
 PIN_WITHOUT_A_NAME = {"slots": {"4": {"name": "", "has_pin": True}}}
@@ -681,7 +712,7 @@ async def test_a_pin_without_a_name_is_not_listed_as_vacant(
     """In View user slots, and in Set PIN, where it would invite overwriting a live code."""
     result = await _open_step(hass, entry, "view_slots")
     lines = result["description_placeholders"]["slot_status"].split("\n")
-    assert lines[3:6] == ["Slot 3: Vacant", "Slot 4 (PIN active)", "Slot 5: Vacant"]
+    assert lines[3:] == ["Slot 4 (PIN active)"]
 
     result = await _open_step(hass, entry, "set_pin")
     choices = _slot_choices(result)
@@ -689,7 +720,7 @@ async def test_a_pin_without_a_name_is_not_listed_as_vacant(
     assert choices["4"] == "Slot 4 (PIN active)"
 
 
-KNOWN_OUTSIDE_THE_ROW = {
+KNOWN_FAR_APART = {
     "slots": {
         "1": {"name": "Kari", "has_pin": False},
         "666": {"name": "Ola", "has_pin": True},
@@ -699,15 +730,15 @@ KNOWN_OUTSIDE_THE_ROW = {
 }
 
 
-@pytest.mark.parametrize("entry_options", [KNOWN_OUTSIDE_THE_ROW])
-async def test_view_slots_lists_known_slots_outside_the_ten(
+@pytest.mark.parametrize("entry_options", [KNOWN_FAR_APART])
+async def test_view_slots_lists_every_known_slot(
     hass: HomeAssistant, entry: MockConfigEntry
 ) -> None:
     result = await _open_step(hass, entry, "view_slots")
 
     lines = result["description_placeholders"]["slot_status"].split("\n")
     assert lines[1] == "Slot 1: Kari (master)"
-    assert lines[13:] == [
+    assert lines[3:] == [
         "Slot 666: **Ola** (PIN active)",
         "Slot 700 (PIN active)",
         "Slot 999: Tag (no PIN)",

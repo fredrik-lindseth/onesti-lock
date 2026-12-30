@@ -19,6 +19,7 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_STATE_CHANGED, EntityCategory
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, State, callback
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
@@ -26,8 +27,6 @@ from custom_components.onesti_lock.const import (
     CONF_IEEE,
     CONF_RESERVED_SLOTS,
     DOMAIN,
-    NUM_USER_SLOTS,
-    SLOT_FIRST_USER,
 )
 from custom_components.onesti_lock.events import ATTR_OPERATION_EVENT
 from tests_ha.conftest import (
@@ -44,17 +43,18 @@ from tests_ha.plugin import (
     mock_restore_cache_with_extra_data,
 )
 
-USER_SLOTS = range(SLOT_FIRST_USER, SLOT_FIRST_USER + NUM_USER_SLOTS)
-
 # attrid 0x0100 payloads: source byte, action byte, user slot (uint16).
 KARI_UNLOCKS_WITH_CODE = 0x02020005  # keypad, unlock, slot 5
 AUTO_LOCK = 0x0A010000  # auto, lock, no user
 
 
-def _add_entry(hass: HomeAssistant, slots: dict | None = None, **options) -> MockConfigEntry:
+def _add_entry(
+    hass: HomeAssistant, slots: dict | None = None, *, minor_version: int = 1, **options
+) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         version=2,
+        minor_version=minor_version,
         unique_id=LOCK_IEEE,
         title="Onesti Lock (11:22:33:44)",
         data={CONF_IEEE: LOCK_IEEE},
@@ -112,23 +112,43 @@ async def _report(hass: HomeAssistant, mock_zha, attribute_id: int, raw_value) -
 # -- Platform --
 
 
-async def test_platform_creates_eleven_enabled_entities(hass: HomeAssistant, mock_zha) -> None:
+async def test_a_new_lock_has_no_slot_sensor(hass: HomeAssistant, mock_zha) -> None:
+    """The activity sensor, and the three diagnostics that are off by default."""
     entry = await _setup_entry(hass)
 
     entries = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    by_unique_id = {e.unique_id: e.entity_id for e in entries if not e.disabled}
-
-    expected = {
-        _unique_id(hass, f"slot-{slot}"): f"sensor.{DEVICE_SLUG}_slot_{slot}" for slot in USER_SLOTS
+    assert {e.unique_id: e.disabled for e in entries} == {
+        _unique_id(hass, "activity"): False,
+        _unique_id(hass, "pin-users"): True,
+        _unique_id(hass, "pin-length-min"): True,
+        _unique_id(hass, "pin-length-max"): True,
     }
-    expected[_unique_id(hass, "activity")] = f"sensor.{DEVICE_SLUG}_last_activity"
-    assert by_unique_id == expected
-    for entity_id in expected.values():
-        assert hass.states.get(entity_id) is not None
+    assert hass.states.get(f"sensor.{DEVICE_SLUG}_last_activity") is not None
+
+
+async def test_every_known_slot_has_a_sensor(hass: HomeAssistant, mock_zha) -> None:
+    """A name or a PIN is enough, and the slot number does not matter."""
+    entry = await _setup_entry(
+        hass,
+        slots={
+            "0": {"name": "Master", "has_pin": False},
+            "2": {"name": "", "has_pin": True},
+            "5": {"name": "Kari", "has_pin": True},
+            "13": {"name": "Ola", "has_pin": False},
+            "999": {"name": "", "has_pin": True},
+            # What clear_slot left behind up to 1.6.0: neither a name nor a PIN.
+            "4": {"name": "", "has_pin": False},
+        },
+    )
+
+    assert _slot_unique_ids(hass, entry) == {0, 2, 5, 13, 999}
+    for slot, shown in {0: "Master", 2: "Slot 2", 5: "Kari", 13: "Ola", 999: "Slot 999"}.items():
+        assert _entity_id(hass, f"slot-{slot}") == f"sensor.{DEVICE_SLUG}_slot_{slot}"
+        assert hass.states.get(_entity_id(hass, f"slot-{slot}")).state == shown
 
 
 async def test_every_sensor_sits_on_one_device(hass: HomeAssistant, mock_zha) -> None:
-    entry = await _setup_entry(hass)
+    entry = await _setup_entry(hass, slots={"5": {"name": "Kari", "has_pin": True}})
 
     entries = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     device_ids = {e.device_id for e in entries}
@@ -143,7 +163,7 @@ async def test_every_sensor_sits_on_one_device(hass: HomeAssistant, mock_zha) ->
 async def test_every_sensor_is_available_once_the_listener_is_registered(
     hass: HomeAssistant, mock_zha
 ) -> None:
-    entry = await _setup_entry(hass)
+    entry = await _setup_entry(hass, slots={"5": {"name": "Kari", "has_pin": True}})
 
     assert _coordinator(hass, entry).available is True
     for entity in _enabled_entities(hass, entry):
@@ -175,7 +195,7 @@ async def test_setup_and_reload_write_no_unavailable_state(
     The end state was right the whole time, which is why nothing caught it.
     """
     written, unsub = _record_states(hass)
-    entry = await _setup_entry(hass)
+    entry = await _setup_entry(hass, slots={"5": {"name": "Kari", "has_pin": True}})
 
     assert written
     assert [pair for pair in written if pair[1] == "unavailable"] == []
@@ -213,7 +233,7 @@ class _ClusterWithoutAnyHook:
 async def test_activity_is_unavailable_when_the_listener_cannot_register(
     hass: HomeAssistant, mock_zha, caplog: pytest.LogCaptureFixture
 ) -> None:
-    entry = await _setup_entry(hass)
+    entry = await _setup_entry(hass, slots={"5": {"name": "Kari", "has_pin": True}})
 
     assert _coordinator(hass, entry).available is False
     assert hass.states.get(_entity_id(hass, "activity")).state == "unavailable"
@@ -273,16 +293,18 @@ async def test_capability_sensors_stay_available_without_a_listener(
 # -- Slot sensors --
 
 
-@pytest.mark.parametrize(("language", "vacant"), [("en", "Vacant"), ("nb", "Ledig")])
-async def test_vacant_slot_sensor(hass: HomeAssistant, mock_zha, language: str, vacant: str) -> None:
+@pytest.mark.parametrize(("language", "shown"), [("en", "Slot 5"), ("sv", "Plats 5")])
+async def test_a_slot_with_a_pin_and_no_name_shows_its_number(
+    hass: HomeAssistant, mock_zha, language: str, shown: str
+) -> None:
     hass.config.language = language
-    await _setup_entry(hass)
+    await _setup_entry(hass, slots={"5": {"name": "", "has_pin": True}})
 
-    state = hass.states.get(_entity_id(hass, "slot-4"))
+    state = hass.states.get(_entity_id(hass, "slot-5"))
 
-    assert state.state == vacant
-    assert state.attributes["slot_id"] == 4
-    assert state.attributes["has_pin"] is False
+    assert state.state == shown
+    assert state.attributes["slot_id"] == 5
+    assert state.attributes["has_pin"] is True
 
 
 async def test_named_slot_sensor_shows_name_and_pin(hass: HomeAssistant, mock_zha) -> None:
@@ -296,13 +318,15 @@ async def test_named_slot_sensor_shows_name_and_pin(hass: HomeAssistant, mock_zh
 
 
 async def test_slot_listeners_registered_on_setup_and_removed_on_unload(hass: HomeAssistant, mock_zha) -> None:
-    entry = await _setup_entry(hass)
+    entry = await _setup_entry(
+        hass, slots={"5": {"name": "Kari", "has_pin": True}, "666": {"name": "Ola", "has_pin": False}}
+    )
     coordinator = _coordinator(hass, entry)
 
     # One per slot sensor for the slot data, one for the activity sensor,
     # which follows the coordinator for availability only, and one that adds
-    # and removes the sensors outside the row.
-    assert len(coordinator._listeners) == NUM_USER_SLOTS + 2
+    # and removes the slot sensors.
+    assert len(coordinator._listeners) == 2 + 2
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
@@ -312,10 +336,10 @@ async def test_slot_listeners_registered_on_setup_and_removed_on_unload(hass: Ho
 
 
 # Slots that have never been used are not in storage. Each write below must
-# create the slot instead of raising KeyError, and the sensor must follow.
+# work on one all the same, and the sensor must follow.
 
 
-async def test_naming_an_unused_slot_updates_its_sensor(hass: HomeAssistant, mock_zha) -> None:
+async def test_naming_an_unused_slot_adds_its_sensor(hass: HomeAssistant, mock_zha) -> None:
     entry = await _setup_entry(hass)
 
     await _coordinator(hass, entry).set_slot_name(6, "Ola")
@@ -327,7 +351,7 @@ async def test_naming_an_unused_slot_updates_its_sensor(hass: HomeAssistant, moc
     assert entry.options["slots"]["6"]["name"] == "Ola"
 
 
-async def test_set_pin_on_an_unused_slot_updates_its_sensor(hass: HomeAssistant, mock_zha, zha_commands) -> None:
+async def test_set_pin_on_an_unused_slot_adds_its_sensor(hass: HomeAssistant, mock_zha, zha_commands) -> None:
     entry = await _setup_entry(hass)
 
     assert await _coordinator(hass, entry).set_pin(7, "Kari", "1234")
@@ -340,18 +364,16 @@ async def test_set_pin_on_an_unused_slot_updates_its_sensor(hass: HomeAssistant,
     assert entry.options["slots"]["7"]["has_pin"] is True
 
 
-async def test_clear_pin_on_an_unused_slot_updates_its_sensor(hass: HomeAssistant, mock_zha, zha_commands) -> None:
+async def test_clear_pin_on_an_unused_slot_adds_no_sensor(hass: HomeAssistant, mock_zha, zha_commands) -> None:
     entry = await _setup_entry(hass)
 
     assert await _coordinator(hass, entry).clear_pin(8)
     await hass.async_block_till_done()
 
     assert [c["command"] for c in zha_commands] == [0x0007]
-    state = hass.states.get(_entity_id(hass, "slot-8"))
-    assert state.state == "Vacant"
-    assert state.attributes["has_pin"] is False
-    # Nothing is known about the slot, so nothing is stored for it.
+    # Nothing is known about the slot, so nothing is stored or shown for it.
     assert "8" not in entry.options["slots"]
+    assert _slot_unique_ids(hass, entry) == set()
 
 
 # -- Activity sensor --
@@ -566,7 +588,7 @@ async def test_activity_sensor_deregisters_when_its_entity_is_removed(hass: Home
     assert hass.states.get(entity_id) is None
 
 
-# -- Slot row follows reserved_slots --
+# -- Which slots have a sensor (issue #10) --
 
 
 def _slot_unique_ids(hass: HomeAssistant, entry: MockConfigEntry) -> set[int]:
@@ -578,32 +600,97 @@ def _slot_unique_ids(hass: HomeAssistant, entry: MockConfigEntry) -> set[int]:
     }
 
 
-async def test_slot_row_starts_at_the_first_user_slot(hass: HomeAssistant, mock_zha) -> None:
-    entry = await _setup_entry(hass, **{CONF_RESERVED_SLOTS: 1})
-
-    assert _slot_unique_ids(hass, entry) == set(range(1, 1 + NUM_USER_SLOTS))
-    assert hass.states.get(_entity_id(hass, "slot-1")).attributes["slot_id"] == 1
-
-
-async def test_slot_sensors_outside_the_row_leave_the_registry(hass: HomeAssistant, mock_zha) -> None:
-    """Moving from 3 reserved slots to 1 drops slots 11-12 and adds 1-2."""
-    entry = await _setup_entry(hass)
+@pytest.mark.parametrize(("before", "after"), [(3, 1), (1, 3)])
+async def test_changing_reserved_slots_changes_no_sensor(
+    hass: HomeAssistant, mock_zha, before: int, after: int
+) -> None:
+    """Which slots are master codes says nothing about which ones are known."""
+    entry = await _setup_entry(
+        hass,
+        slots={
+            "1": {"name": "Cleaner", "has_pin": True},
+            "12": {"name": "Kari", "has_pin": False},
+            "666": {"name": "", "has_pin": True},
+        },
+        **{CONF_RESERVED_SLOTS: before},
+    )
+    coordinator = _coordinator(hass, entry)
     registry = er.async_get(hass)
-    slot_3_entity_id = _entity_id(hass, "slot-3")
-    slot_12_entity_id = _entity_id(hass, "slot-12")
-    activity_entity_id = _entity_id(hass, "activity")
+    rows = {e.entity_id: e for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
+    states = {entity_id: hass.states.get(entity_id) for entity_id in rows}
+    written, unsub = _record_states(hass)
 
-    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_RESERVED_SLOTS: 1})
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_RESERVED_SLOTS: after})
     await hass.async_block_till_done()
-    assert await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
+    unsub()
 
-    assert _slot_unique_ids(hass, entry) == set(range(1, 1 + NUM_USER_SLOTS))
-    assert registry.async_get(slot_12_entity_id) is None
-    assert hass.states.get(slot_12_entity_id) is None
-    # A slot in both rows keeps its entity, and the activity sensor is untouched.
-    assert _entity_id(hass, "slot-3") == slot_3_entity_id
-    assert _entity_id(hass, "activity") == activity_entity_id
+    assert _coordinator(hass, entry) is coordinator
+    assert coordinator.first_user_slot() == after
+    assert written == []
+    assert {
+        e.entity_id: e for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+    } == rows
+    assert {entity_id: hass.states.get(entity_id) for entity_id in rows} == states
+
+
+@pytest.mark.parametrize("minor_version", [3, 4])
+async def test_an_upgrade_removes_the_empty_slot_sensors_and_keeps_the_rest(
+    hass: HomeAssistant, mock_zha, minor_version: int
+) -> None:
+    """Up to 1.6.0 slots 3-12 always had a sensor. Only the known ones stay."""
+    entry = _add_entry(
+        hass,
+        slots={
+            "3": {"name": "Kari", "has_pin": True},
+            "4": {"name": "", "has_pin": True},
+            "7": {"name": "Ola", "has_pin": False},
+            "8": {"name": "", "has_pin": False},
+            "9": {"name": "Berit", "has_pin": True},
+        },
+        minor_version=minor_version,
+    )
+    registry = er.async_get(hass)
+    old = {
+        slot: registry.async_get_or_create(
+            "sensor",
+            DOMAIN,
+            f"{entry.entry_id}-slot-{slot}",
+            config_entry=entry,
+            suggested_object_id=f"front_door_slot_{slot}",
+        ).entity_id
+        for slot in range(3, 13)
+    }
+    hall = ar.async_get(hass).async_create("Hall").id
+    registry.async_update_entity(old[3], new_entity_id="sensor.karis_code")
+    old[3] = "sensor.karis_code"
+    registry.async_update_entity(old[4], name="Spare", area_id=hall)
+    registry.async_update_entity(old[9], disabled_by=er.RegistryEntryDisabler.USER)
+    written: list[Event] = []
+
+    @callback
+    def _on_state_changed(event: Event) -> None:
+        written.append(event)
+
+    unsub = hass.bus.async_listen(EVENT_STATE_CHANGED, _on_state_changed)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    unsub()
+
+    known = (3, 4, 7, 9)
+    assert _slot_unique_ids(hass, entry) == set(known)
+    for slot, entity_id in old.items():
+        assert (registry.async_get(entity_id) is not None) is (slot in known), slot
+        assert (hass.states.get(entity_id) is not None) is (slot in (3, 4, 7)), slot
+    assert {slot: _entity_id(hass, f"slot-{slot}") for slot in known} == {
+        slot: old[slot] for slot in known
+    }
+    spare = registry.async_get(old[4])
+    assert (spare.name, spare.area_id) == ("Spare", hall)
+    assert registry.async_get(old[9]).disabled_by is er.RegistryEntryDisabler.USER
+    states = [event.data["new_state"] for event in written]
+    assert states
+    assert [state for state in states if state is None or state.state == "unavailable"] == []
 
 
 async def test_cleanup_only_touches_this_entrys_slot_sensors(hass: HomeAssistant, mock_zha) -> None:
@@ -631,59 +718,44 @@ async def test_slot_attributes_have_no_has_rfid(hass: HomeAssistant, mock_zha) -
     assert attributes["has_pin"] is True
 
 
-# -- Sensors outside the row, for slots with a name or a PIN (issue #10) --
+async def test_a_slot_sensor_sits_on_the_same_device_as_the_activity_sensor(
+    hass: HomeAssistant, mock_zha
+) -> None:
+    entry = await _setup_entry(hass)
+    await _coordinator(hass, entry).set_slot_name(666, "Kari")
+    await hass.async_block_till_done()
 
-ROW = set(USER_SLOTS)
-
-
-async def test_known_slots_outside_the_row_have_a_sensor(hass: HomeAssistant, mock_zha) -> None:
-    entry = await _setup_entry(
-        hass,
-        slots={
-            "666": {"name": "Kari", "has_pin": True},
-            "999": {"name": "Ola", "has_pin": False},
-            # What clear_slot leaves behind: neither a name nor a PIN.
-            "500": {"name": "", "has_pin": False},
-        },
-    )
-
-    assert _slot_unique_ids(hass, entry) == ROW | {666, 999}
-    entity_id = _entity_id(hass, "slot-666")
-    assert entity_id == f"sensor.{DEVICE_SLUG}_slot_666"
-    state = hass.states.get(entity_id)
-    assert state.state == "Kari"
-    assert state.attributes["slot_id"] == 666
-    assert state.attributes["has_pin"] is True
     registry = er.async_get(hass)
     assert (
-        registry.async_get(entity_id).device_id
-        == registry.async_get(_entity_id(hass, "slot-3")).device_id
+        registry.async_get(_entity_id(hass, "slot-666")).device_id
+        == registry.async_get(_entity_id(hass, "activity")).device_id
     )
 
 
+@pytest.mark.parametrize("slot", [0, 1, 2, 3, 12, 13, 666, 999])
 async def test_naming_a_slot_adds_its_sensor_and_unnaming_removes_it(
-    hass: HomeAssistant, mock_zha, zha_commands
+    hass: HomeAssistant, mock_zha, zha_commands, slot: int
 ) -> None:
     entry = await _setup_entry(hass)
     coordinator = _coordinator(hass, entry)
     before = {e.unique_id: e.entity_id for e in _enabled_entities(hass, entry)}
     listeners = len(coordinator._listeners)
 
-    await coordinator.set_slot_name(666, "Kari")
+    await coordinator.set_slot_name(slot, "Kari")
     await hass.async_block_till_done()
 
-    entity_id = _entity_id(hass, "slot-666")
+    entity_id = _entity_id(hass, f"slot-{slot}")
     assert hass.states.get(entity_id).state == "Kari"
     # No reload: the coordinator is the same one, and nothing went to the lock.
     assert _coordinator(hass, entry) is coordinator
     assert zha_commands == []
 
-    await coordinator.set_slot_name(666, "Ola")
+    await coordinator.set_slot_name(slot, "Ola")
     await hass.async_block_till_done()
     assert hass.states.get(entity_id).state == "Ola"
 
     written, unsub = _record_states(hass)
-    await coordinator.set_slot_name(666, "")
+    await coordinator.set_slot_name(slot, "")
     await hass.async_block_till_done()
     unsub()
 
@@ -714,43 +786,34 @@ async def test_the_sensor_stays_until_both_name_and_pin_are_gone(
     assert await coordinator.clear_slot(20)
     await hass.async_block_till_done()
     assert hass.states.get(entity_id) is None
-    assert _slot_unique_ids(hass, entry) == ROW
+    assert _slot_unique_ids(hass, entry) == set()
 
 
-async def test_a_slot_with_only_a_pin_is_not_called_vacant(hass: HomeAssistant, mock_zha) -> None:
-    await _setup_entry(hass, slots={"666": {"name": "", "has_pin": True}})
-
-    assert hass.states.get(_entity_id(hass, "slot-666")).state == "Slot 666"
-
-
-@pytest.mark.parametrize(("language", "with_pin", "vacant"), [("en", "Slot 5", "Vacant"), ("sv", "Plats 5", "Ledig")])
-async def test_a_slot_in_the_row_with_only_a_pin_is_not_called_vacant(
-    hass: HomeAssistant, mock_zha, zha_commands, language: str, with_pin: str, vacant: str
+@pytest.mark.parametrize("service", ["clear_pin", "clear_slot"])
+async def test_clearing_an_unnamed_slot_removes_its_sensor(
+    hass: HomeAssistant, mock_zha, zha_commands, service: str
 ) -> None:
-    """The code opens the door, whether or not anyone named the slot."""
-    hass.config.language = language
     entry = await _setup_entry(hass, slots={"5": {"name": "", "has_pin": True}})
     entity_id = _entity_id(hass, "slot-5")
 
-    state = hass.states.get(entity_id)
-    assert state.state == with_pin
-    assert state.attributes["has_pin"] is True
-
-    assert await _coordinator(hass, entry).clear_pin(5)
+    assert await getattr(_coordinator(hass, entry), service)(5)
     await hass.async_block_till_done()
-    assert hass.states.get(entity_id).state == vacant
+
+    assert hass.states.get(entity_id) is None
+    assert _slot_unique_ids(hass, entry) == set()
 
 
-async def test_emptying_a_slot_in_the_row_keeps_its_sensor(
-    hass: HomeAssistant, mock_zha, zha_commands
+async def test_a_platform_left_without_entities_keeps_no_timer(
+    hass: HomeAssistant, mock_zha
 ) -> None:
-    entry = await _setup_entry(hass, slots={"5": {"name": "Kari", "has_pin": True}})
-
-    assert await _coordinator(hass, entry).clear_slot(5)
+    """Nothing here is polled. The test harness fails on a timer left behind."""
+    entry = await _setup_entry(hass)
+    er.async_get(hass).async_update_entity(
+        _entity_id(hass, "activity"), disabled_by=er.RegistryEntryDisabler.USER
+    )
     await hass.async_block_till_done()
 
-    assert hass.states.get(_entity_id(hass, "slot-5")).state == "Vacant"
-    assert _slot_unique_ids(hass, entry) == ROW
+    assert _enabled_entities(hass, entry) == []
 
 
 async def test_unnaming_and_naming_in_one_go_leaves_a_working_sensor(
@@ -779,27 +842,13 @@ async def test_a_named_reserved_slot_has_a_sensor_with_the_pin_unknown(
     await _coordinator(hass, entry).set_slot_name(0, "Kari")
     await hass.async_block_till_done()
 
-    assert _slot_unique_ids(hass, entry) == ROW | {0}
+    assert _slot_unique_ids(hass, entry) == {0}
     state = hass.states.get(_entity_id(hass, "slot-0"))
     assert state.state == "Kari"
     assert state.attributes["has_pin"] is None
 
 
-async def test_moving_the_row_keeps_the_sensor_of_a_named_slot(hass: HomeAssistant, mock_zha) -> None:
-    entry = await _setup_entry(hass, slots={"12": {"name": "Kari", "has_pin": False}})
-    entity_id = _entity_id(hass, "slot-12")
-    er.async_get(hass).async_update_entity(entity_id, name="Cleaner")
-
-    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_RESERVED_SLOTS: 1})
-    await hass.async_block_till_done()
-
-    assert _slot_unique_ids(hass, entry) == set(range(1, 11)) | {12}
-    assert _entity_id(hass, "slot-12") == entity_id
-    assert er.async_get(hass).async_get(entity_id).name == "Cleaner"
-    assert hass.states.get(entity_id).state == "Kari"
-
-
-async def test_a_sensor_outside_the_row_survives_a_reload(hass: HomeAssistant, mock_zha) -> None:
+async def test_a_renamed_slot_sensor_survives_a_reload(hass: HomeAssistant, mock_zha) -> None:
     entry = await _setup_entry(hass)
     await _coordinator(hass, entry).set_slot_name(666, "Kari")
     await hass.async_block_till_done()
@@ -831,7 +880,7 @@ async def test_a_write_finishing_during_the_unload_adds_no_sensor(hass: HomeAssi
     with patch.object(hass.config_entries, "async_unload_platforms", unload_then_write):
         assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
-    assert _slot_unique_ids(hass, entry) == ROW
+    assert _slot_unique_ids(hass, entry) == set()
 
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -855,13 +904,13 @@ async def test_two_locks_each_keep_their_own_sensors(hass: HomeAssistant, mock_z
 
     await _coordinator(hass, first).set_slot_name(999, "Kari")
     await hass.async_block_till_done()
-    assert _slot_unique_ids(hass, first) == ROW | {999}
-    assert _slot_unique_ids(hass, second) == ROW | {666}
+    assert _slot_unique_ids(hass, first) == {999}
+    assert _slot_unique_ids(hass, second) == {666}
 
     await _coordinator(hass, first).set_slot_name(999, "")
     await hass.async_block_till_done()
-    assert _slot_unique_ids(hass, first) == ROW
-    assert _slot_unique_ids(hass, second) == ROW | {666}
+    assert _slot_unique_ids(hass, first) == set()
+    assert _slot_unique_ids(hass, second) == {666}
 
 
 async def test_reconfigure_to_a_new_module_keeps_the_sensor(hass: HomeAssistant, mock_zha) -> None:
@@ -875,7 +924,7 @@ async def test_reconfigure_to_a_new_module_keeps_the_sensor(hass: HomeAssistant,
     await hass.async_block_till_done()
 
     assert _coordinator(hass, entry).ieee == second_ieee
-    assert _slot_unique_ids(hass, entry) == ROW | {666}
+    assert _slot_unique_ids(hass, entry) == {666}
     assert _entity_id(hass, "slot-666") == entity_id
     assert hass.states.get(entity_id).state == "Kari"
 

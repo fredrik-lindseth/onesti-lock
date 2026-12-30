@@ -80,14 +80,14 @@ SLOT_FIRST_USER = 3       # Default for the reserved_slots option
 CONF_RESERVED_SLOTS = "reserved_slots"
 RESERVED_SLOTS_MIN = 1    # Slot 0 stays protected whatever is stored
 RESERVED_SLOTS_MAX = 3
-NUM_USER_SLOTS = 10       # Slots that always have a sensor, and the Set PIN list
+NUM_USER_SLOTS = 10       # Length of the Set PIN list
 ```
 
 - Reserved slots setting: per lock, 1-3 with default 3. `pin_rules.first_user_slot()` clamps it, so slot 0 is never written even if the stored value is wrong.
 - Write and clear floor: the coordinator refuses `set_pin`, `clear_pin` and `clear_slot` below the setting, whoever calls it. The services and the options flow check it first.
 - Naming: every slot 0-999 can be named. Names are stored in Home Assistant only. An empty name, through `set_name` or the options flow, removes it. `clear_slot` removes the name with the PIN, but not on a reserved slot.
 - `set_pin` ceiling: when the lock has reported `NumberOfPINUsersSupported` (50 on both NimlyPRO and NimlyCodePRO[^fifty]), slots at or above it are rejected. Until then, and on a variant without the attribute, 999 is the ceiling. When the read happens is in [technical.md](technical.md#lock-capabilities). Whether slots >= 50 work on real hardware is unverified.
-- Sensors and lists: see the [user guide](user-guide.md#slot-sensors).
+- Sensors: every slot with a name or a PIN stored has one, whatever the setting. See the [user guide](user-guide.md#slot-sensors).
 - Event decoding: bytes 0-1 of `attrid 0x0100` give the slot number, always in ZCL numbering however the credential was enrolled. What slot 0 means there is in [technical.md](technical.md#how-user-identification-works).
 
 ## Verification plan

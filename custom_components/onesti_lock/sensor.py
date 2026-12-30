@@ -48,15 +48,13 @@ async def async_setup_entry(
     """Set up Onesti Lock sensors."""
     coordinator = entry.runtime_data
 
-    # The row starts at the first user slot, which follows the per-lock
-    # reserved_slots option. Changing the option reloads the entry, and
-    # this runs again with the new range. Slots outside it have a sensor
-    # only while they hold a name or a PIN.
-    row = coordinator.slot_row()
-    extra = set(coordinator.extra_slots())
-    slots = [*row, *sorted(extra)]
+    # A slot has a sensor only while it holds a name or a PIN, whatever its
+    # number.
+    shown = set(coordinator.known_slots())
 
-    entities: list[SensorEntity] = [OnestiSlotSensor(coordinator, entry, slot) for slot in slots]
+    entities: list[SensorEntity] = [
+        OnestiSlotSensor(coordinator, entry, slot) for slot in sorted(shown)
+    ]
     entities.append(OnestiActivitySensor(coordinator, entry))
     entities.extend(
         OnestiCapabilitySensor(coordinator, entry, key, translation_key, capability)
@@ -64,28 +62,28 @@ async def async_setup_entry(
     )
 
     @callback
-    def _follow_extra_slots() -> None:
-        """Add and remove sensors as slots outside the row fill and empty."""
-        nonlocal extra
+    def _follow_known_slots() -> None:
+        """Add and remove sensors as slots fill and empty."""
+        nonlocal shown
         # A PIN write outlives a reload, so it can finish while the platform
         # is being taken down. The setup that follows reads the slot itself.
         if entry.state is ConfigEntryState.UNLOAD_IN_PROGRESS:
             return
-        current = set(coordinator.extra_slots())
-        if current == extra:
+        current = set(coordinator.known_slots())
+        if current == shown:
             return
-        added = sorted(current - extra)
-        extra = current
-        _remove_orphaned_slot_sensors(hass, entry, current.union(row))
+        added = sorted(current - shown)
+        shown = current
+        _remove_orphaned_slot_sensors(hass, entry, current)
         async_add_entities([OnestiSlotSensor(coordinator, entry, slot) for slot in added])
 
     # Registered before the sensors register theirs, so a sensor on its way
     # out is gone before it can write one last, nameless state.
-    coordinator.add_listener(_follow_extra_slots)
-    entry.async_on_unload(lambda: coordinator.remove_listener(_follow_extra_slots))
+    coordinator.add_listener(_follow_known_slots)
+    entry.async_on_unload(lambda: coordinator.remove_listener(_follow_known_slots))
 
     async_add_entities(entities)
-    _remove_orphaned_slot_sensors(hass, entry, slots)
+    _remove_orphaned_slot_sensors(hass, entry, shown)
 
 
 def _remove_orphaned_slot_sensors(
@@ -93,11 +91,11 @@ def _remove_orphaned_slot_sensors(
 ) -> None:
     """Drop registry entries for slot sensors that are not in slots.
 
-    When reserved_slots moves, the row shifts: with 3 reserved it is 3-12,
-    with 1 it is 1-10. A slot outside the row loses its sensor when its name
-    and PIN are gone. Either entity would otherwise stay in the registry as
-    unavailable forever. Each slot keeps its own unique_id, so a slot that is
-    in both rows keeps its entity id and whatever the user customised on it.
+    A slot loses its sensor when its name and PIN are gone, and releases up
+    to 1.6.0 registered ten sensors whether or not the slots held anything.
+    Either entity would otherwise stay in the registry as unavailable
+    forever. A slot that is still known keeps its unique_id, and with it the
+    entity id and whatever the user customised on it.
     """
     registry = er.async_get(hass)
     # The same prefix OnestiEntity builds its unique ids from.
@@ -127,18 +125,13 @@ class OnestiSlotSensor(OnestiEntity, SensorEntity):
 
     @property
     def native_value(self) -> str:
-        coordinator = self._coordinator
-        slot_data = coordinator.get_slot(self._slot)
-        if slot_data["name"] or slot_data["has_pin"]:
-            # A PIN without a name reads "Slot 5", never vacant: the code
-            # opens the door.
-            return coordinator.get_slot_name(self._slot)
-        return coordinator.strings.get("slot_vacant", "Vacant")
+        # A PIN without a name reads "Slot 5".
+        return self._coordinator.get_slot_name(self._slot)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         has_pin: bool | None = self._coordinator.get_slot(self._slot).get("has_pin", False)
-        if not has_pin and self._slot < self._coordinator.setup_first_user_slot:
+        if not has_pin and self._slot < self._coordinator.first_user_slot():
             # A master slot, never written from here, so there is no telling.
             has_pin = None
         return {

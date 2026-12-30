@@ -33,7 +33,7 @@ arm64 laptop.
 | --- | --- |
 | `component_loaded` | Home Assistant imported `onesti_lock` from the unpacked ZIP |
 | `entry_loaded` | A stored config entry sets up to `loaded` without a Zigbee radio |
-| `entities_created` | 14 sensors on the `onesti_lock` platform, the 3 diagnostics off by default |
+| `entities_created` | A lock with no slot in use has 4 sensors on the `onesti_lock` platform, the 3 diagnostics off by default |
 | `entity_names_translated` | Frontend names are the ones in the ZIP's `translations/en.json` |
 | `services_registered` | All four services exist, with the fields from `services.yaml` |
 | `config_flow_runs` | The config flow starts and aborts with `zha_not_found` |
@@ -49,6 +49,7 @@ arm64 laptop.
 | `migration_reaches_current_version` | The 2.1, 2.2 and 2.3 entries are stored at the installed version and set up |
 | `migration_2_1_strips_has_rfid` | An entry that skipped a step keeps its slot and loses `has_rfid` |
 | `migration_2_3_states_the_pin` | A slot with a PIN is stored as `set`, a named one without as `unknown`, a blank one is gone |
+| `upgrade_removes_empty_slot_sensors` | Of the sensors 1.6.0 registered, those of empty slots are gone, and the rest keep their entity ids and names |
 | `migration_rewrites_registry_keys` | Entity unique ids and the device identifier are keyed on the entry id, nothing duplicated |
 | `migration_keeps_what_the_user_set` | Entity ids, a rename, a disabled entity, the device name and the slot data survive |
 | `newer_entry_refused` | An entry from a newer major version does not load and creates nothing |
@@ -78,8 +79,8 @@ shape a user can start Home Assistant with:
 
 | Entry | Shape | What it proves |
 | --- | --- | --- |
-| current | the version the ZIP writes | an entry that needs no migration loads |
-| 2.3 | slots that only say `has_pin`, one of them blank | an upgrade from 1.6.0 gets the current slot shape |
+| current | the version the ZIP writes, no slot in use | an entry that needs no migration loads, and a new lock has no slot sensor |
+| 2.3 | slots that only say `has_pin`, one of them blank, and a sensor for each of slots 3-12 and 666 | an upgrade from 1.6.0 gets the current slot shape and loses the sensors of the empty slots |
 | 2.2 | registry keys on the IEEE address, an entity renamed by hand, one disabled by hand, the user's slot data | `async_migrate_entry` rewrites both registries in place: entity ids, names, the disabled flag, the device name and the slots all survive, and nothing is duplicated |
 | 2.1 | slots still carry `has_rfid` | an installation that skipped a release still comes all the way up |
 | one major version ahead | written by a release this one does not know | it is refused, loads nothing, and the ERROR Home Assistant logs about it is the only one this run allows |
@@ -142,7 +143,9 @@ have a test that cannot fail. These have been tried:
 - A blueprint whose action does not validate fails `blueprints_instantiate`
   with Home Assistant's own message.
 - A `_migrate_to_entry_id_keys` that skips the entity half fails
-  `migration_rewrites_registry_keys` with 18 entities where 14 belong.[^keys]
+  `migration_rewrites_registry_keys` with 10 entities where 6 belong.[^keys]
+- A setup that skips `_remove_orphaned_slot_sensors` fails
+  `upgrade_removes_empty_slot_sensors` with all the seeded rows still there.
 - `blueprint_phone_notifies` fails on a changed title, on a blueprint that
   ignores a second unlock by the same person, and on one that lets a lock
   through.

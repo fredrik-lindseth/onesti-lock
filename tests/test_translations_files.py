@@ -415,6 +415,7 @@ class TestRuntimeKeysUsedInCode:
         """Guard against the ast collector silently matching nothing."""
         keys = _keys_used_in_code()
         assert "slot_vacant" in keys
+        assert "slots_none_known" in keys
         assert "slot_label" in keys
         assert "slot_fallback_name" in keys
         assert "notification_with_lock" in keys

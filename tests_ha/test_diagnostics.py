@@ -78,7 +78,7 @@ async def test_diagnostics_of_a_running_lock(hass: HomeAssistant, hass_client, m
     assert diagnostics["entry"]["options"]["capabilities"] == capabilities
     assert diagnostics["lock_capabilities"] == capabilities
     assert diagnostics["capabilities_final"] is True
-    assert diagnostics["first_user_slot"] == diagnostics["setup_first_user_slot"] == 3
+    assert diagnostics["first_user_slot"] == 3
     assert diagnostics["zha"] == {
         "loaded": True,
         "entry_states": [],

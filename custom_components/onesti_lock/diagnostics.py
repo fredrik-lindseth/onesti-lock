@@ -167,7 +167,6 @@ async def async_get_config_entry_diagnostics(
             TO_REDACT,
         ),
         "first_user_slot": coordinator.first_user_slot(),
-        "setup_first_user_slot": coordinator.setup_first_user_slot,
         "max_user_slot": coordinator.max_user_slot(),
         "capabilities_final": coordinator.capabilities_final,
         "lock_capabilities": dict(coordinator.lock_capabilities),

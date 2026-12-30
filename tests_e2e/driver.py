@@ -32,8 +32,10 @@ SEED = Path("/config/seed.json")
 ENTRY_STORE = Path("/config/.storage/core.config_entries")
 DOMAIN = "onesti_lock"
 SERVICES = ("set_pin", "clear_pin", "set_name", "clear_slot")
-# 10 user slots, the activity sensor, and the three capability sensors.
-EXPECTED_ENTITIES = 14
+# What every lock has: the activity sensor and the three capability sensors.
+# On top of that comes one sensor per slot with a name or a PIN, none on a new
+# lock.
+EXPECTED_ENTITIES = 4
 BLUEPRINTS = (
     "goodnight_lock.yaml",
     "lock_connectivity_alert.yaml",
@@ -144,7 +146,7 @@ class Driver:
             (INSTALLED / "translations/en.json").read_text(encoding="utf-8")
         )
         # What run.py seeded: the five entries and the registry rows the 2.2
-        # one was given.
+        # and 2.3 ones were given.
         self.seed = json.loads(SEED.read_text(encoding="utf-8"))
         self.entry_version = entry_version()
         self.phone = PushReceiver()
@@ -289,7 +291,8 @@ class Driver:
         ours = [row for row in registry if row.get("config_entry_id") == self.entry_id]
         if len(ours) != EXPECTED_ENTITIES:
             raise CheckFailed(
-                f"{len(ours)} entities from the entry, expected {EXPECTED_ENTITIES}: "
+                f"{len(ours)} entities from an entry with no slot in use, "
+                f"expected {EXPECTED_ENTITIES}: "
                 + ", ".join(sorted(row["entity_id"] for row in ours))
             )
         if any(row["platform"] != DOMAIN for row in ours):
@@ -304,32 +307,32 @@ class Driver:
         self.record(
             "entities_created",
             f"{len(ours)} sensors in the registry, all on the onesti_lock platform, "
-            f"{len(disabled)} of them diagnostics that are off by default",
+            f"{len(disabled)} of them diagnostics that are off by default, and none for a slot",
             entities=sorted(row["entity_id"] for row in ours),
         )
         return ours
 
-    async def check_entity_names(self, entities: list[dict]) -> None:
+    async def check_entity_names(self, registry: list[dict]) -> None:
         """The names in the frontend are the translated ones from the ZIP.
 
         This is the regression a unit test missed once: an _attr_name fallback
         disabled every translated name, and only a running Home Assistant
         showed it. The expected text is read from the installed translation
         file, so the check follows a rename instead of freezing one wording.
+        The slots are the 2.3 lock's, since the current one has none in use.
         """
         names = self.translations["entity"]["sensor"]
+        previous = self.seed["previous"]["entry_id"]
         expected = {
-            "activity": names["last_activity"]["name"],
-            "slot-3": names["slot"]["name"].format(slot=3),
-            "slot-12": names["slot"]["name"].format(slot=12),
+            f"{self.entry_id}-activity": names["last_activity"]["name"],
+            f"{previous}-slot-4": names["slot"]["name"].format(slot=4),
+            f"{previous}-slot-666": names["slot"]["name"].format(slot=666),
         }
         seen = {}
-        for key, wanted in expected.items():
-            entity = next(
-                (row for row in entities if row["unique_id"] == f"{self.entry_id}-{key}"), None
-            )
+        for unique_id, wanted in expected.items():
+            entity = next((row for row in registry if row["unique_id"] == unique_id), None)
             if entity is None:
-                raise CheckFailed(f"no entity with unique id …-{key}")
+                raise CheckFailed(f"no entity with unique id {unique_id}")
             state = await self.api(f"/api/states/{entity['entity_id']}")
             friendly = state["attributes"].get("friendly_name", "")
             if not friendly.endswith(wanted):
@@ -814,6 +817,47 @@ class Driver:
             slots=slots,
         )
 
+    async def check_empty_slot_sensors_removed(self, registry: list[dict]) -> None:
+        """The upgrade from 1.6.0 takes the sensors of the empty slots, and only those.
+
+        That release registered slots 3-12 whether or not they held anything.
+        The sensors of the slots in use are the seeded rows, not new ones.
+        """
+        previous = self.seed["previous"]
+        entry_id, known = previous["entry_id"], previous["slots_after"]
+        prefix = f"{entry_id}-slot-"
+        found = {
+            row["entity_id"]: (row["unique_id"], row["name"])
+            for row in registry
+            if row.get("config_entry_id") == entry_id and row["unique_id"].startswith(prefix)
+        }
+        wanted = {
+            row["entity_id"]: (f"{entry_id}-{row['key']}", row["name"])
+            for row in previous["entities"]
+            if row["key"].removeprefix("slot-") in known
+        }
+        if found != wanted:
+            raise CheckFailed(f"the slot sensors of the 2.3 entry are {found}, not {wanted}")
+        states = {state["entity_id"]: state["state"] for state in await self.api("/api/states")}
+        removed = {row["entity_id"] for row in previous["entities"]} - set(wanted)
+        if left := removed & set(states):
+            raise CheckFailed(f"empty slots still have a state: {sorted(left)}")
+        shown = {
+            entity_id: known[unique_id.removeprefix(prefix)]["name"]
+            or f"Slot {unique_id.removeprefix(prefix)}"
+            for entity_id, (unique_id, _name) in wanted.items()
+        }
+        if {entity_id: states.get(entity_id) for entity_id in shown} != shown:
+            raise CheckFailed(
+                f"the slot sensors show { {e: states.get(e) for e in shown} }, not {shown}"
+            )
+        self.record(
+            "upgrade_removes_empty_slot_sensors",
+            f"{len(removed)} sensors of empty slots are gone, and the {len(wanted)} of slots in use "
+            "kept their entity ids and names",
+            kept=sorted(wanted),
+        )
+
     async def check_registry_keys_rewritten(self, registry: list[dict]) -> None:
         """The 2.2 keys on the IEEE address became keys on the entry id.
 
@@ -824,9 +868,10 @@ class Driver:
         migrated = self.seed["migrated"]
         entry_id, ieee = migrated["entry_id"], migrated["ieee"]
         ours = [row for row in registry if row.get("config_entry_id") == entry_id]
-        if len(ours) != EXPECTED_ENTITIES:
+        wanted = EXPECTED_ENTITIES + len(migrated["slots_after"])
+        if len(ours) != wanted:
             raise CheckFailed(
-                f"{len(ours)} entities on the migrated entry, expected {EXPECTED_ENTITIES}: "
+                f"{len(ours)} entities on the migrated entry, expected {wanted}: "
                 + ", ".join(sorted(f"{row['entity_id']} ({row['unique_id']})" for row in ours))
             )
         stale = [row["unique_id"] for row in ours if not row["unique_id"].startswith(f"{entry_id}-")]
@@ -952,7 +997,7 @@ class Driver:
         await self.check_component_loaded()
         await self.check_entry_loaded()
         entities = await self.check_entities()
-        await self.check_entity_names(entities)
+        await self.check_entity_names(await self.ws("config/entity_registry/list"))
         await self.check_services()
         await self.check_config_flow()
         await self.check_options_flow()
@@ -975,6 +1020,7 @@ class Driver:
         await self.check_migrated_entries_load(stored)
         await self.check_migration_strips_has_rfid(stored)
         await self.check_migration_states_the_pin(stored)
+        await self.check_empty_slot_sensors_removed(registry)
         await self.check_registry_keys_rewritten(registry)
         await self.check_migration_keeps_customisation(registry, stored)
         await self.check_newer_entry_refused(registry)

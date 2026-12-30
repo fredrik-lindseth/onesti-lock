@@ -24,13 +24,13 @@ ZHA alene gir deg låsen, batterinivået og de sensorene ZHAs quirk legger til. 
 
 - [Varsler](#varsler) når døren låses opp, på telefonene du velger. Av til du slår dem på.
 - En aktivitetssensor som sier for eksempel «Kari låste opp med kode». Den overlever omstart og blir ikke overskrevet når døren låser seg selv.
-- Ti slotsensorer med navnet på sloten og om den har PIN-kode, og én til for hver annen slot du har gitt navn eller PIN-kode.
+- En sensor for hver slot du har gitt navn eller PIN-kode, med navnet og om sloten har PIN-kode.
 - En meny under Konfigurer der du setter og fjerner koder og gir slots navn.
 - Hendelsen `onesti_lock_activity` hver gang døren låses eller låses opp, med slot, navn, handling og kilde, og fire [blåkopier](#blåkopier).
 - En advarsel hvis låsens egen Zigbee-sensor for siste PIN-kode er slått på, for den viser dørkoden din [i klartekst](docs/user-guide.nb.md#dørkoden-i-klartekst).
 - En sak under Reparasjoner når ZHA slutter å levere hendelser, og en diagnostikkfil uten PIN-koder, adresse og slotnavn.
 
-Fire handlinger, `onesti_lock.set_pin`, `clear_pin`, `set_name` og `clear_slot`, gjør det samme fra automasjoner og skript som menyen gjør for hånd. De når også slots utenfor de ti i listen: `set_name` tar alle slots fra 0 til 999, `clear_pin` og `clear_slot` alle brukerslots, og `set_pin` stopper ved antallet PIN-plasser låsen oppgir ([Fra handlinger](docs/user-guide.nb.md#fra-handlinger)). Bare administratorer og automasjoner kan bruke dem.
+Fire handlinger, `onesti_lock.set_pin`, `clear_pin`, `set_name` og `clear_slot`, gjør det samme fra automasjoner og skript som menyen gjør for hånd. De når også slots utenfor de ti i skjemaet for å sette PIN-kode: `set_name` tar alle slots fra 0 til 999, `clear_pin` og `clear_slot` alle brukerslots, og `set_pin` stopper ved antallet PIN-plasser låsen oppgir ([Fra handlinger](docs/user-guide.nb.md#fra-handlinger)). Bare administratorer og automasjoner kan bruke dem.
 
 Attributter, hendelsen og eksempler på automasjoner står i [brukerveiledningen](docs/user-guide.nb.md). Tekstene finnes på engelsk, norsk (bokmål), svensk og dansk, og følger språket Home Assistant-serveren er satt til.
 
@@ -95,7 +95,7 @@ Bytt masterkoden fra fabrikken på tastaturet før du gjør noe annet. Alt neden
 - **Sett PIN-kode**: velg en av de ti første brukerslotene, og skriv inn navn og kode.
 - **Fjern PIN-kode**: viser bare slots som har kode, og fjerner koden. Navnet blir stående.
 - **Navngi bruker**: alle slots fra 0 til 999, også masterslots. Bruk det for brikker, fingeravtrykk, masterkoden og så videre. Tomt navn fjerner navnet.
-- **Vis brukerslots**: masterslotene, de ti brukerslotene og andre slots med navn eller PIN-kode.
+- **Vis brukerslots**: masterslotene og alle brukerslots med navn eller PIN-kode.
 - **Innstillinger**: hvor mange slots fra 0 og oppover som har masterkoder på denne låsen (1-3, 3 som standard). Brukerslotene starter etter dem, og ingenting i Home Assistant skriver PIN-koder til dem. Code Pro har bare én masterslot, så sett 1 der. Slot 0 skrives aldri, uansett innstilling.
 
 Lukk døren før du setter eller fjerner en kode. En lås som sover, vekkes med en låsekommando, og den kjører ut bolten.

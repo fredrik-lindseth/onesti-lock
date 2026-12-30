@@ -163,11 +163,9 @@ async def test_reserved_slots_from_storage(
     entry = await _setup_entry(hass, **{CONF_RESERVED_SLOTS: stored})
 
     assert entry.runtime_data.first_user_slot() == first_user_slot
-    registry = er.async_get(hass)
-    assert registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}-slot-{first_user_slot}")
-    assert not registry.async_get_entity_id(
-        "sensor", DOMAIN, f"{entry.entry_id}-slot-{first_user_slot - 1}"
-    )
+    with pytest.raises(ValueError, match="reserved master slot"):
+        await entry.runtime_data.set_pin(first_user_slot - 1, "Kari", "1234")
+    assert (await entry.runtime_data.set_pin(first_user_slot, "Kari", "1234")).delivered
 
 
 # -- PIN lengths, as the lock and the store can report them --
